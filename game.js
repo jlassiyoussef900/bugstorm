@@ -25,12 +25,29 @@
   const FIRE_COOLDOWN = 0.15;
   const BULLET_SPEED = 280;
   const MAX_ENEMIES = 50;
+  const PICKUP_LIFE = 10; // seconds an orb stays on the floor
+  const PICKUP_RADIUS = 5;
+  const BUFF_TIME = 8; // seconds a power-up lasts; collecting again adds more
+  const HEAL_CHANCE = 0.4; // share of drops that heal, when the player is hurt
+  const RAPID_FACTOR = 0.5; // fire cooldown multiplier
+  const SPREAD_ANGLE = 0.18; // radians between triple-shot bullets
+  const SPEED_FACTOR = 1.4;
 
+  // drop: chance that a kill leaves a pickup.
   const TYPES = {
-    grunt: { spr: SPR.grunt, hp: 2, speed: 32, r: 5, score: 10, color: PAL.r, fps: 6 },
-    runner: { spr: SPR.runner, hp: 1, speed: 62, r: 4, score: 15, color: PAL.o, fps: 12 },
-    brute: { spr: SPR.brute, hp: 6, speed: 20, r: 8, score: 40, color: PAL.b, fps: 4 },
+    grunt: { spr: SPR.grunt, hp: 2, speed: 32, r: 5, score: 10, color: PAL.r, fps: 6, drop: 0.06 },
+    runner: { spr: SPR.runner, hp: 1, speed: 62, r: 4, score: 15, color: PAL.o, fps: 12, drop: 0.08 },
+    brute: { spr: SPR.brute, hp: 6, speed: 20, r: 8, score: 40, color: PAL.b, fps: 4, drop: 0.4 },
   };
+
+  // heal restores a heart; the others are timed power-ups kept in player.buffs.
+  const PICKUPS = {
+    heal: { spr: SPR.orbHeal, color: PAL.g },
+    rapid: { spr: SPR.orbRapid, color: PAL.y },
+    spread: { spr: SPR.orbSpread, color: PAL.p },
+    speed: { spr: SPR.orbSpeed, color: PAL.B },
+  };
+  const BUFFS = ['rapid', 'spread', 'speed'];
 
   // -------------------------------------------------------------- input
   const keys = new Set();
@@ -109,6 +126,11 @@
       tone('square', 440, 440, 0.1, 0.05);
       tone('square', 660, 660, 0.15, 0.05, 0.11);
     },
+    heal: () => {
+      tone('triangle', 523, 523, 0.1, 0.08);
+      tone('triangle', 784, 784, 0.18, 0.08, 0.09);
+    },
+    power: () => tone('square', 330, 990, 0.18, 0.05),
     over: () => {
       tone('square', 330, 330, 0.18, 0.07);
       tone('square', 247, 247, 0.18, 0.07, 0.2);
@@ -157,7 +179,7 @@
 
   // -------------------------------------------------------------- state
   let state = 'title'; // title | play | pause | over
-  let player, bullets, enemies, particles;
+  let player, bullets, enemies, particles, pickups;
   let score, wave, toSpawn, spawnT, spawnGap, restT, bannerT;
   let shake = 0;
   let clock = 0; // free-running, drives UI blinking
@@ -175,10 +197,12 @@
       x: W / 2, y: H / 2, hp: MAX_HP,
       t: 0, moving: false, aim: 0,
       cd: 0, inv: 0, recoil: 0, flash: 0,
+      buffs: { rapid: 0, spread: 0, speed: 0 }, // seconds left on each
     };
     bullets = [];
     enemies = [];
     particles = [];
+    pickups = [];
     score = 0;
     shake = 0;
     newBest = false;
@@ -263,14 +287,18 @@
   function fire() {
     const p = player;
     const piv = gunPivot();
-    const a = p.aim + (Math.random() - 0.5) * 0.06;
-    bullets.push({
-      x: piv.x + Math.cos(p.aim) * 9,
-      y: piv.y + Math.sin(p.aim) * 9,
-      vx: Math.cos(a) * BULLET_SPEED,
-      vy: Math.sin(a) * BULLET_SPEED,
-    });
-    p.cd = FIRE_COOLDOWN;
+    const jitter = (Math.random() - 0.5) * 0.06;
+    const offsets = p.buffs.spread > 0 ? [-SPREAD_ANGLE, 0, SPREAD_ANGLE] : [0];
+    for (const off of offsets) {
+      const a = p.aim + jitter + off;
+      bullets.push({
+        x: piv.x + Math.cos(p.aim) * 9,
+        y: piv.y + Math.sin(p.aim) * 9,
+        vx: Math.cos(a) * BULLET_SPEED,
+        vy: Math.sin(a) * BULLET_SPEED,
+      });
+    }
+    p.cd = FIRE_COOLDOWN * (p.buffs.rapid > 0 ? RAPID_FACTOR : 1);
     p.recoil = 1;
     p.flash = 0.05;
     shake = Math.max(shake, 1);
@@ -284,6 +312,51 @@
     splat(e.x, e.y, e.type.color, e.type.r);
     shake = Math.max(shake, e.type.r > 6 ? 4 : 2);
     sfx.kill();
+    if (Math.random() < e.type.drop) dropPickup(e.x, e.y);
+  }
+
+  function dropPickup(x, y) {
+    let kind;
+    if (player.hp < MAX_HP && Math.random() < HEAL_CHANCE) kind = 'heal';
+    else kind = BUFFS[Math.floor(Math.random() * BUFFS.length)];
+    pickups.push({
+      kind,
+      // Keep orbs fully on screen so they can always be reached.
+      x: Math.min(W - 8, Math.max(8, x)),
+      y: Math.min(H - 8, Math.max(14, y)),
+      t: 0,
+    });
+  }
+
+  function collectPickup(k) {
+    const p = player;
+    const def = PICKUPS[k.kind];
+    if (k.kind === 'heal') {
+      p.hp = Math.min(MAX_HP, p.hp + 1);
+      sfx.heal();
+    } else {
+      p.buffs[k.kind] += BUFF_TIME;
+      sfx.power();
+    }
+    burst(k.x, k.y, def.color, 12, 70);
+    burst(k.x, k.y, PAL.w, 4, 40);
+  }
+
+  function updatePickups(dt) {
+    const p = player;
+    const r = PICKUP_RADIUS + PLAYER_RADIUS;
+    for (let i = pickups.length - 1; i >= 0; i--) {
+      const k = pickups[i];
+      k.t += dt;
+      const dx = k.x - p.x;
+      const dy = k.y - p.y;
+      if (dx * dx + dy * dy < r * r) {
+        pickups.splice(i, 1);
+        collectPickup(k);
+      } else if (k.t >= PICKUP_LIFE) {
+        pickups.splice(i, 1);
+      }
+    }
   }
 
   function hurtPlayer() {
@@ -325,9 +398,11 @@
     p.moving = dx !== 0 || dy !== 0;
     if (p.moving) {
       const l = Math.hypot(dx, dy);
-      p.x += (dx / l) * PLAYER_SPEED * dt;
-      p.y += (dy / l) * PLAYER_SPEED * dt;
+      const speed = PLAYER_SPEED * (p.buffs.speed > 0 ? SPEED_FACTOR : 1);
+      p.x += (dx / l) * speed * dt;
+      p.y += (dy / l) * speed * dt;
     }
+    for (const b of BUFFS) p.buffs[b] = Math.max(0, p.buffs[b] - dt);
     p.x = Math.min(W - 6, Math.max(6, p.x));
     p.y = Math.min(H - 7, Math.max(9, p.y));
     p.t += dt;
@@ -474,6 +549,7 @@
     } else if (state === 'play') {
       updatePlayer(dt);
       updateBullets(dt);
+      updatePickups(dt);
       updateEnemies(dt);
       updateParticles(dt);
       if (state === 'play') updateWave(dt);
@@ -516,6 +592,18 @@
     const img = (e.flash > 0 ? set.flash : set.frames)[frame];
     drawShadow(e.x, e.y + img.height / 2 - 2, img.width - 2);
     drawSprite(img, e.x - img.width / 2, e.y - img.height / 2, false);
+  }
+
+  function drawPickups() {
+    for (const k of pickups) {
+      const left = PICKUP_LIFE - k.t;
+      // Blink faster and faster in the last two seconds.
+      if (left < 2 && Math.floor(k.t * (left < 1 ? 16 : 8)) % 2 === 0) continue;
+      const img = PICKUPS[k.kind].spr;
+      const bob = Math.round(Math.sin(k.t * 5) * 1.5);
+      drawShadow(k.x, k.y + 5, 7);
+      drawSprite(img, k.x - img.width / 2, k.y - img.height / 2 - 2 + bob, false);
+    }
   }
 
   function drawGun(p) {
@@ -600,6 +688,7 @@
   function drawWorld() {
     ctx.drawImage(floor, 0, 0);
     ctx.drawImage(decals, 0, 0);
+    drawPickups(); // on the floor, under everything that walks
 
     // Depth-sort so things lower on screen overlap things higher up.
     const things = enemies.map((e) => ({ y: e.y + e.type.r, e }));
@@ -617,6 +706,20 @@
   function drawHud() {
     for (let i = 0; i < MAX_HP; i++) {
       ctx.drawImage(i < player.hp ? SPR.heart : SPR.heartEmpty, 4 + i * 9, 4);
+    }
+    // Active power-ups under the hearts, each with a draining timer bar.
+    let bx = 4;
+    for (const b of BUFFS) {
+      const t = player.buffs[b];
+      if (t <= 0) continue;
+      if (t < 2 && blink()) { bx += 26; continue; } // warn that it is running out
+      ctx.drawImage(PICKUPS[b].spr, bx, 13);
+      const len = Math.ceil(10 * Math.min(1, t / BUFF_TIME));
+      ctx.fillStyle = PAL.k;
+      ctx.fillRect(bx + 10, 16, 12, 4);
+      ctx.fillStyle = PICKUPS[b].color;
+      ctx.fillRect(bx + 11, 17, len, 2);
+      bx += 26;
     }
     drawTextShadow(ctx, 'WAVE ' + wave, W / 2, 4, PAL.l, 1, 'center');
     drawTextShadow(ctx, String(score).padStart(6, '0'), W - 4, 4, PAL.w, 1, 'right');
