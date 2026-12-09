@@ -191,7 +191,16 @@ const ICON_SPEED = [
   '.......',
 ];
 
+// Spinning coin: face-on, turning, edge-on, turning back.
+const COIN = [
+  ['.kkk.', 'kywyk', 'kyyyk', 'kyyok', '.kkk.'],
+  ['.kk.', 'kwyk', 'kyyk', 'kyok', '.kk.'],
+  ['.k.', 'kyk', 'kyk', 'kok', '.k.'],
+  ['.kk.', 'kwyk', 'kyyk', 'kyok', '.kk.'],
+];
+
 const SPR = {
+  coin: COIN.map((f) => makeSprite(f)),
   orbHeal: makeOrb('g', ICON_HEAL),
   orbRapid: makeOrb('y', ICON_RAPID),
   orbSpread: makeOrb('p', ICON_SPREAD),

@@ -35,12 +35,16 @@
   const RAPID_FACTOR = 0.5; // fire cooldown multiplier
   const SPREAD_ANGLE = 0.18; // radians between triple-shot bullets
   const SPEED_FACTOR = 1.4;
+  const COIN_LIFE = 12; // seconds a coin stays on the floor
+  const COIN_MAGNET = 28; // coins closer than this fly to the player
+  const COIN_PULL = 260; // pull acceleration, pixels per second squared
 
   // drop: chance that a kill leaves a pickup.
+  // gold: [chance, min coins, max coins] dropped on death.
   const TYPES = {
-    grunt: { spr: SPR.grunt, hp: 2, speed: 32, r: 5, score: 10, color: PAL.r, fps: 6, drop: 0.06 },
-    runner: { spr: SPR.runner, hp: 1, speed: 62, r: 4, score: 15, color: PAL.o, fps: 12, drop: 0.08 },
-    brute: { spr: SPR.brute, hp: 6, speed: 20, r: 8, score: 40, color: PAL.b, fps: 4, drop: 0.4 },
+    grunt: { spr: SPR.grunt, hp: 2, speed: 32, r: 5, score: 10, color: PAL.r, fps: 6, drop: 0.06, gold: [0.3, 1, 1] },
+    runner: { spr: SPR.runner, hp: 1, speed: 62, r: 4, score: 15, color: PAL.o, fps: 12, drop: 0.08, gold: [0.4, 1, 1] },
+    brute: { spr: SPR.brute, hp: 6, speed: 20, r: 8, score: 40, color: PAL.b, fps: 4, drop: 0.4, gold: [1, 3, 5] },
   };
 
   // heal restores a heart; the others are timed power-ups kept in player.buffs.
@@ -134,6 +138,7 @@
       tone('triangle', 784, 784, 0.18, 0.08, 0.09);
     },
     power: () => tone('square', 330, 990, 0.18, 0.05),
+    coin: () => tone('square', 1320, 1760, 0.06, 0.03),
     over: () => {
       tone('square', 330, 330, 0.18, 0.07);
       tone('square', 247, 247, 0.18, 0.07, 0.2);
@@ -211,7 +216,8 @@
 
   // -------------------------------------------------------------- state
   let state = 'title'; // title | play | pause | over
-  let player, bullets, enemies, particles, pickups;
+  let player, bullets, enemies, particles, pickups, coins;
+  let runGold = 0; // coins collected this run
   let score, wave, toSpawn, spawnT, spawnGap, restT, bannerT;
   let shake = 0;
   let clock = 0; // free-running, drives UI blinking
@@ -222,6 +228,13 @@
     best = Number(localStorage.getItem('bugstorm.best')) || 0;
   } catch (err) {
     best = 0;
+  }
+  // The wallet persists across runs (for spending later); saved on every pickup.
+  let wallet = 0;
+  try {
+    wallet = Number(localStorage.getItem('bugstorm.gold')) || 0;
+  } catch (err) {
+    wallet = 0;
   }
 
   function reset() {
@@ -235,6 +248,8 @@
     enemies = [];
     particles = [];
     pickups = [];
+    coins = [];
+    runGold = 0;
     score = 0;
     shake = 0;
     newBest = false;
@@ -349,6 +364,56 @@
     shake = Math.max(shake, e.type.r > 6 ? 4 : 2);
     sfx.kill();
     if (Math.random() < e.type.drop) dropPickup(e.x, e.y);
+    const [chance, min, max] = e.type.gold;
+    if (Math.random() < chance) {
+      const n = min + Math.floor(Math.random() * (max - min + 1));
+      for (let i = 0; i < n; i++) dropCoin(e.x, e.y);
+    }
+  }
+
+  function dropCoin(x, y) {
+    // Pop out in a random direction, then slide to a stop.
+    const a = Math.random() * Math.PI * 2;
+    const s = 30 + Math.random() * 50;
+    coins.push({ x, y, vx: Math.cos(a) * s, vy: Math.sin(a) * s, t: Math.random() * 0.3, pull: 0 });
+  }
+
+  function updateCoins(dt) {
+    const p = player;
+    for (let i = coins.length - 1; i >= 0; i--) {
+      const c = coins[i];
+      c.t += dt;
+      const dx = p.x - c.x;
+      const dy = p.y - c.y;
+      const d = Math.hypot(dx, dy) || 1;
+      if (d < PLAYER_RADIUS + 4) {
+        coins.splice(i, 1);
+        runGold++;
+        wallet++;
+        try {
+          localStorage.setItem('bugstorm.gold', String(wallet));
+        } catch (err) { /* storage unavailable */ }
+        burst(c.x, c.y, PAL.y, 4, 40);
+        sfx.coin();
+        continue;
+      }
+      if (c.t >= COIN_LIFE) {
+        coins.splice(i, 1);
+        continue;
+      }
+      if (d < COIN_MAGNET || c.pull > 0) {
+        // Once caught, home straight in, ever faster, so coins never orbit the player.
+        c.pull = (c.pull || 40) + COIN_PULL * dt;
+        c.vx = (dx / d) * c.pull;
+        c.vy = (dy / d) * c.pull;
+      } else {
+        const damp = Math.exp(-5 * dt);
+        c.vx *= damp;
+        c.vy *= damp;
+      }
+      c.x = Math.min(WORLD_W - WALL - 4, Math.max(WALL + 4, c.x + c.vx * dt));
+      c.y = Math.min(WORLD_H - WALL - 4, Math.max(WALL + 4, c.y + c.vy * dt));
+    }
   }
 
   function dropPickup(x, y) {
@@ -590,6 +655,7 @@
       updateCamera(dt);
       updateBullets(dt);
       updatePickups(dt);
+      updateCoins(dt);
       updateEnemies(dt);
       updateParticles(dt);
       if (state === 'play') updateWave(dt);
@@ -632,6 +698,23 @@
     const img = (e.flash > 0 ? set.flash : set.frames)[frame];
     drawShadow(e.x, e.y + img.height / 2 - 2, img.width - 2);
     drawSprite(img, e.x - img.width / 2, e.y - img.height / 2, false);
+  }
+
+  function drawCoins() {
+    for (const c of coins) {
+      const left = COIN_LIFE - c.t;
+      if (left < 2 && Math.floor(c.t * (left < 1 ? 16 : 8)) % 2 === 0) continue;
+      const img = SPR.coin[Math.floor(c.t * 8) % SPR.coin.length];
+      drawShadow(c.x, c.y + 3, 4);
+      drawSprite(img, c.x - img.width / 2, c.y - 3, false);
+    }
+  }
+
+  // Coin icon and wallet total, right-aligned to x.
+  function drawWallet(x, y) {
+    const text = String(wallet);
+    drawTextShadow(ctx, text, x, y, PAL.y, 1, 'right');
+    ctx.drawImage(SPR.coin[0], x - textWidth(text) - 7, y);
   }
 
   function drawPickups() {
@@ -728,6 +811,7 @@
   function drawWorld() {
     ctx.drawImage(floor, 0, 0);
     ctx.drawImage(decals, 0, 0);
+    drawCoins();
     drawPickups(); // on the floor, under everything that walks
 
     // Depth-sort so things lower on screen overlap things higher up.
@@ -763,6 +847,7 @@
     }
     drawTextShadow(ctx, 'WAVE ' + wave, W / 2, 4, PAL.l, 1, 'center');
     drawTextShadow(ctx, String(score).padStart(6, '0'), W - 4, 4, PAL.w, 1, 'right');
+    drawWallet(W - 4, 12);
 
     if (bannerT > 0 && state === 'play') {
       ctx.globalAlpha = Math.min(1, bannerT * 2);
@@ -807,6 +892,7 @@
 
     if (blink()) drawTextShadow(ctx, 'CLICK TO START', W / 2, 146, PAL.w, 2, 'center');
     if (best > 0) drawTextShadow(ctx, 'BEST ' + best, W / 2, 166, PAL.y, 1, 'center');
+    if (wallet > 0) drawWallet(W - 4, 4);
   }
 
   function drawOver() {
@@ -820,6 +906,7 @@
     } else {
       drawTextShadow(ctx, 'BEST ' + best, W / 2, 108, PAL.y, 1, 'center');
     }
+    drawTextShadow(ctx, '+' + runGold + ' GOLD', W / 2, 120, PAL.y, 1, 'center');
     if (overT > 0.7 && blink()) drawTextShadow(ctx, 'CLICK TO RESTART', W / 2, 136, PAL.w, 2, 'center');
   }
 
