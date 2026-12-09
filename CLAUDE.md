@@ -57,5 +57,6 @@ Script order matters: `game.js` reads `SPR` and `PAL` at load time (for example 
 - Keep each branch to one feature or fix, small enough to play-test in a few minutes. Split big features into several branches that each leave the game playable.
 - Before opening a PR, open `index.html` and play through at least wave 3, checking the browser console for errors. There are no automated tests, so this is the check.
 - Commit messages: imperative summary line, e.g. `Add dasher enemy type`.
-- Squash-merge PRs into `main` and delete the branch. Tag milestones `v0.x.0` on `main`.
+- Squash-merge PRs into `main` and keep the branch, so every change stays visible on GitHub. Automatic branch deletion is turned off in the repository settings, so don't pass `--delete-branch` to `gh pr merge`. Tag milestones `v0.x.0` on `main`.
+- A branch built on another unmerged branch has to be rebased onto `main` after that one is squash-merged. Use `git rebase --onto main <old-base> <branch>` so the already-merged commits are dropped.
 - Update this file in the same PR when a change alters the architecture described above.
