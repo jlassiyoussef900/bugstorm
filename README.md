@@ -29,6 +29,7 @@ The game also pauses when the window loses focus.
 - You have 3 hearts. Touching a bug costs one, gives you a moment of invulnerability and knocks nearby bugs back.
 - Each wave is bigger than the last, bugs spawn faster and move a little quicker. A wave ends when every bug is dead.
 - Killed bugs sometimes drop an orb. Brutes drop one far more often. Walk over an orb to collect it before it blinks out.
+- Bugs drop gold coins: Grunts and Runners sometimes, Brutes always (3 to 5). Get close and coins fly to you. Your gold is kept between runs and shown in the top-right corner, and the game-over screen shows what you earned that run.
 - Your best score is saved in the browser.
 
 | Orb | Effect |
@@ -40,11 +41,11 @@ The game also pauses when the window loses focus.
 
 Power-ups stack. Collecting one you already have adds 8 more seconds, and its timer bar is shown under your hearts.
 
-| Bug | Toughness | Speed | Appears from | Points |
-|---|---|---|---|---|
-| Grunt | 2 hits | medium | wave 1 | 10 |
-| Runner | 1 hit | fast | wave 2 | 15 |
-| Brute | 6 hits | slow | wave 4 | 40 |
+| Bug | Toughness | Speed | Appears from | Points | Gold |
+|---|---|---|---|---|---|
+| Grunt | 2 hits | medium | wave 1 | 10 | 30% chance of 1 |
+| Runner | 1 hit | fast | wave 2 | 15 | 40% chance of 1 |
+| Brute | 6 hits | slow | wave 4 | 40 | 3 to 5 |
 
 ## Project layout
 
