@@ -21,13 +21,14 @@ Script order matters: `game.js` reads `SPR` and `PAL` at load time (for example 
 
 ### Rendering model
 
-- The canvas has a fixed logical resolution of 320x180 (`W`, `H`). `resize()` scales it with CSS by whole-number factors only, so pixels stay square. All game coordinates are in logical pixels, and mouse coordinates are converted back to them in the `mousemove` handler.
+- The canvas has a fixed logical resolution of 320x180 (`W`, `H`). `resize()` scales it with CSS by whole-number factors only, so pixels stay square. The `mousemove` handler converts mouse coordinates back to logical screen pixels.
+- The arena (`WORLD_W` x `WORLD_H`, 640x360) is larger than the screen. Entities use world coordinates, and the playable area stops `WALL` pixels inside the edge. `cam` is the world position of the view's top-left corner. `updateCamera` eases it toward the player and clamps it to the arena, so the view stops scrolling at the walls. To turn a screen point into a world point, add `cam`, as the aiming code does with the mouse. Enemies spawn just outside the current view, and bullets are culled a margin outside it.
 - Draw positions are rounded to whole pixels (`drawSprite`, `drawText`, the bullet and particle code). Keep doing this in new draw code or the art will blur.
 - Sprites are arrays of strings, one character per pixel: `.` is transparent and any other character is a key into `PAL`. An unknown character renders magenta (`#ff00ff`) as a visible error. `makeSprite` renders each grid once to an offscreen canvas at load.
 - `makeEnemy` builds two sets of frames per enemy: the normal ones and an all-white copy used for the hit flash. Enemy animations are assumed to have exactly two frames (`drawEnemy` uses `% 2`).
 - Text uses a custom 3x5 bitmap font. `drawText` uppercases its input and silently skips characters missing from `FONT`, so add a glyph there before using a new character.
-- Two full-screen offscreen canvases sit under the entities: `floor` (random tiles, generated once per page load) and `decals` (splatter from kills, faded once a second by `updateDecals` and cleared in `reset`).
-- `drawWorld` sorts enemies and the player by their bottom edge so lower things overlap higher ones. Screen shake is a canvas translate that wraps `drawWorld` only; the HUD and crosshair are drawn outside it.
+- Two world-sized offscreen canvases sit under the entities: `floor` (random tiles and the wall, generated once per page load) and `decals` (splatter from kills, faded once a second by `updateDecals` and cleared in `reset`).
+- `drawWorld` sorts enemies and the player by their bottom edge so lower things overlap higher ones. `render` wraps `drawWorld` in a translate by the rounded `-cam` plus screen shake. The HUD and crosshair are drawn outside it, in screen coordinates.
 
 ### Game loop and state
 

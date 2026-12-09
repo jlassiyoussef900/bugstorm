@@ -1,7 +1,10 @@
 'use strict';
 (() => {
-  const W = 320;
+  const W = 320; // screen (view) size
   const H = 180;
+  const WORLD_W = 640; // arena size; the camera scrolls over it
+  const WORLD_H = 360;
+  const WALL = 8; // thickness of the wall drawn around the arena edge
 
   const canvas = document.getElementById('game');
   const ctx = canvas.getContext('2d');
@@ -141,8 +144,8 @@
   // --------------------------------------------------------- background
   function offscreen() {
     const c = document.createElement('canvas');
-    c.width = W;
-    c.height = H;
+    c.width = WORLD_W;
+    c.height = WORLD_H;
     return c;
   }
 
@@ -150,8 +153,8 @@
   (function buildFloor() {
     const g = floor.getContext('2d');
     const tiles = ['#262b44', '#242840', '#282d48', '#262b44'];
-    for (let ty = 0; ty < H; ty += 16) {
-      for (let tx = 0; tx < W; tx += 16) {
+    for (let ty = 0; ty < WORLD_H; ty += 16) {
+      for (let tx = 0; tx < WORLD_W; tx += 16) {
         g.fillStyle = tiles[Math.floor(Math.random() * tiles.length)];
         g.fillRect(tx, ty, 16, 16);
         g.fillStyle = '#1e2238';
@@ -170,7 +173,36 @@
         }
       }
     }
+    // Wall around the arena, with a lit inner edge so the border reads clearly.
+    g.fillStyle = '#14162a';
+    g.fillRect(0, 0, WORLD_W, WALL);
+    g.fillRect(0, WORLD_H - WALL, WORLD_W, WALL);
+    g.fillRect(0, 0, WALL, WORLD_H);
+    g.fillRect(WORLD_W - WALL, 0, WALL, WORLD_H);
+    g.fillStyle = '#566c86';
+    g.fillRect(WALL, WALL - 1, WORLD_W - WALL * 2, 1);
+    g.fillRect(WALL, WORLD_H - WALL, WORLD_W - WALL * 2, 1);
+    g.fillRect(WALL - 1, WALL - 1, 1, WORLD_H - WALL * 2 + 2);
+    g.fillRect(WORLD_W - WALL, WALL - 1, 1, WORLD_H - WALL * 2 + 2);
   })();
+
+  // Top-left corner of the view, in world coordinates.
+  const cam = { x: 0, y: 0 };
+  const CAMERA_FOLLOW = 10; // higher sticks tighter to the player
+
+  function cameraTarget() {
+    return {
+      x: Math.min(WORLD_W - W, Math.max(0, player.x - W / 2)),
+      y: Math.min(WORLD_H - H, Math.max(0, player.y - H / 2)),
+    };
+  }
+
+  function updateCamera(dt) {
+    const t = cameraTarget();
+    const k = 1 - Math.exp(-CAMERA_FOLLOW * dt);
+    cam.x += (t.x - cam.x) * k;
+    cam.y += (t.y - cam.y) * k;
+  }
 
   // Splatter left by dead enemies; slowly erased over time.
   const decals = offscreen();
@@ -194,7 +226,7 @@
 
   function reset() {
     player = {
-      x: W / 2, y: H / 2, hp: MAX_HP,
+      x: WORLD_W / 2, y: WORLD_H / 2, hp: MAX_HP,
       t: 0, moving: false, aim: 0,
       cd: 0, inv: 0, recoil: 0, flash: 0,
       buffs: { rapid: 0, spread: 0, speed: 0 }, // seconds left on each
@@ -206,7 +238,8 @@
     score = 0;
     shake = 0;
     newBest = false;
-    decalCtx.clearRect(0, 0, W, H);
+    decalCtx.clearRect(0, 0, WORLD_W, WORLD_H);
+    Object.assign(cam, cameraTarget()); // snap, don't pan from the last run
     startWave(1);
   }
 
@@ -237,6 +270,7 @@
 
   function spawnEnemy() {
     const type = TYPES[pickType()];
+    // Spawn just outside the view, so bugs still pour in from the screen edges.
     const m = 12;
     let x, y;
     switch (Math.floor(Math.random() * 4)) {
@@ -245,6 +279,8 @@
       case 2: x = -m; y = Math.random() * H; break;
       default: x = W + m; y = Math.random() * H;
     }
+    x += cam.x;
+    y += cam.y;
     enemies.push({
       type, x, y,
       hp: type.hp,
@@ -321,9 +357,9 @@
     else kind = BUFFS[Math.floor(Math.random() * BUFFS.length)];
     pickups.push({
       kind,
-      // Keep orbs fully on screen so they can always be reached.
-      x: Math.min(W - 8, Math.max(8, x)),
-      y: Math.min(H - 8, Math.max(14, y)),
+      // Keep orbs inside the walls so they can always be reached.
+      x: Math.min(WORLD_W - WALL - 8, Math.max(WALL + 8, x)),
+      y: Math.min(WORLD_H - WALL - 8, Math.max(WALL + 8, y)),
       t: 0,
     });
   }
@@ -403,12 +439,13 @@
       p.y += (dy / l) * speed * dt;
     }
     for (const b of BUFFS) p.buffs[b] = Math.max(0, p.buffs[b] - dt);
-    p.x = Math.min(W - 6, Math.max(6, p.x));
-    p.y = Math.min(H - 7, Math.max(9, p.y));
+    p.x = Math.min(WORLD_W - WALL - 6, Math.max(WALL + 6, p.x));
+    p.y = Math.min(WORLD_H - WALL - 7, Math.max(WALL + 9, p.y));
     p.t += dt;
 
+    // The mouse is in screen pixels; aim at the world point under it.
     const piv = gunPivot();
-    p.aim = Math.atan2(mouse.y - piv.y, mouse.x - piv.x);
+    p.aim = Math.atan2(mouse.y + cam.y - piv.y, mouse.x + cam.x - piv.x);
     p.cd -= dt;
     p.inv -= dt;
     p.flash -= dt;
@@ -446,7 +483,9 @@
           break;
         }
       }
-      if (dead || b.x < -8 || b.x > W + 8 || b.y < -8 || b.y > H + 8) bullets.splice(i, 1);
+      // Cull once well off screen; the margin still lets bullets hit bugs just outside the view.
+      const m = 40;
+      if (dead || b.x < cam.x - m || b.x > cam.x + W + m || b.y < cam.y - m || b.y > cam.y + H + m) bullets.splice(i, 1);
     }
   }
 
@@ -533,7 +572,7 @@
     decalFadeT = 0;
     decalCtx.globalCompositeOperation = 'destination-out';
     decalCtx.fillStyle = 'rgba(0,0,0,0.1)';
-    decalCtx.fillRect(0, 0, W, H);
+    decalCtx.fillRect(0, 0, WORLD_W, WORLD_H);
     decalCtx.globalCompositeOperation = 'source-over';
   }
 
@@ -548,6 +587,7 @@
       }
     } else if (state === 'play') {
       updatePlayer(dt);
+      updateCamera(dt);
       updateBullets(dt);
       updatePickups(dt);
       updateEnemies(dt);
@@ -742,7 +782,7 @@
   }
 
   function drawTitle() {
-    ctx.drawImage(floor, 0, 0);
+    ctx.drawImage(floor, -(WORLD_W - W) / 2, -(WORLD_H - H) / 2); // middle of the arena
     dim(0.55);
 
     drawText(ctx, 'BUGSTORM', W / 2 + 2, 30, PAL.r, 4, 'center');
@@ -791,6 +831,8 @@
       drawTitle();
     } else {
       ctx.save();
+      // World coordinates from here on; round so the art stays on whole pixels.
+      ctx.translate(-Math.round(cam.x), -Math.round(cam.y));
       if (shake > 0 && state !== 'pause') {
         ctx.translate(Math.round((Math.random() * 2 - 1) * shake), Math.round((Math.random() * 2 - 1) * shake));
       }
