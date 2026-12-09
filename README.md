@@ -27,7 +27,17 @@ The game also pauses when the window loses focus.
 
 - You have 3 hearts. Touching a bug costs one, gives you a moment of invulnerability and knocks nearby bugs back.
 - Each wave is bigger than the last, bugs spawn faster and move a little quicker. A wave ends when every bug is dead.
+- Killed bugs sometimes drop an orb. Brutes drop one far more often. Walk over an orb to collect it before it blinks out.
 - Your best score is saved in the browser.
+
+| Orb | Effect |
+|---|---|
+| Green cross | Restores 1 heart. Only drops while you're hurt |
+| Yellow bolt | Rapid fire: shoot twice as fast for 8 s |
+| Purple fan | Triple shot: 3-bullet spread for 8 s |
+| Blue arrows | Speed: move 40% faster for 8 s |
+
+Power-ups stack. Collecting one you already have adds 8 more seconds, and its timer bar is shown under your hearts.
 
 | Bug | Toughness | Speed | Appears from | Points |
 |---|---|---|---|---|

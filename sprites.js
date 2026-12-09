@@ -132,7 +132,70 @@ const HEART = [
   '...k...',
 ];
 
+// --------------------------------------------------------------- pickups
+// A 9x9 round orb: '#' is filled from a 7x7 icon, whose '.' takes the base colour.
+const ORB_MASK = [
+  '..kkkkk..',
+  '.k#####k.',
+  'k#######k',
+  'k#######k',
+  'k#######k',
+  'k#######k',
+  'k#######k',
+  '.k#####k.',
+  '..kkkkk..',
+];
+
+function makeOrb(base, icon) {
+  return makeSprite(ORB_MASK.map((row, y) =>
+    row.replace(/#/g, (m, x) => {
+      const ch = icon[y - 1][x - 1];
+      return ch === '.' ? base : ch;
+    })));
+}
+
+const ICON_HEAL = [
+  '.......',
+  '...w...',
+  '...w...',
+  '.wwwww.',
+  '...w...',
+  '...w...',
+  '.......',
+];
+const ICON_RAPID = [
+  '.......',
+  '....rr.',
+  '...rr..',
+  '..rrrr.',
+  '...rr..',
+  '..rr...',
+  '.......',
+];
+const ICON_SPREAD = [
+  '.......',
+  '....ww.',
+  '..w....',
+  '.w.www.',
+  '..w....',
+  '....ww.',
+  '.......',
+];
+const ICON_SPEED = [
+  '.......',
+  '.......',
+  '..w..w.',
+  '...w..w',
+  '..w..w.',
+  '.......',
+  '.......',
+];
+
 const SPR = {
+  orbHeal: makeOrb('g', ICON_HEAL),
+  orbRapid: makeOrb('y', ICON_RAPID),
+  orbSpread: makeOrb('p', ICON_SPREAD),
+  orbSpeed: makeOrb('B', ICON_SPEED),
   playerBody: makeSprite(PLAYER_BODY),
   playerLegs: PLAYER_LEGS.map((f) => makeSprite(f)),
   gun: makeSprite(GUN),

@@ -43,6 +43,8 @@ Script order matters: `game.js` reads `SPR` and `PAL` at load time (for example 
 - Adding an enemy type takes three edits: a sprite grid and `SPR` entry in `sprites.js`, a `TYPES` entry, and a branch in `pickType`, which sets the spawn mix by wave.
 - Wave size and pacing come from `startWave`. A wave ends when `toSpawn` reaches zero and no enemies remain, and the next one starts after `restT`. Enemy speed also scales with the wave number in `spawnEnemy`.
 - Collisions are all circle against circle using `type.r` and `PLAYER_RADIUS`. Bullets move in sub-steps of at most 4 pixels so they cannot pass through small enemies.
+- Each `TYPES` entry has a `drop` chance. `killEnemy` rolls it and `dropPickup` places an orb, choosing a heal (only while the player is hurt, at `HEAL_CHANCE`) or one of the `BUFFS` at random. Orbs vanish after `PICKUP_LIFE`.
+- The `PICKUPS` table maps each kind to its orb sprite and particle colour. Power-ups are timers in `player.buffs`, in seconds, that count down in `updatePlayer`. `fire` and the movement code read them, and collecting the same kind again adds `BUFF_TIME`. Adding a power-up takes an icon and `makeOrb` entry in `sprites.js`, a `PICKUPS` entry, its name in `BUFFS` and in `player.buffs` in `reset`, and the code that applies its effect.
 - Knockback is stored on each enemy as `kx`, `ky` and decays exponentially. Bullet hits add to it, and so does the shove in `hurtPlayer`.
 
 ### Audio and persistence
