@@ -1,0 +1,59 @@
+# BUGSTORM
+
+A top-down, wave-based arena shooter in pixel art. Bugs pour in from every edge of the screen, and you hold the middle for as long as you can.
+
+It is plain browser JavaScript drawn on a 2D canvas, with no dependencies and no build step.
+
+## Play
+
+1. Download or clone the repository.
+2. Open `index.html` in a browser.
+
+It runs straight from the file system, so you don't need a server.
+
+## Controls
+
+| Input | Action |
+|---|---|
+| Arrow keys / WASD | Move |
+| Mouse | Aim |
+| Left click (hold) | Shoot |
+| P / Esc | Pause |
+| M | Mute |
+
+The game also pauses when the window loses focus.
+
+## How it plays
+
+- You have 3 hearts. Touching a bug costs one, gives you a moment of invulnerability and knocks nearby bugs back.
+- Each wave is bigger than the last, bugs spawn faster and move a little quicker. A wave ends when every bug is dead.
+- Your best score is saved in the browser.
+
+| Bug | Toughness | Speed | Appears from | Points |
+|---|---|---|---|---|
+| Grunt | 2 hits | medium | wave 1 | 10 |
+| Runner | 1 hit | fast | wave 2 | 15 |
+| Brute | 6 hits | slow | wave 4 | 40 |
+
+## Project layout
+
+| File | Contents |
+|---|---|
+| `index.html` | The page and canvas; loads the two scripts in order |
+| `sprites.js` | Colour palette, pixel-art sprites and the bitmap font |
+| `game.js` | Everything else: input, audio, update loop and rendering |
+
+Sprites are drawn as text grids in `sprites.js`, one character per pixel, and sound effects are generated with WebAudio, so the repository has no image or audio files. [`CLAUDE.md`](CLAUDE.md) explains the architecture in more detail.
+
+## Contributing
+
+Suggestions and fixes are welcome through pull requests:
+
+1. Fork the repository and create a branch named for the kind of change: `feat/…`, `fix/…`, `balance/…`, `refactor/…` or `docs/…`.
+2. Keep the change focused on one thing.
+3. Play through at least wave 3 with the browser console open and check that nothing errors.
+4. Open a pull request against `main` describing what changed and why.
+
+## License
+
+[MIT](LICENSE)
