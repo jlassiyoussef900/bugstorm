@@ -1,0 +1,193 @@
+'use strict';
+// Pixel art defined as character grids and pre-rendered to offscreen canvases.
+// '.' is transparent; every other character is looked up in PAL.
+
+const PAL = {
+  k: '#1a1c2c', // outline
+  w: '#f4f4f4', // white
+  g: '#38b764', // armour green
+  G: '#257179', // armour shade
+  v: '#73eff7', // visor
+  y: '#ffcd75', // yellow
+  o: '#ef7d57', // orange
+  r: '#b13e53', // red
+  p: '#5d275d', // purple
+  b: '#3b5dc9', // blue
+  B: '#41a6f6', // light blue
+  l: '#94b0c2', // light grey
+  d: '#566c86', // grey
+  D: '#333c57', // dark grey
+};
+
+function makeSprite(rows, solid) {
+  const w = Math.max(...rows.map((r) => r.length));
+  const c = document.createElement('canvas');
+  c.width = w;
+  c.height = rows.length;
+  const g = c.getContext('2d');
+  rows.forEach((row, y) => {
+    for (let x = 0; x < row.length; x++) {
+      const ch = row[x];
+      if (ch === '.') continue;
+      g.fillStyle = solid || PAL[ch] || '#ff00ff';
+      g.fillRect(x, y, 1, 1);
+    }
+  });
+  return c;
+}
+
+// Animated enemy: normal frames plus all-white frames for the hit flash.
+function makeEnemy(frames) {
+  return {
+    frames: frames.map((f) => makeSprite(f)),
+    flash: frames.map((f) => makeSprite(f, PAL.w)),
+  };
+}
+
+// ---------------------------------------------------------------- player
+const PLAYER_BODY = [
+  '...kkkkkk...',
+  '..kggggggk..',
+  '.kggggggggk.',
+  '.kggkvvvvvk.',
+  '.kggkvvwvvk.',
+  '.kggggggggk.',
+  '..kkkkkkkk..',
+  '.kGggggggGk.',
+  '.kGgyggggGk.',
+  '..kkkkkkkk..',
+];
+
+const PLAYER_LEGS = [
+  // standing
+  ['...kDk.kDk..', '...kDk.kDk..', '...kkk.kkk..'],
+  // stride A
+  ['..kDk..kDk..', '..kDk..kkk..', '..kkk.......'],
+  // stride B
+  ['...kDk..kDk.', '...kkk..kDk.', '........kkk.'],
+];
+
+// Points right; pivot is at (2, 2).
+const GUN = [
+  '.kkkkkkkk.',
+  'kdllllllyk',
+  'kdDkkkkkk.',
+  'kDk.......',
+  '.k........',
+];
+
+// --------------------------------------------------------------- enemies
+const GRUNT_BODY = [
+  '..kkkkkkkk..',
+  '.krrrrrrrrk.',
+  'krrwkrrwkrrk',
+  'krrrrrrrrrrk',
+  '.krkwkwkwrk.',
+  '..kkkkkkkk..',
+];
+const GRUNT = [
+  ['.k........k.', '..k......k..', ...GRUNT_BODY, '.kk.k..k.kk.', '.k..k..k..k.'],
+  ['k..........k', '.k........k.', ...GRUNT_BODY, '..kk.kk.kk..', '..k..kk..k..'],
+];
+
+const RUNNER_BODY = [
+  '..kkkkkk..',
+  '.koooooyk.',
+  'kowkoowkok',
+  'kooooooook',
+  '.kooooook.',
+  '..kkkkkk..',
+];
+const RUNNER = [
+  [...RUNNER_BODY, '.k.k..k.k.', 'k..k..k..k'],
+  [...RUNNER_BODY, '..k.kk.k..', '..k.kk.k..'],
+];
+
+const BRUTE_BODY = [
+  '....kkkkkkkk....',
+  '..kkbbbbbbbbkk..',
+  '.kbbBBbbbbBBbbk.',
+  '.kbBBbbbbbbBBbk.',
+  'kbbbbbbbbbbbbbbk',
+  'kbbrrkbbbbkrrbbk',
+  'kbbrrkbbbbkrrbbk',
+  'kbbbbbbbbbbbbbbk',
+  'kbbkwkwkwkwkwbbk',
+  '.kbbkkkkkkkkbbk.',
+  '.kbbbbbbbbbbbbk.',
+  '..kkkkkkkkkkkk..',
+];
+const BRUTE = [
+  [...BRUTE_BODY, '..kDDk....kDDk..', '..kkkk....kkkk..'],
+  [...BRUTE_BODY, '.kDDk......kDDk.', '.kkkk......kkkk.'],
+];
+
+// -------------------------------------------------------------------- ui
+const HEART = [
+  '.kk.kk.',
+  'krrkrrk',
+  'krrrrrk',
+  '.krrrk.',
+  '..krk..',
+  '...k...',
+];
+
+const SPR = {
+  playerBody: makeSprite(PLAYER_BODY),
+  playerLegs: PLAYER_LEGS.map((f) => makeSprite(f)),
+  gun: makeSprite(GUN),
+  grunt: makeEnemy(GRUNT),
+  runner: makeEnemy(RUNNER),
+  brute: makeEnemy(BRUTE),
+  heart: makeSprite(HEART),
+  heartEmpty: makeSprite(HEART.map((r) => r.replace(/r/g, 'D'))),
+};
+
+// ------------------------------------------------------------ 3x5 font
+const FONT = {
+  A: '010101111101101', B: '110101110101110', C: '011100100100011',
+  D: '110101101101110', E: '111100110100111', F: '111100110100100',
+  G: '011100101101011', H: '101101111101101', I: '111010010010111',
+  J: '001001001101010', K: '101101110101101', L: '100100100100111',
+  M: '101111111101101', N: '110101101101101', O: '010101101101010',
+  P: '110101110100100', Q: '010101101110011', R: '110101110101101',
+  S: '011100010001110', T: '111010010010010', U: '101101101101111',
+  V: '101101101101010', W: '101101111111101', X: '101101010101101',
+  Y: '101101010010010', Z: '111001010100111',
+  0: '111101101101111', 1: '010110010010111', 2: '110001010100111',
+  3: '110001010001110', 4: '101101111001001', 5: '111100110001110',
+  6: '011100111101111', 7: '111001010010010', 8: '111101111101111',
+  9: '111101111001110',
+  ':': '000010000010000', '-': '000000111000000', '!': '010010010000010',
+  '.': '000000000000010', '/': '001001010100100', '+': '000010111010000',
+};
+
+function textWidth(str, scale = 1) {
+  return (str.length * 4 - 1) * scale;
+}
+
+// align: 'left' | 'center' | 'right' relative to x.
+function drawText(ctx, str, x, y, color, scale = 1, align = 'left') {
+  str = String(str).toUpperCase();
+  const w = textWidth(str, scale);
+  if (align === 'center') x -= w / 2;
+  else if (align === 'right') x -= w;
+  x = Math.round(x);
+  y = Math.round(y);
+  ctx.fillStyle = color;
+  for (let i = 0; i < str.length; i++) {
+    const glyph = FONT[str[i]];
+    if (!glyph) continue;
+    for (let p = 0; p < 15; p++) {
+      if (glyph[p] === '1') {
+        ctx.fillRect(x + (i * 4 + (p % 3)) * scale, y + Math.floor(p / 3) * scale, scale, scale);
+      }
+    }
+  }
+}
+
+// Text with a 1px drop shadow so it stays readable over the arena.
+function drawTextShadow(ctx, str, x, y, color, scale = 1, align = 'left') {
+  drawText(ctx, str, x + scale, y + scale, PAL.k, scale, align);
+  drawText(ctx, str, x, y, color, scale, align);
+}

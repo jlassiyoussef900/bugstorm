@@ -1,0 +1,61 @@
+# CLAUDE.md
+
+This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
+
+## Project
+
+BUGSTORM is a top-down, wave-based arena shooter rendered as pixel art on a 2D canvas. It is plain browser JavaScript with no dependencies, no build step, no package manager, no linter and no tests.
+
+## Running
+
+Open `index.html` in a browser. It works directly from `file://` because the scripts are classic `<script>` tags, not ES modules. There is nothing to build or install; reload the page to see a change.
+
+## Architecture
+
+Three files, loaded in this order by `index.html`:
+
+1. `sprites.js` defines globals: `PAL` (the colour palette), `SPR` (pre-rendered sprites), `FONT`, and the text helpers `drawText`, `drawTextShadow`, `textWidth`.
+2. `game.js` is a single IIFE that consumes those globals. Nothing in it is exported.
+
+Script order matters: `game.js` reads `SPR` and `PAL` at load time (for example in the `TYPES` table), so `sprites.js` must come first. Keep new shared assets as globals in `sprites.js` unless the project is converted to modules, which would also end `file://` loading.
+
+### Rendering model
+
+- The canvas has a fixed logical resolution of 320x180 (`W`, `H`). `resize()` scales it with CSS by whole-number factors only, so pixels stay square. All game coordinates are in logical pixels, and mouse coordinates are converted back to them in the `mousemove` handler.
+- Draw positions are rounded to whole pixels (`drawSprite`, `drawText`, the bullet and particle code). Keep doing this in new draw code or the art will blur.
+- Sprites are arrays of strings, one character per pixel: `.` is transparent and any other character is a key into `PAL`. An unknown character renders magenta (`#ff00ff`) as a visible error. `makeSprite` renders each grid once to an offscreen canvas at load.
+- `makeEnemy` builds two sets of frames per enemy: the normal ones and an all-white copy used for the hit flash. Enemy animations are assumed to have exactly two frames (`drawEnemy` uses `% 2`).
+- Text uses a custom 3x5 bitmap font. `drawText` uppercases its input and silently skips characters missing from `FONT`, so add a glyph there before using a new character.
+- Two full-screen offscreen canvases sit under the entities: `floor` (random tiles, generated once per page load) and `decals` (splatter from kills, faded once a second by `updateDecals` and cleared in `reset`).
+- `drawWorld` sorts enemies and the player by their bottom edge so lower things overlap higher ones. Screen shake is a canvas translate that wraps `drawWorld` only; the HUD and crosshair are drawn outside it.
+
+### Game loop and state
+
+- `frame` runs on `requestAnimationFrame` with a variable timestep `dt` in seconds, clamped to 0.05. All speeds and timers are per second.
+- `state` is one of `title`, `play`, `pause`, `over`. `update(dt)` and `render()` both branch on it. `reset()` rebuilds all per-run state and starts wave 1.
+- `mouse.clicked` is a one-frame edge flag, cleared at the end of `update`. It drives start and restart; `mouse.down` drives continuous fire.
+- `hurtPlayer` can switch `state` to `over` in the middle of an `update` pass, which is why `update` rechecks `state === 'play'` before calling `updateWave`.
+- Losing window focus pauses the game and clears held keys.
+
+### Gameplay data
+
+- The tuning constants and the `TYPES` table at the top of `game.js` hold the balance numbers: enemy hit points, speed, collision radius `r`, score, particle colour and animation rate.
+- Adding an enemy type takes three edits: a sprite grid and `SPR` entry in `sprites.js`, a `TYPES` entry, and a branch in `pickType`, which sets the spawn mix by wave.
+- Wave size and pacing come from `startWave`. A wave ends when `toSpawn` reaches zero and no enemies remain, and the next one starts after `restT`. Enemy speed also scales with the wave number in `spawnEnemy`.
+- Collisions are all circle against circle using `type.r` and `PLAYER_RADIUS`. Bullets move in sub-steps of at most 4 pixels so they cannot pass through small enemies.
+- Knockback is stored on each enemy as `kx`, `ky` and decays exponentially. Bullet hits add to it, and so does the shove in `hurtPlayer`.
+
+### Audio and persistence
+
+- Sound effects are synthesised with WebAudio oscillators in `tone()`; there are no audio files. The `AudioContext` is created on the first mouse press because browsers block audio before a user gesture.
+- The best score is stored in `localStorage` under `bugstorm.best`. Reads and writes are wrapped in `try` so the game still runs when storage is unavailable.
+
+## Workflow
+
+- `main` always holds a playable build. Never commit to it directly; every change goes through a branch and a pull request.
+- Branch from an up-to-date `main` and name branches by kind: `feat/<name>` (new feature or content), `fix/<name>` (bug), `balance/<name>` (tuning numbers only), `refactor/<name>` (no behaviour change), `docs/<name>`.
+- Keep each branch to one feature or fix, small enough to play-test in a few minutes. Split big features into several branches that each leave the game playable.
+- Before opening a PR, open `index.html` and play through at least wave 3, checking the browser console for errors. There are no automated tests, so this is the check.
+- Commit messages: imperative summary line, e.g. `Add dasher enemy type`.
+- Squash-merge PRs into `main` and delete the branch. Tag milestones `v0.x.0` on `main`.
+- Update this file in the same PR when a change alters the architecture described above.
