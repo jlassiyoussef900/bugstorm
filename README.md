@@ -25,6 +25,7 @@ The game also pauses when the window loses focus.
 
 ## How it plays
 
+- The arena is bigger than the screen. The camera follows you and stops at the walls.
 - You have 3 hearts. Touching a bug costs one, gives you a moment of invulnerability and knocks nearby bugs back.
 - Each wave is bigger than the last, bugs spawn faster and move a little quicker. A wave ends when every bug is dead.
 - Killed bugs sometimes drop an orb. Brutes drop one far more often. Walk over an orb to collect it before it blinks out.
