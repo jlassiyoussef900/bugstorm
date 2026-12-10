@@ -310,6 +310,18 @@ const ICON_DASH = [
   '...........',
 ];
 
+const ICON_ULT = [
+  '.....k.....',
+  '...kkykk...',
+  '..k..y..k..',
+  '.k...y...k.',
+  'kyyyywyyyyk',
+  '.k...y...k.',
+  '..k..y..k..',
+  '...kkykk...',
+  '.....k.....',
+];
+
 // Spinning coin: face-on, turning, edge-on, turning back.
 const COIN = [
   ['.kkk.', 'kywyk', 'kyyyk', 'kyyok', '.kkk.'],
@@ -330,6 +342,7 @@ const SPR = {
   ghostBody: makeSprite(PLAYER_BODY, PAL.v),
   ghostLegs: PLAYER_LEGS.map((f) => makeSprite(f, PAL.v)),
   iconDash: makeSprite(ICON_DASH),
+  iconUlt: makeSprite(ICON_ULT),
   gun: makeSprite(GUN),
   shotgun: makeSprite(SHOTGUN),
   railgun: makeSprite(RAILGUN),
