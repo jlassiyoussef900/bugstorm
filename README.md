@@ -52,6 +52,9 @@ The game also pauses when the window loses focus.
 - The game is played stage by stage. Each stage has 10 waves, and the 10th is the stage boss. Beat it to clear the stage and unlock the next one, then choose **NEXT STAGE** or go back to the lobby. In the lobby, use the arrows to pick any unlocked stage. Each stage starts with full hearts.
 - Each wave is bigger than the last, bugs spawn faster and move a little quicker. A wave ends when every bug is dead. Later stages start harder.
 - **Obstacles:** each arena has solid stone blocks in a fixed layout. Neither you nor the bugs can walk through them, so they break up your escape routes. They also block bullets, railgun beams and enemy acid, so you can take cover behind them, but so can the bugs. Bugs steer round a block when they bump into it, and a charging Hive Queen that slams into one is stunned as if she hit the wall. The Spore King's lobbed globs fly over them.
+- **Toxic hazards** (Toxic Mire only):
+  - **Sludge pits** are four pools of bubbling green muck. Wading through one slows you to about half speed, but a dash crosses at full speed.
+  - **Gas vents** are four glowing cracks in the floor. Every 5 to 9 seconds a vent bubbles and flashes a dotted ring for about a second, then erupts in a toxic cloud. The cloud costs you a heart if you're inside it, and deals 2 damage to every bug caught in it, so luring a swarm over a vent pays off.
 - **Barrels** drop into the arena at random spots during a run, one every 5 to 9 seconds, up to 4 at a time. You can't walk through them, but any weapon breaks them (3 hits with the blaster). A broken barrel drops a power-up orb (40%), a heal (25%, only while you're hurt; otherwise you get a power-up instead) or nothing (35%). Walk over an orb to collect it before it blinks out. Bugs don't drop orbs.
 - Bugs drop gold coins: Grunts and Runners sometimes, Brutes always (3 to 5). Get close and coins fly to you. Your gold is kept between runs. It's shown in the top-right corner during a run and in the shop, where you spend it on weapons, and the game-over screen shows what you earned that run.
 - Every run earns experience (XP), and the further you get, the more you earn. Each wave you survive is worth more than the last, and later stages pay more per wave. Clearing a stage adds a bonus of 100 XP times the stage number, so clearing stage 2 is worth 200. You still keep the XP from a run you die in or leave from the pause menu.
@@ -142,7 +145,7 @@ Pets are bought with gems on the **PETS** tab of the shop. You can have one pet 
 | Stage | Arena | Boss |
 |---|---|---|
 | 1. The Hive | Dark blue tiles and 10 purple stone pillars and walls | Hive Queen |
-| 2. Toxic Mire | Swampy green tiles crowded with 14 mossy blocks. Spitters, Hoppers and Bloaters take over from the Hive's bugs as the waves go on | Spore King |
+| 2. Toxic Mire | Swampy green tiles crowded with 14 mossy blocks, with slowing sludge pits and erupting gas vents. Spitters, Hoppers and Bloaters take over from the Hive's bugs as the waves go on | Spore King |
 
 ### Stage 1 boss: the Hive Queen
 
