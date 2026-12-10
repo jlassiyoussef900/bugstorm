@@ -59,6 +59,9 @@ The game also pauses when the window loses focus.
 - **Toxic hazards** (Toxic Mire only):
   - **Sludge pits** are four pools of bubbling green muck. Wading through one slows you to about half speed, but a dash crosses at full speed.
   - **Gas vents** are four glowing cracks in the floor. Every 5 to 9 seconds a vent bubbles and flashes a dotted ring for about a second, then erupts in a toxic cloud. The cloud costs you a heart if you're inside it, and deals 2 damage to every bug caught in it, so luring a swarm over a vent pays off.
+- **Forest hazards** (Deep Forest only):
+  - **Spider webs** are six big webs strung across the forest floor. Walking through one slows you to under half speed, but a dash tears straight through.
+  - **Falling branches** crash down from the canopy every 3 to 6 seconds while a wave is on, always somewhere near you. A shadow grows on the ground for about a second and a half, then an orange dotted ring blinks round it, and the branch drops. It costs you a heart if you're under it, and deals 4 damage to every bug it lands on, so lead a swarm under one.
 - **Barrels** drop into the arena at random spots during a run, one every 5 to 9 seconds, up to 4 at a time. You can't walk through them, but any weapon breaks them (3 hits with the blaster). A broken barrel drops a power-up orb (40%), a heal (25%, only while you're hurt; otherwise you get a power-up instead) or nothing (35%). Walk over an orb to collect it before it blinks out. Bugs don't drop orbs.
 - Bugs drop gold coins: Grunts and Runners sometimes, Brutes always (3 to 5). Get close and coins fly to you. Your gold is kept between runs. It's shown in the top-right corner during a run and in the shop, where you spend it on weapons, and the game-over screen shows what you earned that run.
 - Every run earns experience (XP), and the further you get, the more you earn. Each wave you survive is worth more than the last, and later stages pay more per wave. Clearing a stage adds a bonus of 100 XP times the stage number, so clearing stage 2 is worth 200. You still keep the XP from a run you die in or leave from the pause menu.
@@ -177,7 +180,7 @@ Each stage has its own atmosphere. In the Hive, golden pollen drifts down throug
 |---|---|---|
 | 1. The Hive | Dark blue tiles and 10 purple stone pillars and walls, with sticky honey pools and egg sacs that hatch runners | Hive Queen |
 | 2. Toxic Mire | Swampy green tiles crowded with 14 mossy blocks, with slowing sludge pits and erupting gas vents. Spitters, Hoppers and Bloaters take over from the Hive's bugs as the waves go on | Spore King |
-| 3. Deep Forest | A grassy woodland floor with flowers and fallen leaves, scattered with 20 tree stumps and fallen logs. Spiderlings, Moths, Beetles and Mantises live here. The hardest stage yet: its first waves are almost as tough as the Mire's last ones | Spore King, for now (with 320 health); the forest's own boss is on the way |
+| 3. Deep Forest | A grassy woodland floor with flowers and fallen leaves, scattered with 20 tree stumps and fallen logs, with slowing spider webs and branches that crash down from the canopy. Spiderlings, Moths, Beetles and Mantises live here. The hardest stage yet: its first waves are almost as tough as the Mire's last ones | Spore King, for now (with 320 health); the forest's own boss is on the way |
 
 ### Stage 1 boss: the Hive Queen
 
