@@ -146,7 +146,8 @@
     if (e.code.startsWith('Arrow') || e.code === 'Space') e.preventDefault();
     if (e.repeat) return;
     keys.add(e.code);
-    if (e.code === 'Escape' && state === 'shop') state = 'lobby';
+    if (e.code === 'Escape' && state === 'shop') state = shopFrom;
+    else if (e.code === 'Escape' && state === 'character') state = 'lobby';
     else if (e.code === 'KeyP' || e.code === 'Escape') togglePause();
     if (e.code === 'KeyM') muted = !muted;
   });
@@ -408,11 +409,6 @@
     } catch (err) { /* storage unavailable */ }
   }
 
-  // Owned weapons in shop order, for the lobby picker.
-  function ownedList() {
-    return WEAPON_ORDER.filter((k) => owned.has(k));
-  }
-
   // Spends gold on a weapon and equips it. Returns false if the wallet is short.
   function buy(k) {
     const w = WEAPONS[k];
@@ -599,14 +595,13 @@
   // ------------------------------------------------------------ buttons
   // Rectangles in screen pixels; drawn by drawButton, clicked via pressed().
   const BTN = {
-    play: { label: 'PLAY', x: W / 2 - 42, y: 128, w: 84, h: 22, scale: 2 },
+    play: { label: 'PLAY', x: W / 2 - 42, y: 114, w: 84, h: 22, scale: 2 },
     stagePrev: { label: '<', x: W / 2 - 82, y: 96, w: 14, h: 13, scale: 1 },
     stageNext: { label: '>', x: W / 2 + 68, y: 96, w: 14, h: 13, scale: 1 },
-    shop: { label: 'SHOP', x: W / 2 + 50, y: 131, w: 40, h: 16, scale: 1 },
-    shopBack: { label: '< BACK', x: 6, y: 5, w: 40, h: 13, scale: 1 },
+    character: { label: 'CHARACTER', x: W / 2 - 102, y: 117, w: 54, h: 16, scale: 1 },
+    shop: { label: 'SHOP', x: W / 2 + 48, y: 117, w: 54, h: 16, scale: 1 },
+    menuBack: { label: '< BACK', x: 6, y: 5, w: 40, h: 13, scale: 1 },
     shopAction: { label: '', x: 172, y: 151, w: 100, h: 17, scale: 1 },
-    weaponPrev: { label: '<', x: W / 2 - 82, y: 111, w: 14, h: 13, scale: 1 },
-    weaponNext: { label: '>', x: W / 2 + 68, y: 111, w: 14, h: 13, scale: 1 },
     next: { label: 'NEXT STAGE', x: W / 2 - 80, y: 136, w: 72, h: 15, scale: 1 },
     clearLobby: { label: 'LOBBY', x: W / 2 + 8, y: 136, w: 72, h: 15, scale: 1 },
     finalLobby: { label: 'LOBBY', x: W / 2 - 36, y: 136, w: 72, h: 15, scale: 1 },
@@ -1596,14 +1591,13 @@
       updateXpBar(dt);
       if (pressed(BTN.stagePrev) && selected > 0) pickStage(selected - 1);
       else if (pressed(BTN.stageNext) && selected < STAGES.length - 1) pickStage(selected + 1);
-      else if (pressed(BTN.weaponPrev) || pressed(BTN.weaponNext)) {
-        const list = ownedList();
-        const n = list.length;
-        equip(list[(list.indexOf(weaponKey) + (pressed(BTN.weaponNext) ? 1 : n - 1)) % n]);
-      } else if (pressed(BTN.shop)) openShop();
+      else if (pressed(BTN.character)) openCharacter();
+      else if (pressed(BTN.shop)) openShop('lobby');
       else if (pressed(BTN.play) && selected < unlocked) startRun(selected);
     } else if (state === 'shop') {
       updateShop(dt);
+    } else if (state === 'character') {
+      updateCharacter(dt);
     } else if (state === 'pause') {
       if (pressed(BTN.resume)) state = 'play';
       else if (pressed(BTN.pauseLobby)) toLobby();
@@ -1656,13 +1650,16 @@
   let shopMsg = null; // { text, color, t }: feedback after a click on the button
   let shopSparks = []; // screen-space sparkles from a purchase
   let shopShake = 0; // the panel shakes when the wallet is short
+  let shopFrom = 'lobby'; // where BACK goes
 
   function shopRow(i) {
     return { x: SHOP_LIST.x, y: SHOP_LIST.y + i * (SHOP_LIST.h + SHOP_LIST.gap), w: SHOP_LIST.w, h: SHOP_LIST.h };
   }
 
-  function openShop() {
-    shopSel = WEAPON_ORDER.indexOf(weaponKey);
+  // from: the screen BACK returns to. sel: the row to show first (default: the equipped weapon).
+  function openShop(from, sel = WEAPON_ORDER.indexOf(weaponKey)) {
+    shopFrom = from;
+    shopSel = sel;
     shopMsg = null;
     shopSparks = [];
     state = 'shop';
@@ -1678,8 +1675,8 @@
       s.vy += 60 * dt;
       if ((s.life -= dt) <= 0) shopSparks.splice(i, 1);
     }
-    if (pressed(BTN.shopBack)) {
-      state = 'lobby';
+    if (pressed(BTN.menuBack)) {
+      state = shopFrom;
       return;
     }
     WEAPON_ORDER.forEach((k, i) => {
@@ -1711,6 +1708,47 @@
       shopShake = 0.25;
       shopMsg = { text: 'NOT ENOUGH GOLD', color: PAL.r, t: 1.5 };
     }
+  }
+
+  // ---------------------------------------------------------- character
+  // The hero and their loadout, opened from the lobby. For now the only slot is
+  // the weapon: a grid of every weapon, where a click equips an owned one and
+  // opens the shop on a locked one.
+  const CHAR_GRID = { x: 138, y: 44, w: 82, h: 24, gap: 4, cols: 2 };
+  let charMsg = null; // { text, color, t }: feedback after equipping
+  let charFlash = 0; // seconds left on the ring that pops round the hero on equip
+
+  function charSlot(i) {
+    const c = i % CHAR_GRID.cols;
+    const r = Math.floor(i / CHAR_GRID.cols);
+    return { x: CHAR_GRID.x + c * (CHAR_GRID.w + CHAR_GRID.gap), y: CHAR_GRID.y + r * (CHAR_GRID.h + CHAR_GRID.gap), w: CHAR_GRID.w, h: CHAR_GRID.h };
+  }
+
+  function openCharacter() {
+    charMsg = null;
+    charFlash = 0;
+    state = 'character';
+  }
+
+  function updateCharacter(dt) {
+    updateXpBar(dt); // a gain still filling in keeps going here
+    if (charMsg && (charMsg.t -= dt) <= 0) charMsg = null;
+    charFlash = Math.max(0, charFlash - dt);
+    if (pressed(BTN.menuBack)) {
+      state = 'lobby';
+      return;
+    }
+    WEAPON_ORDER.forEach((k, i) => {
+      if (!pressed(charSlot(i))) return;
+      if (!owned.has(k)) {
+        openShop('character', i);
+      } else if (k !== weaponKey) {
+        equip(k);
+        sfx.power();
+        charFlash = 0.3;
+        charMsg = { text: WEAPONS[k].name + ' EQUIPPED', color: PAL.v, t: 1.5 };
+      }
+    });
   }
 
   // ------------------------------------------------------------- render
@@ -2199,17 +2237,13 @@
     drawButton(BTN.stagePrev, selected > 0);
     drawButton(BTN.stageNext, selected < STAGES.length - 1);
     drawTextShadow(ctx, 'STAGE ' + (selected + 1) + ' - ' + STAGES[selected].name, W / 2, 100, open ? PAL.w : PAL.d, 1, 'center');
-    // Weapon picker. The arrows wrap around the list.
-    const choice = ownedList().length > 1; // the arrows cycle owned weapons only
-    drawButton(BTN.weaponPrev, choice);
-    drawButton(BTN.weaponNext, choice);
-    drawTextShadow(ctx, 'WEAPON - ' + WEAPONS[weaponKey].name, W / 2, 115, PAL.v, 1, 'center');
     drawButton(BTN.play, open, open ? 'PLAY' : 'LOCKED');
+    drawButton(BTN.character);
     drawButton(BTN.shop);
-    if (!open) drawTextShadow(ctx, 'CLEAR STAGE ' + selected + ' TO UNLOCK', W / 2, 153, PAL.o, 1, 'center');
+    if (!open) drawTextShadow(ctx, 'CLEAR STAGE ' + selected + ' TO UNLOCK', W / 2, 140, PAL.o, 1, 'center');
 
-    drawTextShadow(ctx, 'WASD MOVE   MOUSE AIM + SHOOT   P PAUSE   M MUTE', W / 2, 161, PAL.l, 1, 'center');
-    if (best > 0) drawTextShadow(ctx, 'BEST ' + best, W / 2, 171, PAL.y, 1, 'center');
+    drawTextShadow(ctx, 'WASD MOVE   MOUSE AIM + SHOOT   P PAUSE   M MUTE', W / 2, 152, PAL.l, 1, 'center');
+    if (best > 0) drawTextShadow(ctx, 'BEST ' + best, W / 2, 164, PAL.y, 1, 'center');
     if (wallet > 0) drawWallet(W - 4, 4);
     drawXpBar(4, 4);
   }
@@ -2291,7 +2325,8 @@
   const STAT_NAMES = ['DAMAGE', 'FIRE RATE', 'RANGE', 'CROWD'];
   const STAT_COLORS = [PAL.r, PAL.y, PAL.B, PAL.g];
 
-  function drawShop() {
+  // Backdrop and header strip shared by the menu screens (shop, character).
+  function drawMenuBackdrop(title) {
     ctx.drawImage(shopBg, 0, 0);
     ctx.globalAlpha = 0.05;
     ctx.drawImage(shopStripes, -Math.floor((clock * 8) % SHOP_STRIPE) - H / 2, 0);
@@ -2308,10 +2343,33 @@
     ctx.fillRect(0, 0, W, 23);
     ctx.fillStyle = PAL.o;
     ctx.fillRect(0, 23, W, 1);
-    drawText(ctx, 'WEAPON SHOP', W / 2 + 1, 7, PAL.r, 2, 'center');
-    drawText(ctx, 'WEAPON SHOP', W / 2, 6, PAL.y, 2, 'center');
-    drawButton(BTN.shopBack);
+    drawText(ctx, title, W / 2 + 1, 7, PAL.r, 2, 'center');
+    drawText(ctx, title, W / 2, 6, PAL.y, 2, 'center');
+    drawButton(BTN.menuBack);
     drawWallet(W - 6, 9);
+  }
+
+  // A weapon's four ratings as rows of five pips, labels at x and pips 64px right of it.
+  function drawStats(w, x, y0) {
+    for (let s = 0; s < 4; s++) {
+      const y = y0 + s * 8;
+      drawTextShadow(ctx, STAT_NAMES[s], x, y, PAL.l);
+      for (let j = 0; j < 5; j++) {
+        const bx = x + 64 + j * 19;
+        ctx.fillStyle = PAL.k;
+        ctx.fillRect(bx, y, 17, 5);
+        ctx.fillStyle = j < w.stats[s] ? STAT_COLORS[s] : '#262b44';
+        ctx.fillRect(bx + 1, y + 1, 15, 3);
+        if (j < w.stats[s]) {
+          ctx.fillStyle = 'rgba(255,255,255,0.35)'; // highlight
+          ctx.fillRect(bx + 1, y + 1, 15, 1);
+        }
+      }
+    }
+  }
+
+  function drawShop() {
+    drawMenuBackdrop('WEAPON SHOP');
 
     // Weapon rows.
     WEAPON_ORDER.forEach((k, i) => {
@@ -2366,22 +2424,7 @@
     drawTextShadow(ctx, w.name, cx, 77, PAL.y, 2, 'center');
     drawTextShadow(ctx, w.desc[0], cx, 91, PAL.l, 1, 'center');
     drawTextShadow(ctx, w.desc[1], cx, 98, PAL.l, 1, 'center');
-    // Stat bars: five pips each.
-    for (let s = 0; s < 4; s++) {
-      const y = 108 + s * 8;
-      drawTextShadow(ctx, STAT_NAMES[s], px + 10, y, PAL.l);
-      for (let j = 0; j < 5; j++) {
-        const bx = px + 74 + j * 19;
-        ctx.fillStyle = PAL.k;
-        ctx.fillRect(bx, y, 17, 5);
-        ctx.fillStyle = j < w.stats[s] ? STAT_COLORS[s] : '#262b44';
-        ctx.fillRect(bx + 1, y + 1, 15, 3);
-        if (j < w.stats[s]) {
-          ctx.fillStyle = 'rgba(255,255,255,0.35)'; // highlight
-          ctx.fillRect(bx + 1, y + 1, 15, 1);
-        }
-      }
-    }
+    drawStats(w, px + 10, 108);
 
     // Feedback line, then the button.
     if (shopMsg) {
@@ -2402,6 +2445,78 @@
       ctx.fillRect(Math.round(s.x), Math.round(s.y), 1, 1);
     }
     ctx.globalAlpha = 1;
+  }
+
+  function drawCharacter() {
+    drawMenuBackdrop('CHARACTER');
+    const w = WEAPONS[weaponKey];
+
+    // Left: level and XP, then the hero at 4x on a spotlit stand, holding the equipped weapon.
+    drawPanel(8, 28, 118, 144, '#1e2236', PAL.D);
+    drawXpBar(14, 33);
+    const cx = 67;
+    const ground = 132;
+    ctx.fillStyle = '#20243a';
+    fillDisc(cx, 106, 30);
+    ctx.fillStyle = '#272c48';
+    fillDisc(cx, 106, 20);
+    ctx.fillStyle = PAL.k;
+    ctx.fillRect(cx - 25, ground, 50, 5);
+    ctx.fillStyle = PAL.D;
+    ctx.fillRect(cx - 24, ground + 1, 48, 3);
+    ctx.fillStyle = PAL.d; // lit top edge of the stand
+    ctx.fillRect(cx - 24, ground + 1, 48, 1);
+    const s = 4;
+    const bob = (Math.floor(clock * 2) % 2) * s; // idle breathing, one art pixel
+    drawScaled(SPR.playerLegs[0], cx, ground, s);
+    drawScaled(SPR.playerBody, cx, ground - 3 * s + bob, s);
+    ctx.drawImage(w.spr, cx - 2 * s, ground - 6 * s + bob, w.spr.width * s, w.spr.height * s);
+    if (charFlash > 0) {
+      ctx.fillStyle = PAL.y;
+      dotRing(cx, 106, Math.round(18 + (0.3 - charFlash) * 90), 24);
+    }
+    drawTextShadow(ctx, 'EQUIPPED WEAPON', cx, 142, PAL.d, 1, 'center');
+    drawTextShadow(ctx, w.name, cx, 150, PAL.y, 2, 'center');
+    if (charMsg) {
+      ctx.globalAlpha = Math.min(1, charMsg.t * 3);
+      drawTextShadow(ctx, charMsg.text, cx, 164, charMsg.color, 1, 'center');
+      ctx.globalAlpha = 1;
+    }
+
+    // Right: the weapon slots, then the stats of the hovered (or equipped) weapon.
+    drawPanel(132, 28, 180, 144, '#1e2236', PAL.D);
+    drawTextShadow(ctx, 'WEAPONS', 138, 34, PAL.y);
+    drawTextShadow(ctx, 'CLICK TO EQUIP', 306, 34, PAL.d, 1, 'right');
+    let shown = w;
+    WEAPON_ORDER.forEach((k, i) => {
+      const r = charSlot(i);
+      const wk = WEAPONS[k];
+      const has = owned.has(k);
+      const eq = k === weaponKey;
+      const hov = hover(r);
+      if (hov) shown = wk;
+      drawPanel(r.x, r.y, r.w, r.h, eq ? '#3b2d52' : hov ? '#2a2f4c' : has ? '#1e2236' : '#171a2a', eq ? PAL.p : PAL.D);
+      if (eq) drawFrame(r.x, r.y, r.w, r.h, PAL.y);
+      if (!has) ctx.globalAlpha = 0.3; // not owned yet: a faded silhouette
+      ctx.drawImage(wk.spr, r.x + 4, r.y + 7, wk.spr.width * 2, wk.spr.height * 2);
+      ctx.globalAlpha = 1;
+      drawTextShadow(ctx, wk.name, r.x + 37, r.y + 5, eq ? PAL.y : has ? PAL.w : PAL.d);
+      if (eq) {
+        drawTextShadow(ctx, 'EQUIPPED', r.x + 37, r.y + 14, PAL.v);
+      } else if (has) {
+        drawTextShadow(ctx, hov ? 'EQUIP' : 'OWNED', r.x + 37, r.y + 14, PAL.g);
+      } else {
+        drawTextShadow(ctx, hov ? 'TO SHOP' : 'LOCKED', r.x + 37, r.y + 14, PAL.o);
+      }
+    });
+    // The grid's spare cell is a placeholder for later weapons.
+    const spare = charSlot(WEAPON_ORDER.length);
+    if (WEAPON_ORDER.length % CHAR_GRID.cols) {
+      drawPanel(spare.x, spare.y, spare.w, spare.h, '#171a2a', '#1e2236');
+      drawTextShadow(ctx, 'MORE SOON', spare.x + spare.w / 2, spare.y + 10, PAL.D, 1, 'center');
+    }
+    drawTextShadow(ctx, shown.name + (shown === w ? ' - EQUIPPED' : ''), 138, 130, PAL.l);
+    drawStats(shown, 138, 139);
   }
 
   function drawClear() {
@@ -2463,6 +2578,8 @@
       drawLobby();
     } else if (state === 'shop') {
       drawShop();
+    } else if (state === 'character') {
+      drawCharacter();
     } else {
       ctx.save();
       // World coordinates from here on; round so the art stays on whole pixels.

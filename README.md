@@ -23,7 +23,7 @@ It is plain browser JavaScript drawn on a 2D canvas, with no dependencies and no
 - **Online:** [jlassiyoussef900.github.io/bugstorm/](https://jlassiyoussef900.github.io/bugstorm/). It always runs the latest version on `main`.
 - **Locally:** download or clone the repository and open `index.html` in a browser. It runs straight from the file system, so you don't need a server.
 
-Pick a stage and a weapon in the lobby and press **PLAY**.
+Pick a stage in the lobby and press **PLAY**. **CHARACTER** is where you equip your weapon, and **SHOP** is where you buy new ones.
 
 ## Controls
 
@@ -61,9 +61,13 @@ Power-ups stack. Collecting one you already have adds 8 more seconds, and its ti
 
 ### Weapons
 
-You start with the Blaster. Spend your gold on more weapons in the **SHOP**, which you open from the lobby. Click a weapon to see its description and its damage, fire rate, range and crowd-control ratings, then press **BUY** (it's equipped straight away) or **EQUIP** for one you already own. Press **BACK** or Esc to return to the lobby. There, the arrows under the stage picker switch between the weapons you own, and the hero holds the one you picked. Your weapons and your choice are saved.
+You start with the Blaster. Spend your gold on more weapons in the **SHOP**, which you open from the lobby. Click a weapon to see its description and its damage, fire rate, range and crowd-control ratings, then press **BUY** (it's equipped straight away) or **EQUIP** for one you already own. Press **BACK** or Esc to leave.
 
-<p align="center"><img src="media/shop.png" width="640" height="360" alt="The weapon shop, with the rockets picked and their stats shown"></p>
+To change weapons, open **CHARACTER** from the lobby. It shows your hero holding the equipped weapon, along with your level and XP. Next to the hero is a grid of every weapon: click one you own to equip it, or click a locked one to jump to it in the shop. Hover over a weapon to compare its ratings. Your weapons and your choice are saved.
+
+| The weapon shop | The character screen |
+|---|---|
+| ![The weapon shop, with the rockets picked and their stats shown](media/shop.png) | ![The character screen, with the hero holding the sword and the weapon grid](media/character.png) |
 
 | Weapon | Price | Damage | Fire rate | How it works |
 |---|---|---|---|---|
