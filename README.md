@@ -23,7 +23,7 @@ It is plain browser JavaScript drawn on a 2D canvas, with no dependencies and no
 - **Online:** [jlassiyoussef900.github.io/bugstorm/](https://jlassiyoussef900.github.io/bugstorm/). It always runs the latest version on `main`.
 - **Locally:** download or clone the repository and open `index.html` in a browser. It runs straight from the file system, so you don't need a server.
 
-Pick a stage in the lobby and press **PLAY**. **CHARACTER** is where you equip your weapon and spend stat points, **SHOP** is where you buy new ones, and **SETTINGS** shows the controls and lets you change them and the volume.
+Pick a stage in the lobby and press **PLAY**. **CHARACTER** is where you pick your hero, equip your weapon and spend stat points, **SHOP** is where you buy new ones, and **SETTINGS** shows the controls and lets you change them and the volume.
 
 ## Controls
 
@@ -34,8 +34,8 @@ These are the default keys. Every keyboard action has two key slots that you can
 | Arrow keys / WASD | Move |
 | Mouse | Aim |
 | Left click (hold) | Shoot |
-| Space / Shift / Right click | Dash |
-| Q / E | Lock-on (ultimate) |
+| Space / Shift / Right click | Skill (the Ranger's dash, the Grenadier's grenade) |
+| Q / E | Ultimate (the Ranger's lock-on, the Grenadier's big rocket) |
 | P / Esc | Pause (resume or return to the lobby) |
 | M | Mute |
 
@@ -47,8 +47,9 @@ The game also pauses when the window loses focus.
 
 - The arena is bigger than the screen. The camera follows you and stops at the walls.
 - You start with 2 hearts, and can earn more by leveling up. Touching a bug costs one, gives you a moment of invulnerability and knocks nearby bugs back.
-- **Dash:** a quick burst of speed (about 55 pixels) toward the way you're moving, or toward the mouse if you're standing still. Nothing can hurt you mid-dash, so you can dash through bugs, acid and spores. It recharges in 2.2 s. The slot in the bottom-left corner shows the cooldown and lights up when it's ready.
-- **Lock-on (ultimate):** every bug you kill charges the meter beside the dash slot by its point value, so 300 points' worth fills it. When it flashes **READY**, press Q. For 6 seconds your hero locks onto the nearest bug on screen, aims and fires by himself, twice as fast as normal (on top of rapid fire), while you focus on moving and dashing. Red brackets mark the target and a yellow ring pulses around you. Kills during lock-on don't charge the next one, and the charge resets each run.
+- You play as the **Ranger** to begin with. A second hero, the **Grenadier**, can be unlocked later (see Heroes). Each hero has a skill and an ultimate.
+- **Dash** (Ranger's skill): a quick burst of speed (about 55 pixels) toward the way you're moving, or toward the mouse if you're standing still. Nothing can hurt you mid-dash, so you can dash through bugs, acid and spores. It recharges in 2.2 s. The slot in the bottom-left corner shows the cooldown and lights up when it's ready.
+- **Lock-on** (Ranger's ultimate): every bug you kill charges the meter beside the dash slot by its point value, so 300 points' worth fills it. When it flashes **READY**, press Q. For 6 seconds your hero locks onto the nearest bug on screen, aims and fires by himself, twice as fast as normal (on top of rapid fire), while you focus on moving and dashing. Red brackets mark the target and a yellow ring pulses around you. Kills during lock-on don't charge the next one, and the charge resets each run.
 - The game is played stage by stage. Each stage has 10 waves, and the 10th is the stage boss. Beat it to clear the stage and unlock the next one, then choose **NEXT STAGE** or go back to the lobby. In the lobby, use the arrows to pick any unlocked stage. Each stage starts with full hearts.
 - Each wave is bigger than the last, bugs spawn faster and move a little quicker. A wave ends when every bug is dead. Later stages start harder.
 - **Obstacles:** each arena has solid stone blocks in a fixed layout. Neither you nor the bugs can walk through them, so they break up your escape routes. They also block bullets, railgun beams and enemy acid, so you can take cover behind them, but so can the bugs. Bugs steer round a block when they bump into it, and a charging Hive Queen that slams into one is stunned as if she hit the wall. The Spore King's lobbed globs fly over them.
@@ -85,6 +86,17 @@ Your hero starts out weak. Every level after the first gives you a stat point. S
 | Fire rate | 83% attack speed | a little faster | 125% |
 | Cooldowns | 2.9 s dash, 390 charge for lock-on | -10% | 1.8 s dash, 240 charge |
 | Damage | 100% | +10% | 150%, for every weapon |
+
+### Heroes
+
+The **HEROES** tab of the **CHARACTER** screen lists the heroes. Click a hero you own to play as them. Your level, stats, weapons and pet are shared by every hero, and your choice is saved.
+
+| Hero | Skill (Space) | Ultimate (Q) | How to get |
+|---|---|---|---|
+| Ranger (green) | **Dash**: a burst of speed you can't be hurt during. 2.2 s cooldown. | **Lock-on**: 6 s of automatic, double-speed fire at the nearest bug. | Yours from the start |
+| Grenadier (orange) | **Grenade**: lobbed at the cursor (up to about 120 pixels away), it bursts on landing for 3 damage to every bug within 22 pixels. A blinking ring shows where it will land. 3 s cooldown. | **Big rocket**: a huge rocket fired where you aim. It blows up on the first bug, block or barrel it hits, or after about 230 pixels, for 14 damage to everything within 56 pixels. | Unlocks after your first promotion; then **2000 gold** or **30 gems** |
+
+The Grenadier has no dash, so use the grenade to clear a path instead. Both of his abilities scale with your DAMAGE stat and a damage pet, but not with your weapon's upgrades. COOLDOWNS shortens the grenade's cooldown and lowers the charge his big rocket needs, the same way it does for the Ranger's abilities. The big rocket charges like lock-on, 300 points' worth of kills.
 
 ### Promotion
 
