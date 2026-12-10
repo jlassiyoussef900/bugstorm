@@ -7,7 +7,7 @@ It is plain browser JavaScript drawn on a 2D canvas, with no dependencies and no
 ## Play
 
 1. Download or clone the repository.
-2. Open `index.html` in a browser.
+2. Open `index.html` in a browser and press **PLAY** in the lobby.
 
 It runs straight from the file system, so you don't need a server.
 
@@ -18,7 +18,7 @@ It runs straight from the file system, so you don't need a server.
 | Arrow keys / WASD | Move |
 | Mouse | Aim |
 | Left click (hold) | Shoot |
-| P / Esc | Pause |
+| P / Esc | Pause (resume or return to the lobby) |
 | M | Mute |
 
 The game also pauses when the window loses focus.
@@ -31,6 +31,7 @@ The game also pauses when the window loses focus.
 - Killed bugs sometimes drop an orb. Brutes drop one far more often. Walk over an orb to collect it before it blinks out.
 - Bugs drop gold coins: Grunts and Runners sometimes, Brutes always (3 to 5). Get close and coins fly to you. Your gold is kept between runs and shown in the top-right corner, and the game-over screen shows what you earned that run.
 - Your best score is saved in the browser.
+- When you die, choose **PLAY AGAIN** or go back to the **LOBBY**.
 
 | Orb | Effect |
 |---|---|

@@ -215,7 +215,7 @@
   let decalFadeT = 0;
 
   // -------------------------------------------------------------- state
-  let state = 'title'; // title | play | pause | over
+  let state = 'lobby'; // lobby | play | pause | over
   let player, bullets, enemies, particles, pickups, coins;
   let runGold = 0; // coins collected this run
   let score, wave, toSpawn, spawnT, spawnGap, restT, bannerT;
@@ -266,6 +266,35 @@
     restT = 2;
     bannerT = 2;
     sfx.wave();
+  }
+
+  function startRun() {
+    reset();
+    state = 'play';
+  }
+
+  // Leaving mid-run still counts the score toward the best.
+  function toLobby() {
+    recordBest();
+    state = 'lobby';
+  }
+
+  // ------------------------------------------------------------ buttons
+  // Rectangles in screen pixels; drawn by drawButton, clicked via pressed().
+  const BTN = {
+    play: { label: 'PLAY', x: W / 2 - 42, y: 110, w: 84, h: 22, scale: 2 },
+    resume: { label: 'RESUME', x: W / 2 - 36, y: 82, w: 72, h: 15, scale: 1 },
+    pauseLobby: { label: 'LOBBY', x: W / 2 - 36, y: 102, w: 72, h: 15, scale: 1 },
+    again: { label: 'PLAY AGAIN', x: W / 2 - 80, y: 136, w: 72, h: 15, scale: 1 },
+    overLobby: { label: 'LOBBY', x: W / 2 + 8, y: 136, w: 72, h: 15, scale: 1 },
+  };
+
+  function hover(b) {
+    return mouse.x >= b.x && mouse.x < b.x + b.w && mouse.y >= b.y && mouse.y < b.y + b.h;
+  }
+
+  function pressed(b) {
+    return mouse.clicked && hover(b);
   }
 
   function togglePause() {
@@ -482,14 +511,17 @@
       overT = 0;
       burst(p.x, p.y, PAL.v, 20, 120);
       sfx.over();
-      if (score > best) {
-        best = score;
-        newBest = true;
-        try {
-          localStorage.setItem('bugstorm.best', String(best));
-        } catch (err) { /* storage unavailable */ }
-      }
+      recordBest();
     }
+  }
+
+  function recordBest() {
+    if (score <= best) return;
+    best = score;
+    newBest = true;
+    try {
+      localStorage.setItem('bugstorm.best', String(best));
+    } catch (err) { /* storage unavailable */ }
   }
 
   function updatePlayer(dt) {
@@ -645,11 +677,11 @@
     clock += dt;
     shake = Math.max(0, shake - dt * 20);
 
-    if (state === 'title') {
-      if (mouse.clicked) {
-        reset();
-        state = 'play';
-      }
+    if (state === 'lobby') {
+      if (pressed(BTN.play)) startRun();
+    } else if (state === 'pause') {
+      if (pressed(BTN.resume)) state = 'play';
+      else if (pressed(BTN.pauseLobby)) toLobby();
     } else if (state === 'play') {
       updatePlayer(dt);
       updateCamera(dt);
@@ -663,9 +695,9 @@
     } else if (state === 'over') {
       overT += dt;
       updateParticles(dt);
-      if (mouse.clicked && overT > 0.7) {
-        reset();
-        state = 'play';
+      if (overT > 0.7) {
+        if (pressed(BTN.again)) startRun();
+        else if (pressed(BTN.overLobby)) toLobby();
       }
     }
     mouse.clicked = false;
@@ -866,33 +898,71 @@
     return Math.floor(clock * 2.5) % 2 === 0;
   }
 
-  function drawTitle() {
-    ctx.drawImage(floor, -(WORLD_W - W) / 2, -(WORLD_H - H) / 2); // middle of the arena
+  function drawButton(b) {
+    const on = hover(b);
+    ctx.fillStyle = PAL.k;
+    ctx.fillRect(b.x, b.y, b.w, b.h);
+    ctx.fillStyle = on ? PAL.G : PAL.D;
+    ctx.fillRect(b.x + 1, b.y + 1, b.w - 2, b.h - 2);
+    ctx.fillStyle = on ? PAL.g : PAL.d; // lit top edge
+    ctx.fillRect(b.x + 1, b.y + 1, b.w - 2, 1);
+    const ty = b.y + Math.round((b.h - 5 * b.scale) / 2) + 1;
+    drawTextShadow(ctx, b.label, b.x + b.w / 2, ty, on ? PAL.y : PAL.w, b.scale, 'center');
+  }
+
+  // A sprite drawn at a whole-number scale with its bottom-centre at (x, y).
+  function drawScaled(img, x, y, s) {
+    ctx.drawImage(img, Math.round(x - (img.width * s) / 2), Math.round(y - img.height * s), img.width * s, img.height * s);
+  }
+
+  const LOBBY_RUN = 40; // floor scroll speed, pixels per second
+  const LOBBY_GROUND = 100; // y of everyone's feet
+
+  function drawLobby() {
+    // The floor scrolls past so the cast looks like it is running in place.
+    // The 320px strip starts on a tile edge inside the walls, so it wraps seamlessly.
+    const off = Math.floor((clock * LOBBY_RUN) % W);
+    ctx.drawImage(floor, 16, 96, W, H, -off, 0, W, H);
+    ctx.drawImage(floor, 16, 96, W, H, W - off, 0, W, H);
     dim(0.55);
 
-    drawText(ctx, 'BUGSTORM', W / 2 + 2, 30, PAL.r, 4, 'center');
-    drawText(ctx, 'BUGSTORM', W / 2, 28, PAL.y, 4, 'center');
+    drawText(ctx, 'BUGSTORM', W / 2 + 2, 14, PAL.r, 4, 'center');
+    drawText(ctx, 'BUGSTORM', W / 2, 12, PAL.y, 4, 'center');
 
-    // A little line-up of the cast, animated.
+    // The bugs give chase at 2x...
     const f = Math.floor(clock * 6) % 2;
-    const cast = [SPR.grunt, SPR.runner, SPR.brute];
-    const xs = [176, 200, 228];
-    cast.forEach((s, i) => {
-      const img = s.frames[f];
-      drawSprite(img, xs[i] - img.width / 2, 86 - img.height, false);
-    });
+    const chasers = [[SPR.brute, 88], [SPR.grunt, 128], [SPR.runner, 160]];
+    for (const [set, x] of chasers) {
+      const img = set.frames[(f + x) % 2];
+      ctx.fillStyle = 'rgba(0,0,0,0.28)';
+      ctx.fillRect(x - img.width + 2, LOBBY_GROUND - 2, img.width * 2 - 4, 3);
+      drawScaled(img, x, LOBBY_GROUND, 2);
+    }
+
+    // ...and the hero runs in place at 3x.
     const step = Math.floor(clock * 10) % 4;
-    drawSprite(SPR.playerLegs[[1, 0, 2, 0][step]], 100, 83, false);
-    drawSprite(SPR.playerBody, 100, 73 + (step % 2), false);
-    ctx.drawImage(SPR.gun, 104, 80);
+    const px = 214;
+    const bob = (step % 2) * 3;
+    ctx.fillStyle = 'rgba(0,0,0,0.28)';
+    ctx.fillRect(px - 14, LOBBY_GROUND - 2, 28, 3);
+    drawScaled(SPR.playerLegs[[1, 0, 2, 0][step]], px, LOBBY_GROUND, 3);
+    drawScaled(SPR.playerBody, px, LOBBY_GROUND - 9 + bob, 3);
+    ctx.drawImage(SPR.gun, px - 6, LOBBY_GROUND - 18 + bob, SPR.gun.width * 3, SPR.gun.height * 3);
 
-    drawTextShadow(ctx, 'ARROWS / WASD - MOVE', W / 2, 104, PAL.l, 1, 'center');
-    drawTextShadow(ctx, 'MOUSE - AIM    CLICK - SHOOT', W / 2, 114, PAL.l, 1, 'center');
-    drawTextShadow(ctx, 'P - PAUSE    M - MUTE', W / 2, 124, PAL.l, 1, 'center');
+    drawButton(BTN.play);
 
-    if (blink()) drawTextShadow(ctx, 'CLICK TO START', W / 2, 146, PAL.w, 2, 'center');
-    if (best > 0) drawTextShadow(ctx, 'BEST ' + best, W / 2, 166, PAL.y, 1, 'center');
+    drawTextShadow(ctx, 'WASD / ARROWS - MOVE    MOUSE - AIM + SHOOT', W / 2, 144, PAL.l, 1, 'center');
+    drawTextShadow(ctx, 'P / ESC - PAUSE    M - MUTE', W / 2, 153, PAL.l, 1, 'center');
+    if (best > 0) drawTextShadow(ctx, 'BEST ' + best, W / 2, 168, PAL.y, 1, 'center');
     if (wallet > 0) drawWallet(W - 4, 4);
+  }
+
+  function drawPause() {
+    dim(0.6);
+    drawTextShadow(ctx, 'PAUSED', W / 2, 54, PAL.w, 3, 'center');
+    drawButton(BTN.resume);
+    drawButton(BTN.pauseLobby);
+    drawTextShadow(ctx, 'P / ESC TO RESUME', W / 2, 126, PAL.d, 1, 'center');
   }
 
   function drawOver() {
@@ -907,15 +977,18 @@
       drawTextShadow(ctx, 'BEST ' + best, W / 2, 108, PAL.y, 1, 'center');
     }
     drawTextShadow(ctx, '+' + runGold + ' GOLD', W / 2, 120, PAL.y, 1, 'center');
-    if (overT > 0.7 && blink()) drawTextShadow(ctx, 'CLICK TO RESTART', W / 2, 136, PAL.w, 2, 'center');
+    if (overT > 0.7) {
+      drawButton(BTN.again);
+      drawButton(BTN.overLobby);
+    }
   }
 
   function render() {
     ctx.setTransform(1, 0, 0, 1, 0, 0);
     ctx.clearRect(0, 0, W, H);
 
-    if (state === 'title') {
-      drawTitle();
+    if (state === 'lobby') {
+      drawLobby();
     } else {
       ctx.save();
       // World coordinates from here on; round so the art stays on whole pixels.
@@ -927,11 +1000,7 @@
       ctx.restore();
       drawHud();
       if (state === 'over') drawOver();
-      if (state === 'pause') {
-        dim(0.6);
-        drawTextShadow(ctx, 'PAUSED', W / 2, 70, PAL.w, 3, 'center');
-        drawTextShadow(ctx, 'PRESS P TO RESUME', W / 2, 96, PAL.l, 1, 'center');
-      }
+      if (state === 'pause') drawPause();
     }
     drawCrosshair();
   }
@@ -946,6 +1015,6 @@
     requestAnimationFrame(frame);
   }
   reset();
-  state = 'title';
+  state = 'lobby';
   requestAnimationFrame(frame);
 })();
