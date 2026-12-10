@@ -268,6 +268,22 @@
         vents: [[240, 214], [420, 136], [160, 300], [576, 124]],
       },
     },
+    {
+      // The Spore King stands in until the forest gets its own boss.
+      name: 'DEEP FOREST', boss: 'spore', bossHp: 320, diff: 12, ambient: 'forest',
+      theme: { tiles: ['#2b3320', '#29311e', '#2e3722', '#2c301f'], line: '#262d1c', speck: '#4a5a2c', wall: '#121a0c', edge: '#6a8a3a',
+        // Grass, flowers and fallen leaves scattered over the floor (buildFloor).
+        tufts: { grass: ['#3e5a26', '#4f6e2c', '#38502a'], flower: ['#f4f4f4', '#ffcd75', '#ef7d57'], leaf: ['#7a4a24', '#a0622c', '#5d4020'] },
+        // wood: obstacles are tree stumps and fallen logs instead of stone blocks.
+        rock: { wood: true, top: '#a07a4a', side: '#3e2a1e', hi: '#c49a62', dark: '#5c4030', speck: '#5a8a3a', bark: '#5a3e2c', barkHi: '#74523a' } },
+      // Stumps and fallen logs, scattered like a woodland; the centre stays clear.
+      obstacles: [
+        [4, 3, 2, 2], [11, 2, 1, 1], [16, 4, 1, 1], [24, 3, 1, 1], [30, 2, 2, 2], [35, 6, 1, 1],
+        [3, 9, 1, 1], [8, 7, 1, 3], [13, 10, 1, 1], [27, 8, 4, 1], [33, 11, 2, 2], [26, 13, 1, 1],
+        [5, 15, 2, 2], [10, 14, 1, 1], [12, 18, 4, 1], [20, 17, 1, 1], [25, 16, 1, 1], [29, 18, 2, 2],
+        [2, 19, 1, 1], [36, 17, 1, 1],
+      ],
+    },
   ];
 
   // heal restores a heart; the others are timed power-ups kept in player.buffs.
@@ -619,6 +635,7 @@
         }
       }
     }
+    if (theme.tufts) scatterTufts(g, theme.tufts);
     // Wall around the arena, with a lit inner edge so the border reads clearly.
     g.fillStyle = theme.wall;
     g.fillRect(0, 0, WORLD_W, WALL);
@@ -632,12 +649,106 @@
     g.fillRect(WORLD_W - WALL, WALL - 1, 1, WORLD_H - WALL * 2 + 2);
   }
 
+  // Forest floor dressing: grass tufts, little flowers and fallen leaves, all
+  // painted into the floor canvas so they cost nothing to draw.
+  function scatterTufts(g, t) {
+    const pick = (a) => a[Math.floor(Math.random() * a.length)];
+    const rx = () => WALL + 2 + Math.floor(Math.random() * (WORLD_W - WALL * 2 - 6));
+    const ry = () => WALL + 4 + Math.floor(Math.random() * (WORLD_H - WALL * 2 - 8));
+    for (let i = 0; i < 260; i++) {
+      const x = rx();
+      const y = ry();
+      g.fillStyle = pick(t.grass);
+      g.fillRect(x, y - 1, 1, 2); // three blades, the middle one tallest
+      g.fillRect(x + 1, y - 2, 1, 3);
+      g.fillRect(x + 2, y - 1, 1, 2);
+    }
+    for (let i = 0; i < 90; i++) {
+      g.fillStyle = pick(t.leaf);
+      g.fillRect(rx(), ry(), Math.random() < 0.5 ? 2 : 1, Math.random() < 0.5 ? 1 : 2);
+    }
+    for (let i = 0; i < 30; i++) {
+      const x = rx();
+      const y = ry();
+      g.fillStyle = pick(t.flower); // four petals round a yellow centre
+      g.fillRect(x - 1, y, 1, 1);
+      g.fillRect(x + 1, y, 1, 1);
+      g.fillRect(x, y - 1, 1, 1);
+      g.fillRect(x, y + 1, 1, 1);
+      g.fillStyle = PAL.y;
+      g.fillRect(x, y, 1, 1);
+    }
+  }
+
   // ---------------------------------------------------------- obstacles
   // Solid blocks from the stage's layout. Each is a footprint rectangle in world
   // pixels that bugs, the hero, coins, bullets and enemy shots can't pass, drawn
   // as a raised block (top face OBSTACLE_RISE pixels above its front face).
   const OBSTACLE_RISE = 8;
   let obstacles = [];
+
+  // A cut end of wood inside (x0, y0)-(x1, y1), inclusive: bark rim, heartwood,
+  // growth rings with their corners left off so they read as round, and the pith.
+  function woodEnd(g, x0, y0, x1, y1, rock) {
+    g.fillStyle = rock.bark;
+    g.fillRect(x0, y0, x1 - x0 + 1, y1 - y0 + 1);
+    g.fillStyle = rock.top;
+    g.fillRect(x0 + 1, y0 + 1, x1 - x0 - 1, y1 - y0 - 1);
+    g.fillStyle = rock.hi;
+    g.fillRect(x0 + 1, y0 + 1, x1 - x0 - 1, 1);
+    g.fillStyle = rock.dark;
+    for (let i = 3; x1 - x0 - 2 * i >= 3 && y1 - y0 - 2 * i >= 3; i += 3) {
+      const a = x0 + i, b = y0 + i, c = x1 - i, d = y1 - i;
+      g.fillRect(a + 1, b, c - a - 1, 1);
+      g.fillRect(a + 1, d, c - a - 1, 1);
+      g.fillRect(a, b + 1, 1, d - b - 1);
+      g.fillRect(c, b + 1, 1, d - b - 1);
+    }
+    g.fillRect(Math.floor((x0 + x1) / 2), Math.floor((y0 + y1) / 2), 1, 1);
+  }
+
+  // Forest obstacles. A squarish footprint is a tree stump seen from above (rings
+  // on top, bark in front); a long one is a fallen log with bark on top and its
+  // cut end showing. Moss grows in patches on both.
+  function drawWood(g, w, top, rock) {
+    const across = w >= top * 3; // a log lying left to right
+    const down = top >= w * 3; // a log lying top to bottom
+    if (across) {
+      g.fillStyle = rock.bark;
+      g.fillRect(1, 1, w - 2, top - 1);
+      g.fillStyle = rock.barkHi; // grain along the log
+      for (let y = 3; y < top - 1; y += 3) {
+        for (let x = 2; x < w - 10; x += 3 + Math.floor(Math.random() * 6)) g.fillRect(x, y, 2 + Math.floor(Math.random() * 4), 1);
+      }
+      woodEnd(g, w - 9, 1, w - 2, top - 1, rock);
+    } else if (down) {
+      g.fillStyle = rock.bark;
+      g.fillRect(1, 1, w - 2, top - 1);
+      g.fillStyle = rock.barkHi;
+      for (let x = 3; x < w - 1; x += 3) {
+        for (let y = 2; y < top - 10; y += 3 + Math.floor(Math.random() * 6)) g.fillRect(x, y, 1, 2 + Math.floor(Math.random() * 4));
+      }
+      woodEnd(g, 1, top - 9, w - 2, top - 1, rock);
+    } else {
+      woodEnd(g, 1, 1, w - 2, top - 1, rock);
+    }
+    // Front face: bark with vertical grooves, darker in the crease under the top.
+    g.fillStyle = rock.side;
+    g.fillRect(1, top, w - 2, OBSTACLE_RISE - 1);
+    g.fillStyle = rock.bark;
+    for (let x = 2 + Math.floor(Math.random() * 3); x < w - 2; x += 3 + Math.floor(Math.random() * 3)) {
+      g.fillRect(x, top + 1, 1, OBSTACLE_RISE - 3 + Math.floor(Math.random() * 2));
+    }
+    g.fillStyle = PAL.k;
+    g.fillRect(1, top, w - 2, 1);
+    // Moss: a few clumps on the rim and down the front.
+    g.fillStyle = rock.speck;
+    for (let i = 0; i < Math.max(2, w / 6); i++) {
+      const x = 1 + Math.floor(Math.random() * (w - 4));
+      g.fillRect(x, 1, 2 + Math.floor(Math.random() * 3), 1);
+      if (Math.random() < 0.5) g.fillRect(x + 1, top + 1, 1, 1 + Math.floor(Math.random() * 3));
+    }
+  }
 
   function buildObstacles(stage) {
     const rock = stage.theme.rock;
@@ -650,6 +761,11 @@
       const top = o.h; // the top face is the footprint raised; the front face is below it
       g.fillStyle = PAL.k;
       g.fillRect(0, 0, o.w, c.height);
+      if (rock.wood) {
+        drawWood(g, o.w, top, rock);
+        o.img = c;
+        return o;
+      }
       g.fillStyle = rock.top;
       g.fillRect(1, 1, o.w - 2, top - 1);
       g.fillStyle = rock.hi; // lit back and left edges
@@ -945,13 +1061,16 @@
 // Stage ambience: screen-space effects drawn over the world and under the HUD.
   // The Hive: falling pollen, slow light shafts and a warm amber vignette. The
   // Mire: drifting toxic fog, rising spores, a sickly green pulse and a green
-  // vignette. Motes and fog sit in a parallax layer (AMB_PAR of the camera's
+  // vignette. The Forest: swaying canopy shade, sunbeams, falling leaves and
+  // fireflies. Motes and fog sit in a parallax layer (AMB_PAR of the camera's
   // movement) that wraps round the screen. The vignette is dithered pixel by pixel
   // (ambVignette), so it stays crisp.
   const AMB_PAR = 0.6;
   const AMB = {
     hive: { motes: 34, vignette: [58, 32, 8], fog: 0 },
     mire: { motes: 46, vignette: [8, 40, 18], fog: 6 },
+    // Motes are falling leaves (the big ones are fireflies); fog is canopy shade.
+    forest: { motes: 30, vignette: [6, 20, 4], fog: 8 },
   };
   let ambKind = null;
   let ambT = 0;
@@ -1004,12 +1123,22 @@
       if (ambKind === 'hive') {
         m.y += m.v * dt; // pollen drifts down and sideways
         m.x += Math.sin(ambT * 0.8 + m.ph) * 6 * dt + 3 * dt;
+      } else if (ambKind === 'forest') {
+        if (m.big) {
+          // Fireflies wander in slow loops.
+          m.x += Math.cos(ambT * 0.7 + m.ph) * 9 * dt;
+          m.y += Math.sin(ambT * 0.9 + m.ph * 2) * 6 * dt;
+        } else {
+          m.y += (m.v * 0.8 + 4) * dt; // leaves fall, swinging side to side
+          m.x += Math.sin(ambT * 1.6 + m.ph) * 12 * dt;
+        }
       } else {
         m.y -= m.v * dt; // spores rise
         m.x += Math.sin(ambT * 1.3 + m.ph) * 8 * dt;
       }
     }
-    for (const f of fogs) f.x += f.v * dt;
+    // Mire fog drifts across; forest shade only sways a little (drawAmbient).
+    if (ambKind === 'mire') for (const f of fogs) f.x += f.v * dt;
   }
 
   // Wraps a parallax-layer position into the screen, with a margin.
@@ -1028,6 +1157,26 @@
         const x0 = ambWrap(40 + i * 130, cam.x * 0.4, W + 120, 60);
         const w = 14 + i * 6;
         for (let y = 0; y < H; y++) ctx.fillRect(Math.round(x0 + y * 0.45), y, w, 1);
+      }
+    } else if (ambKind === 'forest') {
+      // Canopy shade: dark blotches that sway, as if leaves overhead move in the wind.
+      ctx.fillStyle = '#050c02';
+      for (const f of fogs) {
+        const sway = Math.sin(ambT * 0.5 + f.v) * 3;
+        const x = ambWrap(f.x + sway, cam.x, W, 80);
+        const y = ambWrap(f.y, cam.y, H, 60);
+        ctx.globalAlpha = 0.13;
+        fillDisc(x, y, Math.round(f.r * 0.8));
+        ctx.globalAlpha = 0.1;
+        fillDisc(x + 10, y + 6, Math.round(f.r * 0.5));
+      }
+      // Sunbeams through the gaps, pale green-gold.
+      ctx.fillStyle = '#e8f0a0';
+      for (let i = 0; i < 4; i++) {
+        ctx.globalAlpha = 0.03 + 0.02 * Math.sin(ambT * 0.5 + i * 1.7);
+        const x0 = ambWrap(20 + i * 100, cam.x * 0.4, W + 120, 60);
+        const w = 8 + (i % 2) * 8;
+        for (let y = 0; y < H; y++) ctx.fillRect(Math.round(x0 - y * 0.3), y, w, 1);
       }
     } else {
       // Toxic fog banks: stacked discs, darker round the edge.
@@ -1056,6 +1205,25 @@
         ctx.fillStyle = lit ? PAL.w : PAL.y;
         ctx.fillRect(x, y, 1, 1);
         if (m.big) ctx.fillRect(x + 1, y, 1, 1);
+      } else if (ambKind === 'forest') {
+        if (m.big) {
+          // Firefly: a soft halo when it lights up.
+          const glow = Math.sin(ambT * m.tw * 0.8 + m.ph);
+          if (glow > 0.2) {
+            ctx.globalAlpha = 0.25 * glow;
+            ctx.fillStyle = '#d8f060';
+            ctx.fillRect(x - 1, y - 1, 3, 3);
+          }
+          ctx.globalAlpha = glow > 0.2 ? 1 : 0.35;
+          ctx.fillStyle = '#f0ff90';
+          ctx.fillRect(x, y, 1, 1);
+        } else {
+          // Leaf: autumn colours, flipping between flat and edge-on as it swings.
+          ctx.globalAlpha = 0.85;
+          ctx.fillStyle = ['#ef7d57', '#a0622c', '#7aa03a', '#ffcd75'][Math.floor(m.ph * 10) % 4];
+          if (Math.sin(ambT * 3 + m.ph) > 0) ctx.fillRect(x, y, 2, 1);
+          else ctx.fillRect(x, y, 1, 2);
+        }
       } else {
         if (m.big) {
           ctx.globalAlpha = 0.2;

@@ -158,12 +158,13 @@ Pets are bought with gems on the **PETS** tab of the shop. You can have one pet 
 
 ### Stages
 
-Each stage has its own atmosphere. In the Hive, golden pollen drifts down through slow shafts of light, and the edges of the screen glow a warm amber. The Toxic Mire is wrapped in drifting banks of green fog, glowing spores rise from the swamp, the air pulses with a faint sickly green, and the edges of the screen fade to a toxic green.
+Each stage has its own atmosphere. In the Hive, golden pollen drifts down through slow shafts of light, and the edges of the screen glow a warm amber. The Toxic Mire is wrapped in drifting banks of green fog, glowing spores rise from the swamp, the air pulses with a faint sickly green, and the edges of the screen fade to a toxic green. In the Deep Forest, sunbeams slant through the canopy, patches of leaf shade sway overhead, autumn leaves flutter down and fireflies blink in the gloom.
 
 | Stage | Arena | Boss |
 |---|---|---|
 | 1. The Hive | Dark blue tiles and 10 purple stone pillars and walls, with sticky honey pools and egg sacs that hatch runners | Hive Queen |
 | 2. Toxic Mire | Swampy green tiles crowded with 14 mossy blocks, with slowing sludge pits and erupting gas vents. Spitters, Hoppers and Bloaters take over from the Hive's bugs as the waves go on | Spore King |
+| 3. Deep Forest | A grassy woodland floor with flowers and fallen leaves, scattered with 20 tree stumps and fallen logs. The hardest stage yet: its first waves are almost as tough as the Mire's last ones | Spore King, for now (with 320 health); the forest's own boss is on the way |
 
 ### Stage 1 boss: the Hive Queen
 
