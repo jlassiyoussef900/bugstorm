@@ -36,6 +36,7 @@
   const COIN_LIFE = 12; // seconds a coin stays on the floor
   const COIN_MAGNET = 28; // coins closer than this fly to the player
   const COIN_PULL = 260; // pull acceleration, pixels per second squared
+  const GEM_LIFE = 20; // gems are rare, so they wait longer than coins
   // Experience: each wave survived is worth XP_WAVE + XP_WAVE_STEP * level(),
   // and clearing a stage adds XP_CLEAR times the stage number.
   const XP_WAVE = 5;
@@ -52,22 +53,23 @@
   const DASH_SPEED = 230;
 
   // drop: chance that a kill leaves a pickup.
-  // gold: [chance, min coins, max coins] dropped on death.
+  // gold: [chance, min coins, max coins] dropped on death. gem: the same for gems,
+  // which are far rarer; bosses always drop a few.
   // mass: weight when bugs push apart (default 1). kb: knockback taken (default 1).
   const TYPES = {
-    grunt: { spr: SPR.grunt, hp: 2, speed: 32, r: 5, score: 10, color: PAL.r, fps: 6, drop: 0.06, gold: [0.3, 1, 1] },
-    runner: { spr: SPR.runner, hp: 1, speed: 62, r: 4, score: 15, color: PAL.o, fps: 12, drop: 0.08, gold: [0.4, 1, 1] },
-    brute: { spr: SPR.brute, hp: 6, speed: 20, r: 8, score: 40, color: PAL.b, fps: 4, drop: 0.4, gold: [1, 3, 5] },
+    grunt: { spr: SPR.grunt, hp: 2, speed: 32, r: 5, score: 10, color: PAL.r, fps: 6, drop: 0.06, gold: [0.3, 1, 1], gem: [0.006, 1, 1] },
+    runner: { spr: SPR.runner, hp: 1, speed: 62, r: 4, score: 15, color: PAL.o, fps: 12, drop: 0.08, gold: [0.4, 1, 1], gem: [0.008, 1, 1] },
+    brute: { spr: SPR.brute, hp: 6, speed: 20, r: 8, score: 40, color: PAL.b, fps: 4, drop: 0.4, gold: [1, 3, 5], gem: [0.04, 1, 1] },
     // ranged: keeps its distance and spits aimed acid (updateSpitter) instead of charging in.
-    spitter: { spr: SPR.spitter, hp: 3, speed: 30, r: 5, score: 25, color: PAL.g, fps: 5, drop: 0.1, gold: [0.5, 1, 2], ranged: true },
+    spitter: { spr: SPR.spitter, hp: 3, speed: 30, r: 5, score: 25, color: PAL.g, fps: 5, drop: 0.1, gold: [0.5, 1, 2], gem: [0.025, 1, 1], ranged: true },
     // A boss's hp comes from its stage (bossHp), not from here.
     queen: {
       spr: SPR.queen, rage: SPR.queenRage, hp: 150, speed: 18, r: 12, score: 500, color: PAL.p, fps: 4,
-      drop: 0, gold: [1, 20, 25], boss: true, name: 'HIVE QUEEN', mass: 20, kb: 0.08, ai: 'queen',
+      drop: 0, gold: [1, 20, 25], gem: [1, 2, 3], boss: true, name: 'HIVE QUEEN', mass: 20, kb: 0.08, ai: 'queen',
     },
     spore: {
       spr: SPR.spore, rage: SPR.sporeRage, hp: 230, speed: 16, r: 12, score: 800, color: PAL.r, fps: 4,
-      drop: 0, gold: [1, 30, 35], boss: true, name: 'SPORE KING', mass: 20, kb: 0.08, ai: 'spore',
+      drop: 0, gold: [1, 30, 35], gem: [1, 3, 4], boss: true, name: 'SPORE KING', mass: 20, kb: 0.08, ai: 'spore',
     },
   };
 
@@ -241,6 +243,13 @@
     },
     power: () => tone('square', 330, 990, 0.18, 0.05),
     coin: () => tone('square', 1320, 1760, 0.06, 0.03),
+    gemDrop: () => {
+      tone('triangle', 1568, 1568, 0.08, 0.05);
+      tone('triangle', 2637, 2637, 0.2, 0.04, 0.08);
+    },
+    gem: () => {
+      [1319, 1760, 2217, 2637].forEach((f, i) => tone('triangle', f, f, i === 3 ? 0.25 : 0.06, 0.05, i * 0.05));
+    },
     shotgun: () => {
       tone('sawtooth', 260, 50, 0.18, 0.08);
       tone('square', 900, 200, 0.06, 0.04);
@@ -390,6 +399,7 @@
   let booms; // rocket blasts fading out: { x, y, r, t }
   let ghosts; // dash afterimages: { x, y, legs, flip, t }
   let runGold = 0; // coins collected this run
+  let runGems = 0; // gems collected this run
   let score, wave, toSpawn, spawnT, spawnGap, restT, bannerT;
   let shake = 0;
   let clock = 0; // free-running, drives UI blinking
@@ -420,6 +430,19 @@
     wallet = Number(localStorage.getItem('bugstorm.gold')) || 0;
   } catch (err) {
     wallet = 0;
+  }
+  // Gems: the rare currency, kept like the wallet and saved on every pickup.
+  let gems = 0;
+  try {
+    gems = Number(localStorage.getItem('bugstorm.gems')) || 0;
+  } catch (err) {
+    gems = 0;
+  }
+
+  function saveGems() {
+    try {
+      localStorage.setItem('bugstorm.gems', String(gems));
+    } catch (err) { /* storage unavailable */ }
   }
 
   // Weapons bought in the shop (saved; the blaster is always owned) and the
@@ -521,6 +544,7 @@
     lobs = [];
     pools = [];
     runGold = 0;
+    runGems = 0;
     runXp = 0;
     clearXp = 0;
     xpBanked = false;
@@ -609,13 +633,19 @@
     overT = 0;
     newUnlock = false;
     for (const c of coins) {
-      runGold++;
-      wallet++;
+      if (c.gem) {
+        runGems++;
+        gems++;
+      } else {
+        runGold++;
+        wallet++;
+      }
     }
     coins.length = 0;
     try {
       localStorage.setItem('bugstorm.gold', String(wallet));
     } catch (err) { /* storage unavailable */ }
+    saveGems();
     clearXp = XP_CLEAR * (stageIdx + 1);
     runXp += clearXp;
     bankXp();
@@ -920,13 +950,21 @@
       const n = min + Math.floor(Math.random() * (max - min + 1));
       for (let i = 0; i < n; i++) dropCoin(e.x, e.y);
     }
+    const [gc, gmin, gmax] = e.type.gem;
+    if (Math.random() < gc) {
+      const n = gmin + Math.floor(Math.random() * (gmax - gmin + 1));
+      for (let i = 0; i < n; i++) dropCoin(e.x, e.y, true);
+      burst(e.x, e.y, PAL.v, 12, 70); // a rare drop deserves a flash
+      sfx.gemDrop();
+    }
   }
 
-  function dropCoin(x, y) {
+  // Coins and gems share one list and the same physics; gem marks a gem.
+  function dropCoin(x, y, gem = false) {
     // Pop out in a random direction, then slide to a stop.
     const a = Math.random() * Math.PI * 2;
     const s = 30 + Math.random() * 50;
-    coins.push({ x, y, vx: Math.cos(a) * s, vy: Math.sin(a) * s, t: Math.random() * 0.3, pull: 0 });
+    coins.push({ x, y, vx: Math.cos(a) * s, vy: Math.sin(a) * s, t: Math.random() * 0.3, pull: 0, gem });
   }
 
   function updateCoins(dt) {
@@ -939,6 +977,15 @@
       const d = Math.hypot(dx, dy) || 1;
       if (d < PLAYER_RADIUS + 4) {
         coins.splice(i, 1);
+        if (c.gem) {
+          runGems++;
+          gems++;
+          saveGems();
+          burst(c.x, c.y, PAL.v, 10, 60);
+          burst(c.x, c.y, PAL.w, 4, 40);
+          sfx.gem();
+          continue;
+        }
         runGold++;
         wallet++;
         try {
@@ -948,7 +995,7 @@
         sfx.coin();
         continue;
       }
-      if (c.t >= COIN_LIFE) {
+      if (c.t >= (c.gem ? GEM_LIFE : COIN_LIFE)) {
         coins.splice(i, 1);
         continue;
       }
@@ -1917,12 +1964,34 @@
 
   function drawCoins() {
     for (const c of coins) {
-      const left = COIN_LIFE - c.t;
+      const left = (c.gem ? GEM_LIFE : COIN_LIFE) - c.t;
       if (left < 2 && Math.floor(c.t * (left < 1 ? 16 : 8)) % 2 === 0) continue;
+      if (c.gem) {
+        const bob = Math.round(Math.sin(c.t * 4)); // gems hover a little
+        const img = SPR.gem[Math.floor(c.t * 6) % SPR.gem.length];
+        drawShadow(c.x, c.y + 4, 4);
+        drawSprite(img, c.x - 3, c.y - 4 + bob, false);
+        // A white twinkle that pops on now and then.
+        const tw = (c.t * 1.3) % 1;
+        if (tw < 0.18) {
+          const k = tw < 0.09 ? 1 : 2;
+          ctx.fillStyle = PAL.w;
+          ctx.fillRect(Math.round(c.x) + 2, Math.round(c.y) - 6 + bob - k, 1, 2 * k + 1);
+          ctx.fillRect(Math.round(c.x) + 2 - k, Math.round(c.y) - 6 + bob, 2 * k + 1, 1);
+        }
+        continue;
+      }
       const img = SPR.coin[Math.floor(c.t * 8) % SPR.coin.length];
       drawShadow(c.x, c.y + 3, 4);
       drawSprite(img, c.x - img.width / 2, c.y - 3, false);
     }
+  }
+
+  // Gem icon and gem total, right-aligned to x.
+  function drawGems(x, y) {
+    const text = String(gems);
+    drawTextShadow(ctx, text, x, y, PAL.v, 1, 'right');
+    ctx.drawImage(SPR.gem[0], x - textWidth(text) - 9, y - 1);
   }
 
   // Coin icon and wallet total, right-aligned to x.
@@ -2335,6 +2404,7 @@
     drawTextShadow(ctx, 'STAGE ' + (stageIdx + 1) + ' - WAVE ' + wave, W / 2, 4, PAL.l, 1, 'center');
     drawTextShadow(ctx, String(score).padStart(6, '0'), W - 4, 4, PAL.w, 1, 'right');
     drawWallet(W - 4, 12);
+    if (gems > 0) drawGems(W - 4, 21);
 
     if (bannerT > 0 && state === 'play') {
       ctx.globalAlpha = Math.min(1, bannerT * 2);
@@ -2439,6 +2509,7 @@
     drawTextShadow(ctx, 'SPACE / RIGHT CLICK - DASH    Q - LOCK-ON', W / 2, 156, PAL.l, 1, 'center');
     if (best > 0) drawTextShadow(ctx, 'BEST ' + best, W / 2, 164, PAL.y, 1, 'center');
     if (wallet > 0) drawWallet(W - 4, 4);
+    if (gems > 0) drawGems(W - 4, 13);
     drawXpBar(4, 4);
   }
 
@@ -2540,7 +2611,8 @@
     drawText(ctx, title, W / 2 + 1, 7, PAL.r, 2, 'center');
     drawText(ctx, title, W / 2, 6, PAL.y, 2, 'center');
     drawButton(BTN.menuBack);
-    drawWallet(W - 6, 9);
+    drawWallet(W - 6, 5);
+    drawGems(W - 6, 14);
   }
 
   // A weapon's four ratings as rows of five pips, labels at x and pips 64px right of it.
@@ -2720,6 +2792,19 @@
     drawStats(shown, 138, 139);
   }
 
+  // The run's earnings on one centred line: gold, gems (only if any) and XP.
+  function drawRewards(y) {
+    const parts = [['+' + runGold + ' GOLD', PAL.y]];
+    if (runGems > 0) parts.push(['+' + runGems + (runGems === 1 ? ' GEM' : ' GEMS'), PAL.v]);
+    parts.push(['+' + runXp + ' XP', PAL.y]);
+    const gap = 16;
+    let x = Math.round(W / 2 - (parts.reduce((n, [t]) => n + textWidth(t), 0) + gap * (parts.length - 1)) / 2);
+    for (const [t, c] of parts) {
+      drawTextShadow(ctx, t, x, y, c);
+      x += textWidth(t) + gap;
+    }
+  }
+
   function drawClear() {
     dim(Math.min(0.6, overT * 1.2));
     const last = isLastStage();
@@ -2728,7 +2813,7 @@
     drawText(ctx, title, W / 2, 38, PAL.y, 3, 'center');
     drawTextShadow(ctx, 'SCORE ' + score, W / 2, 66, PAL.w, 2, 'center');
     drawTextShadow(ctx, newBest ? 'NEW BEST!' : 'BEST ' + best, W / 2, 84, PAL.y, 1, 'center');
-    drawTextShadow(ctx, '+' + runGold + ' GOLD    +' + runXp + ' XP', W / 2, 94, PAL.y, 1, 'center');
+    drawRewards(94);
     drawTextShadow(ctx, 'INCLUDES +' + clearXp + ' XP CLEAR BONUS', W / 2, 103, PAL.g, 1, 'center');
     if (last) {
       drawTextShadow(ctx, 'ALL STAGES CLEARED - MORE COMING SOON', W / 2, 112, PAL.l, 1, 'center');
@@ -2764,7 +2849,7 @@
     } else {
       drawTextShadow(ctx, 'BEST ' + best, W / 2, 108, PAL.y, 1, 'center');
     }
-    drawTextShadow(ctx, '+' + runGold + ' GOLD    +' + runXp + ' XP', W / 2, 120, PAL.y, 1, 'center');
+    drawRewards(120);
     if (overT > 0.7) {
       drawButton(BTN.again);
       drawButton(BTN.overLobby);
