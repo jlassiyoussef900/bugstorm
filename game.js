@@ -179,6 +179,34 @@
   const ULT_CHARGE = 300;
   const ULT_TIME = 6;
   const ULT_FIRE = 0.5; // cooldown multiplier
+  // The Grenadier's abilities. The grenade is lobbed at the cursor (up to
+  // GRENADE_RANGE) and bursts on landing. The big rocket is the ultimate: one shot
+  // that blasts BIG_ROCKET_R round the first thing it hits or the end of its flight.
+  // Both deal damage times the hero's DAMAGE stat (and a damage pet), not the weapon's.
+  const GRENADE_COOLDOWN = 3;
+  const GRENADE_RANGE = 120;
+  const GRENADE_TIME = 0.5; // seconds in the air
+  const GRENADE_DMG = 3;
+  const GRENADE_R = 22;
+  const BIG_ROCKET_DMG = 14;
+  const BIG_ROCKET_R = 56;
+  const BIG_ROCKET_SPEED = 190;
+  const BIG_ROCKET_LIFE = 1.2; // seconds before it bursts on its own
+  // Heroes. Level, stats, weapons and the pet are shared; each hero has a body,
+  // a minor skill (the SKILL keys, cooldown cd) and an ultimate (the ULTIMATE keys).
+  // A hero with a price is bought with gold or gems, once promo has reached unlock.
+  const HEROES = {
+    ranger: {
+      name: 'RANGER', body: SPR.playerBody, minor: 'dash', ult: 'lock', cd: HERO_DASH_COOLDOWN,
+      skill: 'DASH', ultName: 'LOCK-ON', iconSkill: SPR.iconDash, iconUlt: SPR.iconUlt,
+    },
+    grenadier: {
+      name: 'GRENADIER', body: SPR.grenadierBody, minor: 'grenade', ult: 'rocket', cd: GRENADE_COOLDOWN,
+      skill: 'GRENADE', ultName: 'BIG ROCKET', iconSkill: SPR.iconGrenade, iconUlt: SPR.iconRocket,
+      unlock: 1, gold: 2000, gems: 30,
+    },
+  };
+  const HERO_ORDER = ['ranger', 'grenadier'];
 
   // The stages, in order. theme colours the floor; diff is added to the wave
   // number for spawn count, pacing, speed and enemy mix (see level()).
@@ -257,8 +285,8 @@
     { key: 'down', name: 'MOVE DOWN', def: ['KeyS', 'ArrowDown'] },
     { key: 'left', name: 'MOVE LEFT', def: ['KeyA', 'ArrowLeft'] },
     { key: 'right', name: 'MOVE RIGHT', def: ['KeyD', 'ArrowRight'] },
-    { key: 'dash', name: 'DASH', def: ['Space', 'ShiftLeft'] },
-    { key: 'ult', name: 'LOCK-ON', def: ['KeyQ', 'KeyE'] },
+    { key: 'dash', name: 'SKILL', def: ['Space', 'ShiftLeft'] },
+    { key: 'ult', name: 'ULTIMATE', def: ['KeyQ', 'KeyE'] },
     { key: 'pause', name: 'PAUSE', def: ['KeyP', null] },
     { key: 'mute', name: 'MUTE', def: ['KeyM', null] },
   ];
@@ -460,6 +488,11 @@
       tone('square', 900, 200, 0.06, 0.04);
     },
     rocket: () => tone('square', 140, 420, 0.22, 0.05),
+    throwGrenade: () => tone('triangle', 300, 700, 0.12, 0.04),
+    bigRocket: () => {
+      tone('sawtooth', 90, 400, 0.35, 0.07);
+      tone('square', 160, 60, 0.3, 0.05, 0.05);
+    },
     boom: () => {
       tone('sawtooth', 140, 30, 0.45, 0.12);
       tone('square', 90, 40, 0.3, 0.06, 0.03);
@@ -936,6 +969,7 @@
   let pools; // toxic puddles where lobs landed: { x, y, r, t }
   let beams; // railgun beams fading out: { x, y, x2, y2, t }
   let booms; // rocket blasts fading out: { x, y, r, t }
+  let grenades; // grenades in the air: { x0, y0, x1, y1, t }
   let ghosts; // dash afterimages: { x, y, legs, flip, t }
   let pet; // the equipped pet in this run, or null
   let barrels; // { x, y, hp, t, flash, shake }
@@ -1090,6 +1124,44 @@
     promo = Math.max(0, Math.min(PROMOTIONS.length, Math.floor(Number(localStorage.getItem('bugstorm.promo')) || 0)));
   } catch (err) { /* storage unavailable */ }
 
+  // Heroes bought (saved; the ranger is always owned) and the one picked (saved).
+  const heroesOwned = new Set(['ranger']);
+  let heroKey = 'ranger';
+  try {
+    for (const k of JSON.parse(localStorage.getItem('bugstorm.heroes') || '[]')) if (HEROES[k]) heroesOwned.add(k);
+    const k = localStorage.getItem('bugstorm.hero');
+    if (heroesOwned.has(k)) heroKey = k;
+  } catch (err) { /* storage unavailable or bad JSON */ }
+
+  function hero() {
+    return HEROES[heroKey];
+  }
+
+  function pickHero(k) {
+    heroKey = k;
+    try {
+      localStorage.setItem('bugstorm.hero', k);
+    } catch (err) { /* storage unavailable */ }
+  }
+
+  // Spends gold or gems ('gold' or 'gems') on a hero and picks it. False if not
+  // unlocked yet or short.
+  function buyHero(k, cur) {
+    const h = HEROES[k];
+    if (heroesOwned.has(k) || promo < h.unlock) return false;
+    if (cur === 'gold' ? wallet < h.gold : gems < h.gems) return false;
+    if (cur === 'gold') wallet -= h.gold;
+    else gems -= h.gems;
+    heroesOwned.add(k);
+    try {
+      localStorage.setItem('bugstorm.gold', String(wallet));
+      localStorage.setItem('bugstorm.heroes', JSON.stringify([...heroesOwned]));
+    } catch (err) { /* storage unavailable */ }
+    saveGems();
+    pickHero(k);
+    return true;
+  }
+
   // Experience persists like the wallet. A run's XP (runXp) is banked once, when
   // the run ends; the lobby bar (xpShown) then fills up to the banked total.
   let xp = 0;
@@ -1205,14 +1277,18 @@
       buffs: { rapid: 0, spread: 0, speed: 0 }, // seconds left on each
       weapon: weaponKey,
       dash: 0, dashCd: 0, dashX: 0, dashY: 0, ghostT: 0, // dash: time left, cooldown, direction
-      dashMax: HERO_DASH_COOLDOWN * cdMul(), // dash cooldown after the COOLDOWNS stat
+      hero: heroKey,
+      dashMax: hero().cd * cdMul(), // minor skill cooldown after the COOLDOWNS stat
       charge: 0, ult: 0, lock: null, // ultimate: charge (0..ultNeed), time left, locked target
       ultNeed: Math.round(ULT_CHARGE * cdMul()), // charge the ultimate needs
       // Attack cooldown and damage multipliers: hero stats, the weapon's upgrade level, and a damage pet.
       fireMul: fireMul() * weaponCd(weaponKey),
       dmg: Math.round(dmgMul() * weaponDmg(weaponKey) * ((petKey && PETS[petKey].dmg) || 1) * 1000) / 1000,
       swing: 0, swingDir: 1, slash: null, // sword: time left on the swing, its side, and the arc it covers
+      // The Grenadier's skills: the DAMAGE stat and a damage pet, not the weapon.
+      skillDmg: Math.round(dmgMul() * ((petKey && PETS[petKey].dmg) || 1) * 1000) / 1000,
     };
+    grenades = [];
     beams = [];
     barrels = [];
     barrelT = 2;
@@ -1645,8 +1721,12 @@
     burst(x, y, PAL.o, 16, 140);
     burst(x, y, PAL.y, 10, 100);
     burst(x, y, PAL.w, 6, 60);
-    splat(x, y, PAL.k, 8);
-    shake = Math.max(shake, 5);
+    splat(x, y, PAL.k, r > 40 ? 16 : 8);
+    if (r > 40) {
+      burst(x, y, PAL.o, 24, 220);
+      burst(x, y, PAL.y, 14, 160);
+    }
+    shake = Math.max(shake, r > 40 ? 10 : 5);
     sfx.boom();
   }
 
@@ -1948,7 +2028,9 @@
     p.dashCd = Math.max(0, p.dashCd - dt);
     if (was > 0 && p.dashCd === 0) sfx.dashReady();
     p.dash = Math.max(0, p.dash - dt);
-    if (dashQueued && p.dashCd === 0) {
+    if (dashQueued && p.dashCd === 0 && HEROES[p.hero].minor === 'grenade') {
+      throwGrenade(p);
+    } else if (dashQueued && p.dashCd === 0) {
       const l = Math.hypot(dx, dy);
       p.dashX = l ? dx / l : Math.cos(p.aim);
       p.dashY = l ? dy / l : Math.sin(p.aim);
@@ -1966,6 +2048,49 @@
     for (let i = ghosts.length - 1; i >= 0; i--) {
       if ((ghosts[i].t += dt) > 0.25) ghosts.splice(i, 1);
     }
+  }
+
+  // Lobs a grenade at the cursor, at most GRENADE_RANGE away, inside the walls.
+  function throwGrenade(p) {
+    let tx = mouse.x + cam.x;
+    let ty = mouse.y + cam.y;
+    const d = Math.hypot(tx - p.x, ty - p.y);
+    if (d > GRENADE_RANGE) {
+      tx = p.x + ((tx - p.x) / d) * GRENADE_RANGE;
+      ty = p.y + ((ty - p.y) / d) * GRENADE_RANGE;
+    }
+    tx = Math.min(WORLD_W - WALL - 4, Math.max(WALL + 4, tx));
+    ty = Math.min(WORLD_H - WALL - 4, Math.max(WALL + 4, ty));
+    grenades.push({ x0: p.x, y0: p.y - 4, x1: tx, y1: ty, t: 0 });
+    p.dashCd = p.dashMax;
+    sfx.throwGrenade();
+  }
+
+  function updateGrenades(dt) {
+    for (let i = grenades.length - 1; i >= 0; i--) {
+      const gr = grenades[i];
+      if ((gr.t += dt) < GRENADE_TIME) continue;
+      grenades.splice(i, 1);
+      explode(gr.x1, gr.y1, GRENADE_DMG * player.skillDmg, GRENADE_R, 160);
+    }
+  }
+
+  // The Grenadier's ultimate: one big rocket along the aim.
+  function fireBigRocket(p) {
+    const piv = gunPivot();
+    const a = p.aim;
+    bullets.push({
+      x: piv.x + Math.cos(a) * 10, y: piv.y + Math.sin(a) * 10,
+      vx: Math.cos(a) * BIG_ROCKET_SPEED, vy: Math.sin(a) * BIG_ROCKET_SPEED, speed: BIG_ROCKET_SPEED,
+      dmg: BIG_ROCKET_DMG * p.skillDmg, kb: 420, life: BIG_ROCKET_LIFE,
+      rocket: true, blast: BIG_ROCKET_R, big: true,
+    });
+    p.charge = 0;
+    p.recoil = 1;
+    shake = Math.max(shake, 6);
+    burst(piv.x, piv.y, PAL.o, 14, 100);
+    burst(piv.x, piv.y, PAL.w, 6, 70);
+    sfx.bigRocket();
   }
 
   // Kills fill the ultimate's meter, except while it is running.
@@ -1995,6 +2120,11 @@
   // Lock-on: starts on Q/E when charged; while it runs, the hero aims at the
   // nearest bug and fires by itself. Returns true when it is firing for the player.
   function updateUlt(p, dt) {
+    if (HEROES[p.hero].ult === 'rocket') {
+      if (ultQueued && p.charge >= p.ultNeed) fireBigRocket(p);
+      ultQueued = false;
+      return false;
+    }
     if (ultQueued && p.charge >= p.ultNeed && p.ult <= 0) {
       p.ult = ULT_TIME;
       p.charge = 0;
@@ -2739,6 +2869,7 @@
       updatePlayer(dt);
       updateCamera(dt);
       updateBullets(dt);
+      updateGrenades(dt);
       updatePickups(dt);
       updateCoins(dt);
       updateBarrels(dt);
@@ -2917,12 +3048,21 @@
   // opens the shop on a locked one.
   const CHAR_GRID = { x: 138, y: 44, w: 82, h: 24, gap: 4, cols: 2 };
   let charMsg = null; // { text, color, t }: feedback after equipping or spending a point
-  let charTab = 'weapons'; // right panel: 'weapons' or 'stats'
+  let charTab = 'weapons'; // right panel: 'weapons', 'stats' or 'heroes'
   const PROMO_BTN = { label: '', x: 214, y: 157, w: 92, h: 13, scale: 1 };
   const CHAR_TABS = {
-    weapons: { label: 'WEAPONS', x: 136, y: 31, w: 46, h: 11 },
-    stats: { label: 'STATS', x: 184, y: 31, w: 46, h: 11 },
+    weapons: { label: 'WEAPONS', x: 136, y: 31, w: 40, h: 11 },
+    stats: { label: 'STATS', x: 178, y: 31, w: 40, h: 11 },
+    heroes: { label: 'HEROES', x: 220, y: 31, w: 40, h: 11 },
   };
+  // One card per hero on the HEROES tab, with gold and gem buttons on a locked one.
+  function heroCard(i) {
+    return { x: 138, y: 45 + i * 56, w: 168, h: 52 };
+  }
+  function heroBuy(i, cur) {
+    const c = heroCard(i);
+    return { label: '', x: c.x + 44 + (cur === 'gems' ? 60 : 0), y: c.y + 35, w: 56, h: 13, scale: 1 };
+  }
   // One row per stat on the STATS tab, each with a + button on the right.
   function statRow(i) {
     return { x: 138, y: 45 + i * 28, w: 168, h: 26 };
@@ -2935,7 +3075,7 @@
   function statText(key, rank) {
     if (key === 'hp') return HERO_HP_BASE + rank + ' HEARTS';
     if (key === 'rate') return Math.round(100 / (RATE_BASE - RATE_STEP * rank)) + '%';
-    if (key === 'cd') return (HERO_DASH_COOLDOWN * (CD_BASE - CD_STEP * rank)).toFixed(1) + 'S DASH';
+    if (key === 'cd') return (hero().cd * (CD_BASE - CD_STEP * rank)).toFixed(1) + 'S ' + hero().skill;
     return Math.round(100 * (1 + DMG_STEP * rank)) + '%';
   }
   let charFlash = 0; // seconds left on the ring that pops round the hero on equip
@@ -2972,6 +3112,34 @@
     for (const k in CHAR_TABS) if (pressed(CHAR_TABS[k]) && charTab !== k) {
       charTab = k;
       sfx.xpTick();
+    }
+    if (charTab === 'heroes') {
+      HERO_ORDER.forEach((k, i) => {
+        const h = HEROES[k];
+        if (heroesOwned.has(k)) {
+          if (pressed(heroCard(i)) && k !== heroKey) {
+            pickHero(k);
+            sfx.power();
+            charFlash = 0.3;
+            charMsg = { text: h.name + ' READY', color: PAL.v, t: 1.5 };
+          }
+          return;
+        }
+        if (promo < h.unlock) return;
+        for (const cur of ['gold', 'gems']) {
+          if (!pressed(heroBuy(i, cur))) continue;
+          if (buyHero(k, cur)) {
+            sfx.levelUp();
+            charFlash = 0.3;
+            charMsg = { text: h.name + ' JOINS!', color: PAL.y, t: 2 };
+          } else {
+            sfx.deny();
+            const have = cur === 'gold' ? wallet : gems;
+            charMsg = { text: 'NEED ' + h[cur] + ' ' + cur.toUpperCase() + ', HAVE ' + have, color: PAL.o, t: 1.5 };
+          }
+        }
+      });
+      return;
     }
     if (charTab === 'stats') {
       const p = nextPromo();
@@ -3203,7 +3371,7 @@
     const aimingUp = Math.sin(p.aim) < -0.3;
     if (aimingUp) drawGun(p); // gun goes behind the body when aiming away
     drawSprite(SPR.playerLegs[legs], p.x - 6, p.y + 3, flip);
-    drawSprite(SPR.playerBody, p.x - 6, p.y - 7 + bob, flip);
+    drawSprite(HEROES[p.hero].body, p.x - 6, p.y - 7 + bob, flip);
     if (!aimingUp) drawGun(p);
   }
 
@@ -3211,6 +3379,22 @@
     for (const b of bullets) {
       const nx = b.vx / b.speed;
       const ny = b.vy / b.speed;
+      if (b.big) {
+        // The big rocket: a long flame, a fat grey tube and a red warhead.
+        ctx.fillStyle = Math.floor(clock * 20) % 2 ? PAL.y : PAL.o;
+        ctx.fillRect(Math.round(b.x - nx * 10) - 2, Math.round(b.y - ny * 10) - 2, 4, 4);
+        ctx.fillStyle = PAL.o;
+        ctx.fillRect(Math.round(b.x - nx * 13) - 1, Math.round(b.y - ny * 13) - 1, 2, 2);
+        ctx.fillStyle = PAL.k;
+        ctx.fillRect(Math.round(b.x - nx * 5) - 3, Math.round(b.y - ny * 5) - 3, 6, 6);
+        ctx.fillStyle = PAL.l;
+        ctx.fillRect(Math.round(b.x - nx * 5) - 2, Math.round(b.y - ny * 5) - 2, 4, 4);
+        ctx.fillStyle = PAL.r;
+        ctx.fillRect(Math.round(b.x) - 2, Math.round(b.y) - 2, 4, 4);
+        ctx.fillStyle = PAL.w;
+        ctx.fillRect(Math.round(b.x) - 1, Math.round(b.y) - 2, 1, 1);
+        continue;
+      }
       if (b.rocket) {
         // Flickering flame, grey tube, red warhead.
         ctx.fillStyle = Math.floor(clock * 20) % 2 ? PAL.y : PAL.o;
@@ -3234,6 +3418,21 @@
       ctx.fillRect(Math.round(b.x - nx * 3) - 1, Math.round(b.y - ny * 3) - 1, 2, 2);
       ctx.fillStyle = PAL.w;
       ctx.fillRect(Math.round(b.x) - 1, Math.round(b.y) - 1, 2, 2);
+    }
+  }
+
+  // Grenades fly in an arc over a shadow; a blinking ring marks where they land.
+  function drawGrenades() {
+    for (const gr of grenades) {
+      const k = gr.t / GRENADE_TIME;
+      const x = gr.x0 + (gr.x1 - gr.x0) * k;
+      const y = gr.y0 + (gr.y1 - gr.y0) * k;
+      if (Math.floor(clock * 10) % 2) {
+        ctx.fillStyle = PAL.o;
+        dotRing(gr.x1, gr.y1, GRENADE_R, 16);
+      }
+      drawShadow(x, y + 2, 5);
+      drawSprite(SPR.grenade, x - 2, y - 3 - Math.sin(Math.PI * k) * 22, false);
     }
   }
 
@@ -3292,6 +3491,7 @@
     drawGas();
 
     drawBullets();
+    drawGrenades();
     drawBeams();
     drawSlash();
     drawBooms();
@@ -3539,8 +3739,9 @@
       ctx.globalAlpha = 1;
     }
     drawBossBar();
-    drawAbility(4, H - 26, SPR.iconDash, player.dashCd / player.dashMax, actionKey('dash'), PAL.v);
     const p = player;
+    const h = HEROES[p.hero];
+    drawAbility(4, H - 26, h.iconSkill, p.dashCd / p.dashMax, actionKey('dash'), PAL.v);
     if (p.ult > 0) {
       drawAbility(27, H - 26, SPR.iconUlt, 1 - p.ult / ULT_TIME, actionKey('ult'), PAL.o, true);
       // A thin pulsing frame round the screen while lock-on runs.
@@ -3548,7 +3749,7 @@
       drawFrame(0, 0, W, H, PAL.y);
       ctx.globalAlpha = 1;
     } else {
-      drawAbility(27, H - 26, SPR.iconUlt, 1 - p.charge / p.ultNeed, actionKey('ult'), PAL.y);
+      drawAbility(27, H - 26, h.iconUlt, 1 - p.charge / p.ultNeed, actionKey('ult'), PAL.y);
       if (p.charge >= p.ultNeed && blink()) drawTextShadow(ctx, 'READY', 49, H - 15, PAL.y);
     }
     if (muted) drawTextShadow(ctx, 'MUTED', W - 4, H - 9, PAL.d, 1, 'right');
@@ -3612,7 +3813,7 @@
     ctx.fillStyle = 'rgba(0,0,0,0.28)';
     ctx.fillRect(px - 14, LOBBY_GROUND - 2, 28, 3);
     drawScaled(SPR.playerLegs[[1, 0, 2, 0][step]], px, LOBBY_GROUND, 3);
-    drawScaled(SPR.playerBody, px, LOBBY_GROUND - 9 + bob, 3);
+    drawScaled(hero().body, px, LOBBY_GROUND - 9 + bob, 3);
     const gun = WEAPONS[weaponKey].spr; // the hero holds the picked weapon
     ctx.drawImage(gun, px - 6, LOBBY_GROUND - 18 + bob, gun.width * 3, gun.height * 3);
 
@@ -3975,11 +4176,11 @@
     drawPanel(8, 28, 118, 144, '#1e2236', PAL.D);
     drawXpBar(14, 33);
     // Abilities, with their keys.
-    ctx.drawImage(SPR.iconDash, 14, 60);
-    drawTextShadow(ctx, 'DASH', 28, 62, PAL.v);
+    ctx.drawImage(hero().iconSkill, 14, 60);
+    drawTextShadow(ctx, hero().skill, 28, 62, PAL.v);
     drawTextShadow(ctx, actionKey('dash'), 120, 62, PAL.d, 1, 'right');
-    ctx.drawImage(SPR.iconUlt, 14, 70);
-    drawTextShadow(ctx, 'LOCK-ON', 28, 72, PAL.y);
+    ctx.drawImage(hero().iconUlt, 14, 70);
+    drawTextShadow(ctx, hero().ultName, 28, 72, PAL.y);
     drawTextShadow(ctx, actionKey('ult'), 120, 72, PAL.d, 1, 'right');
     const cx = 67;
     const ground = 132;
@@ -3996,7 +4197,7 @@
     const s = 4;
     const bob = (Math.floor(clock * 2) % 2) * s; // idle breathing, one art pixel
     drawScaled(SPR.playerLegs[0], cx, ground, s);
-    drawScaled(SPR.playerBody, cx, ground - 3 * s + bob, s);
+    drawScaled(hero().body, cx, ground - 3 * s + bob, s);
     ctx.drawImage(w.spr, cx - 2 * s, ground - 6 * s + bob, w.spr.width * s, w.spr.height * s);
     if (petKey) {
       // The equipped pet hovers at the hero's shoulder, at 2x.
@@ -4039,7 +4240,10 @@
       drawStatsTab(free);
       return;
     }
-    drawTextShadow(ctx, 'CLICK TO EQUIP', 306, 34, PAL.d, 1, 'right');
+    if (charTab === 'heroes') {
+      drawHeroesTab();
+      return;
+    }
     let shown = w;
     WEAPON_ORDER.forEach((k, i) => {
       const r = charSlot(i);
@@ -4122,7 +4326,7 @@
     }
     drawButton(BTN.mute, true, muted ? 'SOUND: OFF' : 'SOUND: ON');
     drawTextShadow(ctx, 'MOUSE', 14, 96, PAL.y);
-    const fixed = [['AIM', 'MOVE MOUSE'], ['SHOOT', 'LEFT CLICK'], ['DASH', 'RIGHT CLICK'], ['BACK/PAUSE', 'ESC']];
+    const fixed = [['AIM', 'MOVE MOUSE'], ['SHOOT', 'LEFT CLICK'], ['SKILL', 'RIGHT CLICK'], ['BACK/PAUSE', 'ESC']];
     fixed.forEach(([what, how], i) => {
       drawTextShadow(ctx, what, 14, 107 + i * 10, PAL.l);
       drawTextShadow(ctx, how, 120, 107 + i * 10, PAL.d, 1, 'right');
@@ -4151,6 +4355,38 @@
     const hint = rebind ? 'PRESS A KEY - ESC CANCELS - DEL CLEARS' : 'CLICK A KEY TO CHANGE IT';
     drawTextShadow(ctx, hint, 222, 148, rebind ? PAL.y : PAL.d, 1, 'center');
     drawButton(BTN.resetKeys);
+  }
+
+  // The HEROES tab: a card per hero, with its skills and how to get or pick it.
+  function drawHeroesTab() {
+    HERO_ORDER.forEach((k, i) => {
+      const h = HEROES[k];
+      const c = heroCard(i);
+      const has = heroesOwned.has(k);
+      const on = k === heroKey;
+      const hov = has && hover(c);
+      drawPanel(c.x, c.y, c.w, c.h, on ? '#3b2d52' : hov ? '#2a2f4c' : has ? '#1e2236' : '#171a2a', on ? PAL.p : PAL.D);
+      if (on) drawFrame(c.x, c.y, c.w, c.h, PAL.y);
+      if (!has) ctx.globalAlpha = 0.45;
+      drawScaled(SPR.playerLegs[0], c.x + 20, c.y + 44, 2);
+      drawScaled(h.body, c.x + 20, c.y + 38 + (on ? (Math.floor(clock * 2) % 2) * 2 : 0), 2);
+      ctx.globalAlpha = 1;
+      drawTextShadow(ctx, h.name, c.x + 44, c.y + 5, on ? PAL.y : has ? PAL.w : PAL.d);
+      ctx.drawImage(h.iconSkill, c.x + 43, c.y + 12);
+      drawTextShadow(ctx, h.skill, c.x + 57, c.y + 14, PAL.v);
+      ctx.drawImage(h.iconUlt, c.x + 43, c.y + 22);
+      drawTextShadow(ctx, h.ultName, c.x + 57, c.y + 24, PAL.y);
+      if (on) {
+        drawTextShadow(ctx, 'SELECTED', c.x + 44, c.y + 39, PAL.v);
+      } else if (has) {
+        drawTextShadow(ctx, hov ? 'SELECT' : 'OWNED', c.x + 44, c.y + 39, PAL.g);
+      } else if (promo < h.unlock) {
+        drawTextShadow(ctx, 'PROMOTE TO UNLOCK', c.x + 44, c.y + 39, PAL.o);
+      } else {
+        drawButton(heroBuy(i, 'gold'), true, h.gold + ' GOLD');
+        drawButton(heroBuy(i, 'gems'), true, h.gems + ' GEMS');
+      }
+    });
   }
 
   // The STATS tab: a row per stat with its value, rank pips and a + to spend a point.

@@ -67,6 +67,14 @@ const PLAYER_LEGS = [
   ['...kDk..kDk.', '...kkk..kDk.', '........kkk.'],
 ];
 
+// The Grenadier: the hero's body in orange armour, with green grenades on the belt.
+const GRENADIER_BODY = PLAYER_BODY.map((r) => r.replace(/g/g, 'o').replace(/G/g, 'r'));
+GRENADIER_BODY[7] = '.kroooooork.';
+GRENADIER_BODY[8] = '.krgogogork.';
+
+// A thrown grenade, 5x5.
+const GRENADE = ['..kk.', '.kkdk', 'kgggk', 'kgGgk', '.kkk.'];
+
 // Points right; pivot is at (2, 2).
 const GUN = [
   '.kkkkkkkk.',
@@ -379,6 +387,30 @@ const ICON_ULT = [
   '.....k.....',
 ];
 
+const ICON_GRENADE = [
+  '....kkk....',
+  '...kdlk.k..',
+  '..kkkkkkdk.',
+  '.kgggggk...',
+  'kgwgGgGgk..',
+  'kggGgGggk..',
+  'kgGgGgGgk..',
+  '.kgggggk...',
+  '..kkkkk....',
+];
+
+const ICON_ROCKET = [
+  '...........',
+  '..kk.......',
+  '..kdkkkkkk.',
+  'ky.klllllrk',
+  'oyokllllrrk',
+  'ky.klllllrk',
+  '..kdkkkkkk.',
+  '..kk.......',
+  '...........',
+];
+
 // Gem: a cut cyan crystal whose glint slides down its face.
 const GEM = [
   ['...k...', '..kwk..', '.kwvBk.', 'kvvvBBk', '.kvBBk.', '..kBk..', '...k...'],
@@ -443,6 +475,10 @@ const SPR = {
   ghostLegs: PLAYER_LEGS.map((f) => makeSprite(f, PAL.v)),
   iconDash: makeSprite(ICON_DASH),
   iconUlt: makeSprite(ICON_ULT),
+  iconGrenade: makeSprite(ICON_GRENADE),
+  iconRocket: makeSprite(ICON_ROCKET),
+  grenadierBody: makeSprite(GRENADIER_BODY),
+  grenade: makeSprite(GRENADE),
   gun: makeSprite(GUN),
   shotgun: makeSprite(SHOTGUN),
   railgun: makeSprite(RAILGUN),
