@@ -93,6 +93,15 @@ const SHOTGUN = [
   '.k............',
 ];
 
+// Compact, with a magazine under the body.
+const SMG = [
+  '.kkkkkkkkk..',
+  'kdBddddddlkk',
+  'kdDkkDkkkkk.',
+  'kDk.kDk.....',
+  '.k..kk......',
+];
+
 const RAILGUN = [
   '.kkkkkkkkkkkkk.',
   'kdbvbvbvbllllwk',
@@ -480,6 +489,7 @@ const SPR = {
   grenadierBody: makeSprite(GRENADIER_BODY),
   grenade: makeSprite(GRENADE),
   gun: makeSprite(GUN),
+  smg: makeSprite(SMG),
   shotgun: makeSprite(SHOTGUN),
   railgun: makeSprite(RAILGUN),
   launcher: makeSprite(LAUNCHER),

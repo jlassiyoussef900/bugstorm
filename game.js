@@ -115,7 +115,14 @@
     blaster: {
       name: 'BLASTER', spr: SPR.gun, kind: 'bullet', cd: 0.15, dmg: 1, speed: 280, pellets: 1, cone: 0,
       jitter: 0.06, life: 2, kb: 0.25, muzzle: 9, shake: 1, sfx: 'shoot', price: 0,
-      stats: [1, 5, 5, 1], desc: ['YOUR TRUSTY STARTER GUN.', 'FAST AND ACCURATE AT ANY RANGE.'],
+      stats: [1, 4, 5, 1], desc: ['YOUR TRUSTY STARTER GUN.', 'FAST AND ACCURATE AT ANY RANGE.'],
+    },
+    // Many weak, loose shots: a little more damage per second than the blaster,
+    // but sprayed and shorter-ranged.
+    smg: {
+      name: 'SMG', spr: SPR.smg, kind: 'bullet', cd: 0.07, dmg: 0.5, speed: 300, pellets: 1, cone: 0,
+      jitter: 0.16, life: 0.9, kb: 0.12, muzzle: 11, shake: 1, sfx: 'smg', price: 100,
+      stats: [1, 5, 3, 2], desc: ['A HAIL OF LIGHT ROUNDS.', 'WEAK HITS - BUT SO MANY OF THEM.'],
     },
     shotgun: {
       name: 'SHOTGUN', spr: SPR.shotgun, kind: 'bullet', cd: 0.6, dmg: 1, speed: 260, pellets: 6, cone: 0.5,
@@ -457,6 +464,8 @@
 
   const sfx = {
     shoot: () => tone('square', 880, 220, 0.08, 0.04),
+    // Short and soft, since the SMG fires about 14 times a second.
+    smg: () => tone('square', 1100, 400, 0.04, 0.025),
     hit: () => tone('square', 300, 120, 0.06, 0.05),
     kill: () => tone('sawtooth', 400, 50, 0.2, 0.07),
     hurt: () => tone('sawtooth', 220, 40, 0.35, 0.1),
@@ -3045,7 +3054,7 @@
   // --------------------------------------------------------------- shop
   // A screen of its own, opened from the lobby: weapon rows on the left, the
   // picked weapon's details and the BUY / EQUIP button on the right.
-  const SHOP_LIST = { x: 8, y: 43, w: 118, h: 24, gap: 2 };
+  const SHOP_LIST = { x: 8, y: 43, w: 118, h: 20, gap: 2 };
   let shopSel = 0; // picked row, an index into WEAPON_ORDER
   let shopTab = 'weapons'; // 'weapons' (gold) or 'pets' (gems)
   let petSel = 0; // picked row on the PETS tab, an index into PET_ORDER
@@ -4122,15 +4131,15 @@
         ctx.fillStyle = PAL.y; // pointer notch
         ctx.fillRect(r.x + r.w, r.y + r.h / 2 - 2, 2, 4);
       }
-      ctx.drawImage(w.spr, r.x + 5, r.y + 7, w.spr.width * 2, w.spr.height * 2);
-      drawTextShadow(ctx, weaponLabel(k), r.x + 41, r.y + 5, sel ? PAL.y : PAL.w);
+      ctx.drawImage(w.spr, r.x + 5, r.y + 5, w.spr.width * 2, w.spr.height * 2);
+      drawTextShadow(ctx, weaponLabel(k), r.x + 41, r.y + 3, sel ? PAL.y : PAL.w);
       if (k === weaponKey) {
-        drawTextShadow(ctx, 'EQUIPPED', r.x + 41, r.y + 14, PAL.v);
+        drawTextShadow(ctx, 'EQUIPPED', r.x + 41, r.y + 12, PAL.v);
       } else if (owned.has(k)) {
-        drawTextShadow(ctx, 'OWNED', r.x + 41, r.y + 14, PAL.g);
+        drawTextShadow(ctx, 'OWNED', r.x + 41, r.y + 12, PAL.g);
       } else {
-        ctx.drawImage(SPR.coin[0], r.x + 41, r.y + 14);
-        drawTextShadow(ctx, String(w.price), r.x + 48, r.y + 14, wallet >= w.price ? PAL.y : PAL.o);
+        ctx.drawImage(SPR.coin[0], r.x + 41, r.y + 12);
+        drawTextShadow(ctx, String(w.price), r.x + 48, r.y + 12, wallet >= w.price ? PAL.y : PAL.o);
       }
     });
 
@@ -4236,22 +4245,22 @@
         ctx.fillRect(r.x + r.w, r.y + r.h / 2 - 2, 2, 4);
       }
       const f = p.spr[Math.floor(clock * 6) % 2];
-      ctx.drawImage(f, r.x + 20 - f.width, r.y + 12 - f.height, f.width * 2, f.height * 2);
-      drawTextShadow(ctx, p.name, r.x + 41, r.y + 5, sel ? PAL.y : PAL.w);
+      ctx.drawImage(f, r.x + 20 - f.width, r.y + 10 - f.height, f.width * 2, f.height * 2);
+      drawTextShadow(ctx, p.name, r.x + 41, r.y + 3, sel ? PAL.y : PAL.w);
       if (k === petKey) {
-        drawTextShadow(ctx, 'EQUIPPED', r.x + 41, r.y + 14, PAL.v);
+        drawTextShadow(ctx, 'EQUIPPED', r.x + 41, r.y + 12, PAL.v);
       } else if (petsOwned.has(k)) {
-        drawTextShadow(ctx, 'OWNED', r.x + 41, r.y + 14, PAL.g);
+        drawTextShadow(ctx, 'OWNED', r.x + 41, r.y + 12, PAL.g);
       } else {
-        ctx.drawImage(SPR.gem[0], r.x + 40, r.y + 13);
-        drawTextShadow(ctx, String(p.gems), r.x + 49, r.y + 14, gems >= p.gems ? PAL.v : PAL.o);
+        ctx.drawImage(SPR.gem[0], r.x + 40, r.y + 11);
+        drawTextShadow(ctx, String(p.gems), r.x + 49, r.y + 12, gems >= p.gems ? PAL.v : PAL.o);
       }
     });
     // Placeholder rows for pets to come.
-    for (let i = PET_ORDER.length; i < 5; i++) {
+    for (let i = PET_ORDER.length; i < WEAPON_ORDER.length; i++) {
       const r = shopRow(i);
       drawPanel(r.x, r.y, r.w, r.h, '#171a2a', '#1e2236');
-      drawTextShadow(ctx, 'MORE SOON', r.x + r.w / 2, r.y + 10, PAL.D, 1, 'center');
+      drawTextShadow(ctx, 'MORE SOON', r.x + r.w / 2, r.y + 8, PAL.D, 1, 'center');
     }
 
     const k = PET_ORDER[petSel];
