@@ -1,6 +1,6 @@
 # BUGSTORM
 
-A top-down, wave-based arena shooter in pixel art. Bugs pour in from every edge of the screen, and you hold the middle for as long as you can.
+A top-down, wave-based arena shooter in pixel art. Bugs pour in from every edge of the screen, and you survive for as long as you can.
 
 It is plain browser JavaScript drawn on a 2D canvas, with no dependencies and no build step.
 
@@ -75,7 +75,8 @@ Suggestions and fixes are welcome through pull requests:
 1. Fork the repository and create a branch named for the kind of change: `feat/…`, `fix/…`, `balance/…`, `refactor/…` or `docs/…`.
 2. Keep the change focused on one thing.
 3. Play through at least wave 3 with the browser console open and check that nothing errors.
-4. Open a pull request against `main` describing what changed and why.
+4. If the change affects how the game plays, update this README in the same pull request.
+5. Open a pull request against `main` describing what changed and why.
 
 ## License
 
