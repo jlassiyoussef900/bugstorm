@@ -23,9 +23,11 @@ It is plain browser JavaScript drawn on a 2D canvas, with no dependencies and no
 - **Online:** [jlassiyoussef900.github.io/bugstorm/](https://jlassiyoussef900.github.io/bugstorm/). It always runs the latest version on `main`.
 - **Locally:** download or clone the repository and open `index.html` in a browser. It runs straight from the file system, so you don't need a server.
 
-Pick a stage in the lobby and press **PLAY**. **CHARACTER** is where you equip your weapon and spend stat points, and **SHOP** is where you buy new ones.
+Pick a stage in the lobby and press **PLAY**. **CHARACTER** is where you equip your weapon and spend stat points, **SHOP** is where you buy new ones, and **SETTINGS** shows the controls and lets you change them and the volume.
 
 ## Controls
+
+These are the default keys. Every keyboard action has two key slots that you can change in **SETTINGS**: click a slot and press the new key (Esc cancels, Delete clears the slot). A key can only do one thing, so binding it moves it off its old action. **RESET KEYS** restores these defaults. The mouse buttons and Esc can't be changed.
 
 | Input | Action |
 |---|---|
@@ -36,6 +38,8 @@ Pick a stage in the lobby and press **PLAY**. **CHARACTER** is where you equip y
 | Q / E | Lock-on (ultimate) |
 | P / Esc | Pause (resume or return to the lobby) |
 | M | Mute |
+
+**SETTINGS** also has a volume control in 10% steps and a sound on/off switch. Your keys and audio settings are saved.
 
 The game also pauses when the window loses focus.
 
@@ -52,7 +56,7 @@ The game also pauses when the window loses focus.
 - Every run earns experience (XP), and the further you get, the more you earn. Each wave you survive is worth more than the last, and later stages pay more per wave. Clearing a stage adds a bonus of 100 XP times the stage number, so clearing stage 2 is worth 200. You still keep the XP from a run you die in or leave from the pause menu.
 - Your level and XP bar are on the **CHARACTER** screen. After a run, a blinking **!** on the lobby's CHARACTER button means you have new XP or unspent stat points. Open it and the XP you earned fills into the bar, and **LEVEL UP!** flashes when you reach a new level. Level 2 takes 100 XP, and each level after that needs 50 more than the one before. The level cap starts at 10: once you reach it, XP stops counting until you promote your hero (see Leveling up).
 - Very rarely a bug drops a **gem** instead, with a chime and a cyan flash. Gems hover and twinkle on the floor and wait 20 s before vanishing. Grab them! They're a second, rare currency for rare items coming to the shop later. Each boss always drops a few. Your gems show under your gold during a run and in the shop, and the end-of-run screens show how many you found.
-- Your best score, gold, gems, XP, stat points, promotions and weapons are saved in the browser.
+- Your best score (shown when a run ends), gold, gems, XP, stat points, promotions, weapons, keys and audio settings are saved in the browser.
 - When you die, choose **PLAY AGAIN** or go back to the **LOBBY**.
 
 | Orb | Effect |
