@@ -17,6 +17,8 @@ const PAL = {
   l: '#94b0c2', // light grey
   d: '#566c86', // grey
   D: '#333c57', // dark grey
+  n: '#74523a', // bark
+  N: '#4a3222', // bark shade
 };
 
 function makeSprite(rows, solid) {
@@ -271,6 +273,21 @@ const MANTIS_HALF = [
   '.lkGgg', '.klkgg', '..kGgg', '...kGg', '...kGg', '....kk',
 ];
 
+// A leafy branch that falls from the forest canopy, 20x11.
+const BRANCH = [
+  '.............kk.....',
+  '..kk........kggk....',
+  '.kggk..kk..kgGgk....',
+  '.kgGkkknnkkkkgk.kkk.',
+  '..kknnnnnnnnnkkkgggk',
+  'kkknNNNnnnnnnnnnkGgk',
+  'kNNkkkkNNNNNnnnnnkk.',
+  '.kk....kkkkkNNNnnk..',
+  '...........kgkkkk...',
+  '..........kggk......',
+  '...........kk.......',
+];
+
 // The Hive's egg sac, built after mirror() below: a cluster of pale eggs on a purple
 // base, and the broken husk left after it hatches or is shot.
 const EGGS_HALF = [
@@ -510,6 +527,7 @@ const COIN = [
 const SPR = {
   coin: COIN.map((f) => makeSprite(f)),
   barrel: makeSprite(BARREL),
+  branch: makeSprite(BRANCH),
   eggs: makeSprite(mirror(EGGS_HALF)),
   eggsHit: makeSprite(mirror(EGGS_HALF), PAL.w),
   husk: makeSprite(mirror(HUSK_HALF)),

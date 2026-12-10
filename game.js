@@ -302,6 +302,11 @@
         [5, 15, 2, 2], [10, 14, 1, 1], [12, 18, 4, 1], [20, 17, 1, 1], [25, 16, 1, 1], [29, 18, 2, 2],
         [2, 19, 1, 1], [36, 17, 1, 1],
       ],
+      // Spider webs [x, y, r] in world pixels slow the hero; branches fall from the canopy.
+      hazards: {
+        webs: [[250, 110, 22], [470, 200, 22], [150, 195, 20], [380, 300, 22], [60, 110, 18], [560, 322, 18]],
+        branches: true,
+      },
     },
   ];
 
@@ -555,6 +560,14 @@
       tone('square', 200, 60, 0.1, 0.04);
     },
     mothDive: () => tone('triangle', 1200, 500, 0.2, 0.03),
+    creak: () => {
+      tone('sawtooth', 90, 130, 0.25, 0.03);
+      tone('sawtooth', 130, 70, 0.3, 0.03, 0.28);
+    },
+    crash: () => {
+      tone('sawtooth', 200, 40, 0.35, 0.09);
+      tone('square', 900, 200, 0.12, 0.04, 0.02);
+    },
     mantisWind: () => tone('square', 1800, 2400, 0.08, 0.025),
     buy: () => {
       [988, 1319, 1568, 2093].forEach((f, i) => tone('square', f, f, i === 3 ? 0.25 : 0.07, 0.04, i * 0.07));
@@ -879,7 +892,22 @@
   const EGG_BROOD = 2;
   const EGG_R = 7;
   let eggs = [];
-  const hazardLayer = offscreen(); // sludge, baked once per run
+  // Spider webs (the Forest) slow the hero to WEB_SLOW while their feet are in one.
+  // Branches fall from the canopy every BRANCH_GAP seconds while a wave is on: a
+  // shadow grows near the hero for BRANCH_WARN (the branch is seen dropping for the
+  // last BRANCH_FALL), then it crashes down, hurting the hero and dealing BRANCH_DMG
+  // to every bug within BRANCH_R.
+  const WEB_SLOW = 0.45;
+  const BRANCH_GAP = [3, 6];
+  const BRANCH_WARN = 1.4;
+  const BRANCH_FALL = 0.3;
+  const BRANCH_R = 16;
+  const BRANCH_DMG = 4;
+  const BRANCH_SPREAD = 50; // how far from the hero a branch can be aimed
+  let webs = [];
+  let branches = []; // falling: { x, y, t }
+  let branchT = 0; // seconds to the next branch, or Infinity on a stage without them
+  const hazardLayer = offscreen(); // sludge and webs, baked once per run
 
   function discOn(c, x, y, rad) {
     for (let dy = -rad; dy <= rad; dy++) {
@@ -888,11 +916,46 @@
     }
   }
 
+  // A 1px line of pixels, so it stays crisp.
+  function lineOn(c, x0, y0, x1, y1) {
+    const n = Math.max(1, Math.round(Math.max(Math.abs(x1 - x0), Math.abs(y1 - y0))));
+    for (let i = 0; i <= n; i++) c.fillRect(Math.round(x0 + ((x1 - x0) * i) / n), Math.round(y0 + ((y1 - y0) * i) / n), 1, 1);
+  }
+
+  // A spider web: uneven spokes and rings of thread that sag a little between them.
+  function webOn(c, x, y, r) {
+    const n = 9;
+    const spokes = [];
+    for (let i = 0; i < n; i++) spokes.push((i / n) * Math.PI * 2 + (Math.random() - 0.5) * 0.35);
+    c.fillStyle = 'rgba(244,244,244,0.45)';
+    for (const a of spokes) lineOn(c, x, y, x + Math.cos(a) * r, y + Math.sin(a) * r);
+    for (let k = 1; k <= 4; k++) {
+      const rr = (r * k) / 4.3;
+      for (let i = 0; i < n; i++) {
+        const a = spokes[i];
+        const b = spokes[(i + 1) % n];
+        const mid = (a + (i + 1 === n ? b + Math.PI * 2 : b)) / 2;
+        const sag = rr * 0.86;
+        lineOn(c, x + Math.cos(a) * rr, y + Math.sin(a) * rr, x + Math.cos(mid) * sag, y + Math.sin(mid) * sag);
+        lineOn(c, x + Math.cos(mid) * sag, y + Math.sin(mid) * sag, x + Math.cos(b) * rr, y + Math.sin(b) * rr);
+      }
+    }
+    // Brighter knots where the threads cross, and a dense hub.
+    c.fillStyle = 'rgba(244,244,244,0.7)';
+    for (const a of spokes) {
+      for (let k = 1; k <= 4; k++) c.fillRect(Math.round(x + (Math.cos(a) * r * k) / 4.3), Math.round(y + (Math.sin(a) * r * k) / 4.3), 1, 1);
+    }
+    c.fillRect(Math.round(x) - 1, Math.round(y) - 1, 3, 3);
+  }
+
   function buildHazards(stage) {
-    const hz = stage.hazards || { sludge: [], vents: [] };
+    const hz = stage.hazards || {};
     goo = hz.goo;
-    sludge = hz.sludge.map(([x, y, rad]) => ({ x, y, r: rad }));
-    vents = hz.vents.map(([x, y]) => ({ x, y, mode: 'idle', t: 2 + Math.random() * 6, hit: false }));
+    sludge = (hz.sludge || []).map(([x, y, rad]) => ({ x, y, r: rad }));
+    vents = (hz.vents || []).map(([x, y]) => ({ x, y, mode: 'idle', t: 2 + Math.random() * 6, hit: false }));
+    webs = (hz.webs || []).map(([x, y, rad]) => ({ x, y, r: rad }));
+    branches = [];
+    branchT = hz.branches ? 3 + Math.random() * 2 : Infinity;
     eggs = (hz.eggs || []).map(([x, y]) => ({
       x, y, egg: true, hp: EGG_HP, mode: 'idle', t: EGG_IDLE[0] + Math.random() * (EGG_IDLE[1] - EGG_IDLE[0]), flash: 0, shake: 0,
     }));
@@ -914,11 +977,57 @@
         c.fillRect(Math.round(s.x + Math.cos(a) * d), Math.round(s.y + Math.sin(a) * d), 2, 1);
       }
     }
+    for (const w of webs) webOn(c, w.x, w.y, w.r);
   }
 
   function inSludge(x, y) {
     // The drawn blob is lumpy; r is close to its average reach.
     return sludge.some((s) => Math.hypot(x - s.x, y - s.y) < s.r);
+  }
+
+  function inWeb(x, y) {
+    return webs.some((w) => Math.hypot(x - w.x, y - w.y) < w.r - 2);
+  }
+
+  // Aims a branch near the hero, on open ground and apart from the others falling.
+  function dropBranch() {
+    const p = player;
+    for (let tries = 0; tries < 12; tries++) {
+      // Now and then it comes straight down on the hero.
+      const spread = Math.random() < 0.3 ? 8 : BRANCH_SPREAD;
+      const x = Math.min(WORLD_W - WALL - 12, Math.max(WALL + 12, p.x + (Math.random() - 0.5) * 2 * spread));
+      const y = Math.min(WORLD_H - WALL - 10, Math.max(WALL + 14, p.y + 4 + (Math.random() - 0.5) * 2 * spread));
+      if (obstacles.some((o) => pushOut(o, x, y, 8))) continue;
+      if (branches.some((b) => Math.hypot(b.x - x, b.y - y) < BRANCH_R * 2)) continue;
+      branches.push({ x, y, t: 0 });
+      sfx.creak();
+      return;
+    }
+  }
+
+  // The branch lands: bugs, barrels and egg sacs under it are hit, then the hero.
+  function branchCrash(b) {
+    for (const e of enemies.slice()) {
+      if (e.hidden || !enemies.includes(e)) continue;
+      const d = Math.hypot(e.x - b.x, e.y - b.y);
+      if (d < BRANCH_R + e.type.r) hitEnemy(e, BRANCH_DMG, ((e.x - b.x) / (d || 1)) * 110, ((e.y - b.y) / (d || 1)) * 110);
+    }
+    for (const bar of barrelsNear(b.x, b.y, BRANCH_R)) hitBarrel(bar, BRANCH_DMG);
+    const leaf = STAGES[stageIdx].theme.tufts ? STAGES[stageIdx].theme.tufts.leaf : [PAL.o];
+    burst(b.x, b.y, leaf[0], 10, 90);
+    burst(b.x, b.y, leaf[1] || PAL.o, 8, 70);
+    burst(b.x, b.y, PAL.g, 8, 80);
+    // The broken branch stays on the floor and fades with the other decals.
+    const img = SPR.branch;
+    decalCtx.globalAlpha = 0.75;
+    decalCtx.drawImage(img, Math.round(b.x - img.width / 2), Math.round(b.y - img.height / 2));
+    decalCtx.globalAlpha = 1;
+    const p = player;
+    if (Math.hypot(p.x - b.x, p.y - b.y) < 200) {
+      shake = Math.max(shake, 5);
+      sfx.crash();
+    }
+    if (canHurt() && Math.hypot(p.x - b.x, p.y + 4 - b.y) < BRANCH_R) hurtPlayer();
   }
 
   function updateStageHazards(dt) {
@@ -1005,14 +1114,31 @@
     if (p.moving && !p.dash && inSludge(p.x, p.y + 4) && Math.random() < dt * 14) {
       particles.push({ x: p.x + (Math.random() - 0.5) * 6, y: p.y + 5, vx: (Math.random() - 0.5) * 20, vy: -15 - Math.random() * 15, life: 0.3, max: 0.3, color: goo.speck, size: 1 });
     }
+    // Torn threads cling to the hero's legs in a web.
+    if (p.moving && !p.dash && inWeb(p.x, p.y + 4) && Math.random() < dt * 10) {
+      particles.push({ x: p.x + (Math.random() - 0.5) * 8, y: p.y + 3, vx: (Math.random() - 0.5) * 12, vy: -6, life: 0.4, max: 0.4, color: PAL.w, size: 1 });
+    }
+
+    // Branches only fall while a wave is on, so the rest between waves is safe.
+    if ((toSpawn > 0 || enemies.length > 0) && (branchT -= dt) <= 0) {
+      branchT = BRANCH_GAP[0] + Math.random() * (BRANCH_GAP[1] - BRANCH_GAP[0]);
+      dropBranch();
+    }
+    for (let i = branches.length - 1; i >= 0; i--) {
+      const b = branches[i];
+      if ((b.t += dt) < BRANCH_WARN) continue;
+      branches.splice(i, 1);
+      branchCrash(b);
+      if (state !== 'play') return;
+    }
   }
 
   // On the floor: the sludge layer with popping bubbles, then each vent's crack,
   // glowing brighter and ringed by the danger zone while it warns.
   function drawFloorHazards() {
-    if (!sludge.length && !vents.length) return;
+    if (!sludge.length && !vents.length && !webs.length) return;
     ctx.drawImage(hazardLayer, 0, 0);
-    ctx.fillStyle = goo.bubble;
+    if (goo) ctx.fillStyle = goo.bubble;
     for (const s of sludge) {
       for (let i = 0; i < 3; i++) {
         const ph = (clock * 0.8 + i * 0.37 + s.x * 0.01) % 1;
@@ -1063,6 +1189,36 @@
         fillDisc(v.x + Math.cos(a) * rad * 0.5, v.y - 2 + Math.sin(a) * rad * 0.4 - k * 6, Math.round(rad * 0.4));
       }
       ctx.globalAlpha = 1;
+    }
+  }
+
+  // On the floor: a falling branch's shadow, growing and darkening as it nears,
+  // ringed by a blinking warning once the branch is close.
+  function drawBranchShadows() {
+    for (const b of branches) {
+      const k = Math.min(1, b.t / BRANCH_WARN);
+      const rx = Math.round(BRANCH_R * (0.35 + 0.65 * k));
+      const ry = Math.max(1, Math.round(rx * 0.55));
+      ctx.fillStyle = `rgba(0,0,0,${0.15 + 0.25 * k})`;
+      for (let dy = -ry; dy <= ry; dy++) {
+        const w = Math.round(rx * Math.sqrt(1 - (dy / ry) ** 2));
+        ctx.fillRect(Math.round(b.x) - w, Math.round(b.y) + dy, w * 2 + 1, 1);
+      }
+      if (k > 0.35 && Math.floor(b.t * (k > 0.75 ? 14 : 8)) % 2 === 0) {
+        ctx.fillStyle = PAL.o;
+        dotRing(b.x, b.y, BRANCH_R, 16);
+      }
+    }
+  }
+
+  // Over everything: the branch dropping out of the canopy onto its shadow.
+  function drawFallingBranches() {
+    const img = SPR.branch;
+    for (const b of branches) {
+      const f = (b.t - (BRANCH_WARN - BRANCH_FALL)) / BRANCH_FALL;
+      if (f < 0) continue;
+      const drop = Math.round((1 - f * f) * 120);
+      drawSprite(img, b.x - img.width / 2, b.y - img.height / 2 - 4 - drop, false);
     }
   }
 
@@ -2191,7 +2347,7 @@
       if (Math.hypot(x - player.x, y - player.y) < 50) continue;
       if (barrels.some((b) => Math.hypot(b.x - x, b.y - y) < 24)) continue;
       if (obstacles.some((o) => pushOut(o, x, y, 16))) continue;
-      if (sludge.some((s) => Math.hypot(s.x - x, s.y - y) < s.r * 1.2 + 10) || vents.some((v) => Math.hypot(v.x - x, v.y - y) < VENT_R + 8) || eggs.some((e) => Math.hypot(e.x - x, e.y - y) < 20)) continue;
+      if (sludge.some((s) => Math.hypot(s.x - x, s.y - y) < s.r * 1.2 + 10) || vents.some((v) => Math.hypot(v.x - x, v.y - y) < VENT_R + 8) || eggs.some((e) => Math.hypot(e.x - x, e.y - y) < 20) || webs.some((w) => Math.hypot(w.x - x, w.y - y) < w.r + 8)) continue;
       barrels.push({ x, y, hp: BARREL_HP, t: 0, flash: 0, shake: 0 });
       return;
     }
@@ -2509,7 +2665,7 @@
       p.y += p.dashY * HERO_DASH_SPEED * dt;
     } else if (p.moving) {
       const l = Math.hypot(dx, dy);
-      const speed = PLAYER_SPEED * (p.buffs.speed > 0 ? SPEED_FACTOR : 1) * (inSludge(p.x, p.y + 4) ? SLUDGE_SLOW : 1);
+      const speed = PLAYER_SPEED * (p.buffs.speed > 0 ? SPEED_FACTOR : 1) * (inSludge(p.x, p.y + 4) ? SLUDGE_SLOW : 1) * (inWeb(p.x, p.y + 4) ? WEB_SLOW : 1);
       p.x += (dx / l) * speed * dt;
       p.y += (dy / l) * speed * dt;
     }
@@ -4106,6 +4262,7 @@
     drawChargeWarning();
     drawBugWarnings();
     drawSporeWarnings();
+    drawBranchShadows();
     drawObstacleShadows();
 
     // Depth-sort so things lower on screen overlap things higher up.
@@ -4124,6 +4281,7 @@
     }
     drawPet(); // it flies, so it goes over everything on the ground
     drawGas();
+    drawFallingBranches();
 
     drawBullets();
     drawGrenades();
