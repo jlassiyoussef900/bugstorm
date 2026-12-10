@@ -39,10 +39,9 @@
   const COIN_MAGNET = 28; // coins closer than this fly to the player
   const COIN_PULL = 260; // pull acceleration, pixels per second squared
 
-  // Boss: every BOSS_EVERY-th wave is the Hive Queen alone (plus what she summons).
-  const BOSS_EVERY = 10;
-  const BOSS_NAME = 'HIVE QUEEN';
-  const BOSS_DROPS = 3; // pickups left when she dies
+  // Each stage is WAVES_PER_STAGE waves; the last one is the stage's boss alone.
+  const WAVES_PER_STAGE = 10;
+  const BOSS_DROPS = 3; // pickups left when a boss dies
   const SHOT_SPEED = 70; // her acid projectiles
   const SHOT_LIFE = 5;
   const DASH_SPEED = 230;
@@ -54,12 +53,25 @@
     grunt: { spr: SPR.grunt, hp: 2, speed: 32, r: 5, score: 10, color: PAL.r, fps: 6, drop: 0.06, gold: [0.3, 1, 1] },
     runner: { spr: SPR.runner, hp: 1, speed: 62, r: 4, score: 15, color: PAL.o, fps: 12, drop: 0.08, gold: [0.4, 1, 1] },
     brute: { spr: SPR.brute, hp: 6, speed: 20, r: 8, score: 40, color: PAL.b, fps: 4, drop: 0.4, gold: [1, 3, 5] },
-    // hp is per BOSS_EVERY waves: 150 on wave 10, 300 on wave 20, and so on.
+    // A boss's hp comes from its stage (bossHp), not from here.
     queen: {
       spr: SPR.queen, rage: SPR.queenRage, hp: 150, speed: 18, r: 12, score: 500, color: PAL.p, fps: 4,
-      drop: 0, gold: [1, 20, 25], boss: true, mass: 20, kb: 0.08,
+      drop: 0, gold: [1, 20, 25], boss: true, name: 'HIVE QUEEN', mass: 20, kb: 0.08,
     },
   };
+
+  // The stages, in order. theme colours the floor; diff is added to the wave
+  // number for spawn count, pacing, speed and enemy mix (see level()).
+  const STAGES = [
+    {
+      name: 'THE HIVE', boss: 'queen', bossHp: 150, diff: 0,
+      theme: { tiles: ['#262b44', '#242840', '#282d48', '#262b44'], line: '#1e2238', speck: '#333c57', wall: '#14162a', edge: '#566c86' },
+    },
+    {
+      name: 'TOXIC MIRE', boss: 'queen', bossHp: 260, diff: 6,
+      theme: { tiles: ['#1d3532', '#1b312e', '#203a36', '#1d3532'], line: '#152724', speck: '#2c5249', wall: '#0e1a18', edge: '#38b764' },
+    },
+  ];
 
   // heal restores a heart; the others are timed power-ups kept in player.buffs.
   const PICKUPS = {
@@ -163,6 +175,9 @@
       tone('square', 260, 520, 0.15, 0.05);
       tone('square', 390, 780, 0.15, 0.05, 0.12);
     },
+    clear: () => {
+      [523, 659, 784, 1047].forEach((f, i) => tone('square', f, f, i === 3 ? 0.4 : 0.12, 0.06, i * 0.12));
+    },
     bossDie: () => {
       tone('sawtooth', 300, 30, 1.2, 0.12);
       tone('square', 520, 520, 0.12, 0.06, 0.3);
@@ -184,23 +199,24 @@
     return c;
   }
 
+  // Random tiles in the stage's colours, rebuilt whenever the stage changes.
   const floor = offscreen();
-  (function buildFloor() {
+  function buildFloor(theme) {
     const g = floor.getContext('2d');
-    const tiles = ['#262b44', '#242840', '#282d48', '#262b44'];
+    const tiles = theme.tiles;
     for (let ty = 0; ty < WORLD_H; ty += 16) {
       for (let tx = 0; tx < WORLD_W; tx += 16) {
         g.fillStyle = tiles[Math.floor(Math.random() * tiles.length)];
         g.fillRect(tx, ty, 16, 16);
-        g.fillStyle = '#1e2238';
+        g.fillStyle = theme.line;
         g.fillRect(tx, ty, 16, 1);
         g.fillRect(tx, ty, 1, 16);
         if (Math.random() < 0.3) {
-          g.fillStyle = '#333c57';
+          g.fillStyle = theme.speck;
           g.fillRect(tx + 2 + Math.floor(Math.random() * 12), ty + 2 + Math.floor(Math.random() * 12), 1, 1);
         }
         if (Math.random() < 0.08) {
-          g.fillStyle = '#1e2238';
+          g.fillStyle = theme.line;
           const cx = tx + 3 + Math.floor(Math.random() * 8);
           const cy = ty + 3 + Math.floor(Math.random() * 8);
           g.fillRect(cx, cy, 3, 1);
@@ -209,17 +225,17 @@
       }
     }
     // Wall around the arena, with a lit inner edge so the border reads clearly.
-    g.fillStyle = '#14162a';
+    g.fillStyle = theme.wall;
     g.fillRect(0, 0, WORLD_W, WALL);
     g.fillRect(0, WORLD_H - WALL, WORLD_W, WALL);
     g.fillRect(0, 0, WALL, WORLD_H);
     g.fillRect(WORLD_W - WALL, 0, WALL, WORLD_H);
-    g.fillStyle = '#566c86';
+    g.fillStyle = theme.edge;
     g.fillRect(WALL, WALL - 1, WORLD_W - WALL * 2, 1);
     g.fillRect(WALL, WORLD_H - WALL, WORLD_W - WALL * 2, 1);
     g.fillRect(WALL - 1, WALL - 1, 1, WORLD_H - WALL * 2 + 2);
     g.fillRect(WORLD_W - WALL, WALL - 1, 1, WORLD_H - WALL * 2 + 2);
-  })();
+  }
 
   // Top-left corner of the view, in world coordinates.
   const cam = { x: 0, y: 0 };
@@ -260,6 +276,19 @@
   } catch (err) {
     best = 0;
   }
+  // Stage progress: unlocked is how many stages can be picked in the lobby (saved).
+  let stageIdx = 0; // stage being played (0-based)
+  let selected = 0; // stage picked in the lobby
+  let newUnlock = false; // this clear unlocked the next stage
+  let unlocked = 1;
+  try {
+    unlocked = Math.min(STAGES.length, Math.max(1, Number(localStorage.getItem('bugstorm.stage')) || 1));
+  } catch (err) {
+    unlocked = 1;
+  }
+  selected = unlocked - 1;
+  buildFloor(STAGES[selected].theme);
+
   // The wallet persists across runs (for spending later); saved on every pickup.
   let wallet = 0;
   try {
@@ -290,22 +319,30 @@
     startWave(1);
   }
 
+  // Difficulty level: the wave number plus the stage's head start.
+  function level() {
+    return wave + STAGES[stageIdx].diff;
+  }
+
   function startWave(n) {
     wave = n;
-    toSpawn = 4 + n * 3;
-    spawnGap = Math.max(0.28, 1.05 - n * 0.07);
+    const d = level();
+    toSpawn = 4 + d * 3;
+    spawnGap = Math.max(0.28, 1.05 - d * 0.07);
     spawnT = 0.8;
     restT = 2;
     bannerT = 2;
     sfx.wave();
-    if (n % BOSS_EVERY === 0) {
-      toSpawn = 0; // the queen comes alone
+    if (n === WAVES_PER_STAGE) {
+      toSpawn = 0; // the boss comes alone
       bannerT = 3;
-      spawnBoss();
+      spawnBoss(STAGES[stageIdx]);
     }
   }
 
-  function startRun() {
+  function startRun(i) {
+    stageIdx = selected = i;
+    buildFloor(STAGES[i].theme);
     reset();
     state = 'play';
   }
@@ -313,13 +350,47 @@
   // Leaving mid-run still counts the score toward the best.
   function toLobby() {
     recordBest();
+    selected = stageIdx;
     state = 'lobby';
+  }
+
+  function isLastStage() {
+    return stageIdx === STAGES.length - 1;
+  }
+
+  // The boss wave is over: bank leftover coins, unlock the next stage, show the clear screen.
+  function stageClear() {
+    state = 'clear';
+    overT = 0;
+    newUnlock = false;
+    for (const c of coins) {
+      runGold++;
+      wallet++;
+    }
+    coins.length = 0;
+    try {
+      localStorage.setItem('bugstorm.gold', String(wallet));
+    } catch (err) { /* storage unavailable */ }
+    if (!isLastStage() && unlocked < stageIdx + 2) {
+      unlocked = stageIdx + 2;
+      newUnlock = true;
+      try {
+        localStorage.setItem('bugstorm.stage', String(unlocked));
+      } catch (err) { /* storage unavailable */ }
+    }
+    recordBest();
+    sfx.clear();
   }
 
   // ------------------------------------------------------------ buttons
   // Rectangles in screen pixels; drawn by drawButton, clicked via pressed().
   const BTN = {
-    play: { label: 'PLAY', x: W / 2 - 42, y: 110, w: 84, h: 22, scale: 2 },
+    play: { label: 'PLAY', x: W / 2 - 42, y: 114, w: 84, h: 22, scale: 2 },
+    stagePrev: { label: '<', x: W / 2 - 82, y: 96, w: 14, h: 13, scale: 1 },
+    stageNext: { label: '>', x: W / 2 + 68, y: 96, w: 14, h: 13, scale: 1 },
+    next: { label: 'NEXT STAGE', x: W / 2 - 80, y: 136, w: 72, h: 15, scale: 1 },
+    clearLobby: { label: 'LOBBY', x: W / 2 + 8, y: 136, w: 72, h: 15, scale: 1 },
+    finalLobby: { label: 'LOBBY', x: W / 2 - 36, y: 136, w: 72, h: 15, scale: 1 },
     resume: { label: 'RESUME', x: W / 2 - 36, y: 82, w: 72, h: 15, scale: 1 },
     pauseLobby: { label: 'LOBBY', x: W / 2 - 36, y: 102, w: 72, h: 15, scale: 1 },
     again: { label: 'PLAY AGAIN', x: W / 2 - 80, y: 136, w: 72, h: 15, scale: 1 },
@@ -341,8 +412,9 @@
 
   // ----------------------------------------------------------- spawning
   function pickType() {
-    const brute = wave >= 4 ? Math.min(0.25, 0.05 * (wave - 2)) : 0;
-    const runner = wave >= 2 ? Math.min(0.4, 0.12 * wave) : 0;
+    const d = level();
+    const brute = d >= 4 ? Math.min(0.25, 0.05 * (d - 2)) : 0;
+    const runner = d >= 2 ? Math.min(0.4, 0.12 * d) : 0;
     const r = Math.random();
     if (r < brute) return 'brute';
     if (r < brute + runner) return 'runner';
@@ -354,7 +426,7 @@
     const e = {
       type, x, y,
       hp: type.hp,
-      speed: type.speed * (1 + Math.min(0.5, wave * 0.03)),
+      speed: type.speed * (1 + Math.min(0.5, level() * 0.03)),
       t: Math.random() * 10,
       flash: 0, kx: 0, ky: 0,
     };
@@ -362,12 +434,12 @@
     return e;
   }
 
-  function spawnBoss() {
+  function spawnBoss(stage) {
     // Enter from above the view, roughly where the player is looking.
-    const e = spawnEnemyAt('queen', cam.x + W / 2, cam.y - 20);
-    e.hp = e.maxHp = TYPES.queen.hp * (wave / BOSS_EVERY);
+    const e = spawnEnemyAt(stage.boss, cam.x + W / 2, cam.y - 20);
+    e.hp = e.maxHp = stage.bossHp;
     e.shownHp = e.hp; // trails behind hp on the health bar
-    e.speed = TYPES.queen.speed;
+    e.speed = e.type.speed;
     e.enraged = false;
     e.inside = false; // clamped to the arena only once she has walked in
     e.ai = { mode: 'walk', t: 2.5, act: null, last: null };
@@ -882,7 +954,10 @@
       }
     } else if (enemies.length === 0) {
       restT -= dt;
-      if (restT <= 0) startWave(wave + 1);
+      if (restT <= 0) {
+        if (wave === WAVES_PER_STAGE) stageClear();
+        else startWave(wave + 1);
+      }
     }
   }
 
@@ -901,7 +976,9 @@
     shake = Math.max(0, shake - dt * 20);
 
     if (state === 'lobby') {
-      if (pressed(BTN.play)) startRun();
+      if (pressed(BTN.stagePrev) && selected > 0) pickStage(selected - 1);
+      else if (pressed(BTN.stageNext) && selected < STAGES.length - 1) pickStage(selected + 1);
+      else if (pressed(BTN.play) && selected < unlocked) startRun(selected);
     } else if (state === 'pause') {
       if (pressed(BTN.resume)) state = 'play';
       else if (pressed(BTN.pauseLobby)) toLobby();
@@ -920,11 +997,29 @@
       overT += dt;
       updateParticles(dt);
       if (overT > 0.7) {
-        if (pressed(BTN.again)) startRun();
+        if (pressed(BTN.again)) startRun(stageIdx);
         else if (pressed(BTN.overLobby)) toLobby();
+      }
+    } else if (state === 'clear') {
+      overT += dt;
+      updateParticles(dt);
+      if (overT > 0.7) {
+        if (isLastStage()) {
+          if (pressed(BTN.finalLobby)) toLobby();
+        } else if (pressed(BTN.next)) {
+          startRun(stageIdx + 1);
+        } else if (pressed(BTN.clearLobby)) {
+          toLobby();
+        }
       }
     }
     mouse.clicked = false;
+  }
+
+  // Lobby stage picker: the floor behind the menu shows the picked stage's theme.
+  function pickStage(i) {
+    selected = i;
+    buildFloor(STAGES[i].theme);
   }
 
   // ------------------------------------------------------------- render
@@ -1121,7 +1216,7 @@
     const x = W / 2 - 70;
     const y = 19;
     const w = 140;
-    drawTextShadow(ctx, BOSS_NAME, W / 2, 12, e.enraged ? PAL.o : PAL.l, 1, 'center');
+    drawTextShadow(ctx, e.type.name, W / 2, 12, e.enraged ? PAL.o : PAL.l, 1, 'center');
     ctx.fillStyle = PAL.k;
     ctx.fillRect(x - 1, y - 1, w + 2, 6);
     ctx.fillStyle = PAL.D;
@@ -1152,14 +1247,19 @@
       ctx.fillRect(bx + 11, 17, len, 2);
       bx += 26;
     }
-    drawTextShadow(ctx, 'WAVE ' + wave, W / 2, 4, PAL.l, 1, 'center');
+    drawTextShadow(ctx, 'STAGE ' + (stageIdx + 1) + ' - WAVE ' + wave, W / 2, 4, PAL.l, 1, 'center');
     drawTextShadow(ctx, String(score).padStart(6, '0'), W - 4, 4, PAL.w, 1, 'right');
     drawWallet(W - 4, 12);
 
     if (bannerT > 0 && state === 'play') {
       ctx.globalAlpha = Math.min(1, bannerT * 2);
       drawTextShadow(ctx, 'WAVE ' + wave, W / 2, 46, PAL.y, 3, 'center');
-      if (wave % BOSS_EVERY === 0) drawTextShadow(ctx, 'THE ' + BOSS_NAME + ' AWAKENS', W / 2, 68, PAL.r, 1, 'center');
+      const stage = STAGES[stageIdx];
+      if (wave === WAVES_PER_STAGE) {
+        drawTextShadow(ctx, 'THE ' + TYPES[stage.boss].name + ' AWAKENS', W / 2, 68, PAL.r, 1, 'center');
+      } else if (wave === 1) {
+        drawTextShadow(ctx, 'STAGE ' + (stageIdx + 1) + ' - ' + stage.name, W / 2, 68, PAL.l, 1, 'center');
+      }
       ctx.globalAlpha = 1;
     }
     drawBossBar();
@@ -1175,16 +1275,17 @@
     return Math.floor(clock * 2.5) % 2 === 0;
   }
 
-  function drawButton(b) {
-    const on = hover(b);
+  // A disabled button is drawn flat and grey and ignores hover; label overrides b.label.
+  function drawButton(b, enabled = true, label = b.label) {
+    const on = enabled && hover(b);
     ctx.fillStyle = PAL.k;
     ctx.fillRect(b.x, b.y, b.w, b.h);
-    ctx.fillStyle = on ? PAL.G : PAL.D;
+    ctx.fillStyle = on ? PAL.G : enabled ? PAL.D : '#20243a';
     ctx.fillRect(b.x + 1, b.y + 1, b.w - 2, b.h - 2);
-    ctx.fillStyle = on ? PAL.g : PAL.d; // lit top edge
+    ctx.fillStyle = on ? PAL.g : enabled ? PAL.d : PAL.D; // lit top edge
     ctx.fillRect(b.x + 1, b.y + 1, b.w - 2, 1);
     const ty = b.y + Math.round((b.h - 5 * b.scale) / 2) + 1;
-    drawTextShadow(ctx, b.label, b.x + b.w / 2, ty, on ? PAL.y : PAL.w, b.scale, 'center');
+    drawTextShadow(ctx, label, b.x + b.w / 2, ty, on ? PAL.y : enabled ? PAL.w : PAL.d, b.scale, 'center');
   }
 
   // A sprite drawn at a whole-number scale with its bottom-centre at (x, y).
@@ -1193,7 +1294,7 @@
   }
 
   const LOBBY_RUN = 40; // floor scroll speed, pixels per second
-  const LOBBY_GROUND = 100; // y of everyone's feet
+  const LOBBY_GROUND = 90; // y of everyone's feet
 
   function drawLobby() {
     // The floor scrolls past so the cast looks like it is running in place.
@@ -1226,12 +1327,42 @@
     drawScaled(SPR.playerBody, px, LOBBY_GROUND - 9 + bob, 3);
     ctx.drawImage(SPR.gun, px - 6, LOBBY_GROUND - 18 + bob, SPR.gun.width * 3, SPR.gun.height * 3);
 
-    drawButton(BTN.play);
+    // Stage picker. Locked stages can be browsed but not played.
+    const open = selected < unlocked;
+    drawButton(BTN.stagePrev, selected > 0);
+    drawButton(BTN.stageNext, selected < STAGES.length - 1);
+    drawTextShadow(ctx, 'STAGE ' + (selected + 1) + ' - ' + STAGES[selected].name, W / 2, 100, open ? PAL.w : PAL.d, 1, 'center');
+    drawButton(BTN.play, open, open ? 'PLAY' : 'LOCKED');
+    if (!open) drawTextShadow(ctx, 'CLEAR STAGE ' + selected + ' TO UNLOCK', W / 2, 138, PAL.o, 1, 'center');
 
-    drawTextShadow(ctx, 'WASD / ARROWS - MOVE    MOUSE - AIM + SHOOT', W / 2, 144, PAL.l, 1, 'center');
-    drawTextShadow(ctx, 'P / ESC - PAUSE    M - MUTE', W / 2, 153, PAL.l, 1, 'center');
+    drawTextShadow(ctx, 'WASD / ARROWS - MOVE    MOUSE - AIM + SHOOT', W / 2, 146, PAL.l, 1, 'center');
+    drawTextShadow(ctx, 'P / ESC - PAUSE    M - MUTE', W / 2, 155, PAL.l, 1, 'center');
     if (best > 0) drawTextShadow(ctx, 'BEST ' + best, W / 2, 168, PAL.y, 1, 'center');
     if (wallet > 0) drawWallet(W - 4, 4);
+  }
+
+  function drawClear() {
+    dim(Math.min(0.6, overT * 1.2));
+    const last = isLastStage();
+    const title = last ? 'VICTORY!' : 'STAGE ' + (stageIdx + 1) + ' CLEAR';
+    drawText(ctx, title, W / 2 + 2, 40, PAL.k, 3, 'center');
+    drawText(ctx, title, W / 2, 38, PAL.y, 3, 'center');
+    drawTextShadow(ctx, 'SCORE ' + score, W / 2, 66, PAL.w, 2, 'center');
+    drawTextShadow(ctx, newBest ? 'NEW BEST!' : 'BEST ' + best, W / 2, 84, PAL.y, 1, 'center');
+    drawTextShadow(ctx, '+' + runGold + ' GOLD', W / 2, 94, PAL.y, 1, 'center');
+    if (last) {
+      drawTextShadow(ctx, 'ALL STAGES CLEARED - MORE COMING SOON', W / 2, 112, PAL.l, 1, 'center');
+    } else if (newUnlock && blink()) {
+      drawTextShadow(ctx, 'STAGE ' + (stageIdx + 2) + ' UNLOCKED!', W / 2, 112, PAL.g, 1, 'center');
+    }
+    if (overT > 0.7) {
+      if (last) {
+        drawButton(BTN.finalLobby);
+      } else {
+        drawButton(BTN.next);
+        drawButton(BTN.clearLobby);
+      }
+    }
   }
 
   function drawPause() {
@@ -1247,7 +1378,7 @@
     drawText(ctx, 'GAME OVER', W / 2 + 2, 44, PAL.k, 4, 'center');
     drawText(ctx, 'GAME OVER', W / 2, 42, PAL.r, 4, 'center');
     drawTextShadow(ctx, 'SCORE ' + score, W / 2, 78, PAL.w, 2, 'center');
-    drawTextShadow(ctx, 'REACHED WAVE ' + wave, W / 2, 96, PAL.l, 1, 'center');
+    drawTextShadow(ctx, 'REACHED STAGE ' + (stageIdx + 1) + ' - WAVE ' + wave, W / 2, 96, PAL.l, 1, 'center');
     if (newBest) {
       if (blink()) drawTextShadow(ctx, 'NEW BEST!', W / 2, 108, PAL.y, 1, 'center');
     } else {
@@ -1277,6 +1408,7 @@
       ctx.restore();
       drawHud();
       if (state === 'over') drawOver();
+      if (state === 'clear') drawClear();
       if (state === 'pause') drawPause();
     }
     drawCrosshair();

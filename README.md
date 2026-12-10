@@ -7,7 +7,7 @@ It is plain browser JavaScript drawn on a 2D canvas, with no dependencies and no
 ## Play
 
 1. Download or clone the repository.
-2. Open `index.html` in a browser and press **PLAY** in the lobby.
+2. Open `index.html` in a browser, pick a stage in the lobby and press **PLAY**.
 
 It runs straight from the file system, so you don't need a server.
 
@@ -27,7 +27,8 @@ The game also pauses when the window loses focus.
 
 - The arena is bigger than the screen. The camera follows you and stops at the walls.
 - You have 3 hearts. Touching a bug costs one, gives you a moment of invulnerability and knocks nearby bugs back.
-- Each wave is bigger than the last, bugs spawn faster and move a little quicker. A wave ends when every bug is dead.
+- The game is played stage by stage. Each stage has 10 waves, and the 10th is the stage boss. Beat it to clear the stage and unlock the next one, then choose **NEXT STAGE** or go back to the lobby. In the lobby, use the arrows to pick any unlocked stage. Each stage starts with full hearts.
+- Each wave is bigger than the last, bugs spawn faster and move a little quicker. A wave ends when every bug is dead. Later stages start harder.
 - Killed bugs sometimes drop an orb. Brutes drop one far more often. Walk over an orb to collect it before it blinks out.
 - Bugs drop gold coins: Grunts and Runners sometimes, Brutes always (3 to 5). Get close and coins fly to you. Your gold is kept between runs and shown in the top-right corner, and the game-over screen shows what you earned that run.
 - Your best score is saved in the browser.
@@ -48,15 +49,22 @@ Power-ups stack. Collecting one you already have adds 8 more seconds, and its ti
 | Runner | 1 hit | fast | wave 2 | 15 | 40% chance of 1 |
 | Brute | 6 hits | slow | wave 4 | 40 | 3 to 5 |
 
+### Stages
+
+| Stage | Arena | Boss |
+|---|---|---|
+| 1. The Hive | Dark blue tiles | Hive Queen |
+| 2. Toxic Mire | Swampy green tiles | Hive Queen (tougher, for now) |
+
 ### Boss: the Hive Queen
 
-Every 10th wave brings the Hive Queen instead of a swarm, with a health bar at the top of the screen. She cycles between:
+Wave 10 of a stage brings its boss instead of a swarm, with a health bar at the top of the screen. The Hive Queen rules stage 1, and a tougher Hive Queen guards stage 2 for now. She cycles between:
 
 - **Acid ring:** a ring of projectiles fired in all directions.
 - **Charge:** a red dotted line marks where she'll rush.
 - **Brood call:** she summons grunts and runners around her.
 
-She blinks before each ability. Below half health she turns red, gets faster and fires double rings. Beating her is worth 500 points, 20 to 25 gold and 3 orbs. She returns stronger every 10 waves.
+She blinks before each ability. Below half health she turns red, gets faster and fires double rings. Beating her is worth 500 points, 20 to 25 gold and 3 orbs, and clears the stage.
 
 ## Project layout
 
