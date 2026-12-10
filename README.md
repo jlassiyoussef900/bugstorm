@@ -2,9 +2,11 @@
 
 A top-down, wave-based arena shooter in pixel art. Bugs pour in from every edge of the screen, and you survive for as long as you can.
 
-### [▶ Play BUGSTORM in your browser](https://jlassiyoussef900.github.io/bugstorm/)
-
-No download or install needed. It runs on any desktop browser with a mouse and keyboard.
+<p align="center">
+  <a href="https://jlassiyoussef900.github.io/bugstorm/"><img src="media/hero-run.gif" width="75" height="75" alt="The BUGSTORM hero running"></a>
+</p>
+<h3 align="center"><a href="https://jlassiyoussef900.github.io/bugstorm/">▶ Play BUGSTORM in your browser</a></h3>
+<p align="center">No download or install needed. It runs on any desktop browser with a mouse and keyboard.</p>
 
 ![BUGSTORM gameplay: the player fights off a swarm of bugs](media/gameplay.gif)
 
@@ -98,7 +100,7 @@ Below half health its cap turns orange and it gets faster, with a two-armed spir
 | `index.html` | The page and canvas; loads the two scripts in order |
 | `sprites.js` | Colour palette, pixel-art sprites and the bitmap font |
 | `game.js` | Everything else: input, audio, update loop and rendering |
-| `media/` | Screenshots and the GIF used in this README |
+| `media/` | Screenshots and the GIFs used in this README |
 
 Sprites are drawn as text grids in `sprites.js`, one character per pixel, and sound effects are generated with WebAudio, so the repository has no image or audio files. [`CLAUDE.md`](CLAUDE.md) explains the architecture in more detail.
 
