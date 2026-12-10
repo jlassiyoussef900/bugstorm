@@ -232,6 +232,45 @@ const BLOATER = [
   ],
 ];
 
+// Deep Forest bugs.
+// Spiderling: a small grey spider with red eyes that skitters in bursts, in packs.
+const SPIDERLING = [
+  ['k..kkkkk..k', '.kkdllldkk.', '..kdrdrdk..', 'kkkdddddkkk', '..kDdddDk..', '.k.kkkkk.k.', 'k.........k'],
+  ['...kkkkk...', 'kkkdllldkkk', '..kdrdrdk..', '.kkdddddkk.', 'k.kDdddDk.k', '...kkkkk...', '.k.......k.'],
+];
+
+// Beetle: an armoured jewel beetle with a horn. It charges in a straight line.
+const BEETLE_BODY = [
+  '.......kk.......',
+  '......klwk......',
+  '......kllk......',
+  '.....kkllkk.....',
+  '...kkwGkkGwkk...',
+  '..kGvvGGGGvvGk..',
+  '.kGvGGGGGGGGvGk.',
+  '.kGGGGGkkGGGGGk.',
+  'kGGGGGGkkGGGGGGk',
+  'kGvGGGGkkGGGGvGk',
+  '.kGGGGGkkGGGGGk.',
+  '..kkkkkkkkkkkk..',
+];
+const BEETLE = [
+  [...BEETLE_BODY, '..kDk......kDk..', '..kk........kk..'],
+  [...BEETLE_BODY, '.kDk........kDk.', '.kk..........kk.'],
+];
+
+// The moth and the mantis are mirrored, so they are built after mirror() below.
+// Moth: pale wings with eyespots, flapping open and shut. It flies over logs and stumps.
+const MOTH_HALF = [
+  ['.....k.', 'kkk...k', 'kllkkkD', 'kloolkD', 'klwolkD', 'kloolkD', '.kllkkD', '..kk.kD', '.....kk'],
+  ['.....k.', '......k', '..kkkkD', '.klllkD', '.klwlkD', '.kllokD', '..kllkD', '...kkkD', '.....kk'],
+];
+// Mantis: a green ambusher with raised scythes; hard to see until it is close.
+const MANTIS_HALF = [
+  '.k....', '..k.kk', '...kyg', '..kwgg', 'k..kgg', 'kl.kgg',
+  '.lkGgg', '.klkgg', '..kGgg', '...kGg', '...kGg', '....kk',
+];
+
 // The Hive's egg sac, built after mirror() below: a cluster of pale eggs on a purple
 // base, and the broken husk left after it hatches or is shot.
 const EGGS_HALF = [
@@ -298,6 +337,11 @@ const SPORE_RAGE = SPORE.map((f) => f.map((row) => row.replace(/r/g, 'o').replac
 const SPITTER = [
   mirror([...SPITTER_BODY, '..kDk', '.k..k']),
   mirror([...SPITTER_BODY, '.kDk.', 'k...k']),
+];
+const MOTH = MOTH_HALF.map(mirror);
+const MANTIS = [
+  mirror([...MANTIS_HALF, '..kD.k', '.kk..k']),
+  mirror([...MANTIS_HALF, '.kD..k', '.k...k']),
 ];
 // Enraged: purple shell turns red and the red markings turn orange.
 const QUEEN_RAGE = QUEEN.map((f) => f.map((row) => row.replace(/r/g, 'o').replace(/p/g, 'r')));
@@ -500,6 +544,10 @@ const SPR = {
   spitter: makeEnemy(SPITTER),
   hopper: makeEnemy(HOPPER),
   bloater: makeEnemy(BLOATER),
+  spiderling: makeEnemy(SPIDERLING),
+  beetle: makeEnemy(BEETLE),
+  moth: makeEnemy(MOTH),
+  mantis: makeEnemy(MANTIS),
   queen: makeEnemy(QUEEN),
   queenRage: makeEnemy(QUEEN_RAGE),
   spore: makeEnemy(SPORE),
