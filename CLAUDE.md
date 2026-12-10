@@ -44,6 +44,7 @@ Script order matters: `game.js` reads `SPR` and `PAL` at load time (for example 
 - `drawLobby` runs the cast in place by scrolling a 320-pixel strip of the floor that starts on a tile edge, so it wraps without a seam. It draws sprites at 2x and 3x with `drawScaled`, which uses whole-number scales only.
 - `hurtPlayer` can switch `state` to `over` in the middle of an `update` pass, which is why `update` rechecks `state === 'play'` before calling `updateWave`.
 - Losing window focus pauses the game and clears held keys.
+- Hero abilities. The dash is the minor one. Space, Shift or a right click set `dashQueued`, which `updateDash` (called from `updatePlayer`, after the aim is updated) consumes every frame. `update` also clears it outside `play`, so a press in a menu doesn't carry over. A dash moves at `HERO_DASH_SPEED` for `HERO_DASH_TIME` toward the movement keys, or toward the aim when standing still, then waits `HERO_DASH_COOLDOWN` (`player.dash`, `player.dashCd`). Damage checks go through `canHurt()`, which is false while `inv` or `dash` is running, so a dash ignores bugs, shots, pools and eruptions. Afterimages are `ghosts`, drawn with the solid-cyan `SPR.ghostBody`/`ghostLegs`. `drawAbility` draws a HUD slot with its cooldown, bottom-left. The `HERO_` prefix keeps these apart from the queen's `DASH_SPEED`.
 
 ### Gameplay data
 

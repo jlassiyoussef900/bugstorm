@@ -32,6 +32,7 @@ Pick a stage in the lobby and press **PLAY**. **CHARACTER** is where you equip y
 | Arrow keys / WASD | Move |
 | Mouse | Aim |
 | Left click (hold) | Shoot |
+| Space / Shift / Right click | Dash |
 | P / Esc | Pause (resume or return to the lobby) |
 | M | Mute |
 
@@ -41,6 +42,7 @@ The game also pauses when the window loses focus.
 
 - The arena is bigger than the screen. The camera follows you and stops at the walls.
 - You have 3 hearts. Touching a bug costs one, gives you a moment of invulnerability and knocks nearby bugs back.
+- **Dash:** a quick burst of speed (about 55 pixels) toward the way you're moving, or toward the mouse if you're standing still. Nothing can hurt you mid-dash, so you can dash through bugs, acid and spores. It recharges in 2.2 s. The slot in the bottom-left corner shows the cooldown and lights up when it's ready.
 - The game is played stage by stage. Each stage has 10 waves, and the 10th is the stage boss. Beat it to clear the stage and unlock the next one, then choose **NEXT STAGE** or go back to the lobby. In the lobby, use the arrows to pick any unlocked stage. Each stage starts with full hearts.
 - Each wave is bigger than the last, bugs spawn faster and move a little quicker. A wave ends when every bug is dead. Later stages start harder.
 - Killed bugs sometimes drop an orb. Brutes drop one far more often. Walk over an orb to collect it before it blinks out.
