@@ -297,6 +297,19 @@ const ICON_SPEED = [
   '.......',
 ];
 
+// Ability icons for the HUD, 11x9.
+const ICON_DASH = [
+  '...........',
+  '.kk..kk....',
+  '.kvk.kvk...',
+  '..kvk.kvk..',
+  '...kwk.kwk.',
+  '..kvk.kvk..',
+  '.kvk.kvk...',
+  '.kk..kk....',
+  '...........',
+];
+
 // Spinning coin: face-on, turning, edge-on, turning back.
 const COIN = [
   ['.kkk.', 'kywyk', 'kyyyk', 'kyyok', '.kkk.'],
@@ -313,6 +326,10 @@ const SPR = {
   orbSpeed: makeOrb('B', ICON_SPEED),
   playerBody: makeSprite(PLAYER_BODY),
   playerLegs: PLAYER_LEGS.map((f) => makeSprite(f)),
+  // Solid cyan copies of the hero, for the dash's afterimages.
+  ghostBody: makeSprite(PLAYER_BODY, PAL.v),
+  ghostLegs: PLAYER_LEGS.map((f) => makeSprite(f, PAL.v)),
+  iconDash: makeSprite(ICON_DASH),
   gun: makeSprite(GUN),
   shotgun: makeSprite(SHOTGUN),
   railgun: makeSprite(RAILGUN),

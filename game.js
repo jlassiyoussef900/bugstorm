@@ -113,6 +113,11 @@
   const BOOM_TIME = 0.25; // seconds a rocket blast stays visible
   const SWING_TIME = 0.14; // seconds a sword swing takes to draw
 
+  // The hero's abilities. The minor one (dash) is on a cooldown.
+  const HERO_DASH_SPEED = 330; // pixels per second while dashing
+  const HERO_DASH_TIME = 0.16; // seconds a dash lasts; the hero can't be hurt during it
+  const HERO_DASH_COOLDOWN = 2.2;
+
   // The stages, in order. theme colours the floor; diff is added to the wave
   // number for spawn count, pacing, speed and enemy mix (see level()).
   // extra (optional) mixes a stage-only enemy in from wave `from`, at `rate`
@@ -141,11 +146,13 @@
   // -------------------------------------------------------------- input
   const keys = new Set();
   const mouse = { x: W / 2, y: H / 2, down: false, clicked: false };
+  let dashQueued = false; // a dash key was pressed since the last update
 
   window.addEventListener('keydown', (e) => {
     if (e.code.startsWith('Arrow') || e.code === 'Space') e.preventDefault();
     if (e.repeat) return;
     keys.add(e.code);
+    if (e.code === 'Space' || e.code === 'ShiftLeft' || e.code === 'ShiftRight') dashQueued = true;
     if (e.code === 'Escape' && state === 'shop') state = shopFrom;
     else if (e.code === 'Escape' && state === 'character') state = 'lobby';
     else if (e.code === 'KeyP' || e.code === 'Escape') togglePause();
@@ -154,6 +161,7 @@
   window.addEventListener('keyup', (e) => keys.delete(e.code));
   window.addEventListener('blur', () => {
     keys.clear();
+    dashQueued = false;
     mouse.down = false;
     if (state === 'play') state = 'pause';
   });
@@ -164,6 +172,7 @@
     mouse.y = ((e.clientY - r.top) * H) / r.height;
   });
   window.addEventListener('mousedown', (e) => {
+    if (e.button === 2) dashQueued = true;
     if (e.button !== 0) return;
     initAudio();
     mouse.down = true;
@@ -259,6 +268,11 @@
     splash: () => tone('sawtooth', 180, 60, 0.25, 0.05),
     burrow: () => tone('sawtooth', 220, 40, 0.5, 0.08),
     dash: () => tone('sawtooth', 180, 620, 0.25, 0.06),
+    heroDash: () => {
+      tone('triangle', 260, 900, 0.12, 0.06);
+      tone('square', 1200, 400, 0.08, 0.02);
+    },
+    dashReady: () => tone('triangle', 1320, 1320, 0.05, 0.03),
     summon: () => {
       tone('square', 260, 520, 0.15, 0.05);
       tone('square', 390, 780, 0.15, 0.05, 0.12);
@@ -356,6 +370,7 @@
   let pools; // toxic puddles where lobs landed: { x, y, r, t }
   let beams; // railgun beams fading out: { x, y, x2, y2, t }
   let booms; // rocket blasts fading out: { x, y, r, t }
+  let ghosts; // dash afterimages: { x, y, legs, flip, t }
   let runGold = 0; // coins collected this run
   let score, wave, toSpawn, spawnT, spawnGap, restT, bannerT;
   let shake = 0;
@@ -470,9 +485,12 @@
       cd: 0, inv: 0, recoil: 0, flash: 0,
       buffs: { rapid: 0, spread: 0, speed: 0 }, // seconds left on each
       weapon: weaponKey,
+      dash: 0, dashCd: 0, dashX: 0, dashY: 0, ghostT: 0, // dash: time left, cooldown, direction
       swing: 0, swingDir: 1, slash: null, // sword: time left on the swing, its side, and the arc it covers
     };
     beams = [];
+    ghosts = [];
+    dashQueued = false;
     booms = [];
     bullets = [];
     enemies = [];
@@ -1009,12 +1027,52 @@
     } catch (err) { /* storage unavailable */ }
   }
 
+  // The hero can be hurt unless just hit (inv) or mid-dash.
+  function canHurt() {
+    return player.inv <= 0 && player.dash <= 0;
+  }
+
+  // Dash: toward the movement keys, or the aim when standing still. Leaves a
+  // trail of afterimages and can't be hurt while it lasts.
+  function updateDash(p, dx, dy, dt) {
+    const was = p.dashCd;
+    p.dashCd = Math.max(0, p.dashCd - dt);
+    if (was > 0 && p.dashCd === 0) sfx.dashReady();
+    p.dash = Math.max(0, p.dash - dt);
+    if (dashQueued && p.dashCd === 0) {
+      const l = Math.hypot(dx, dy);
+      p.dashX = l ? dx / l : Math.cos(p.aim);
+      p.dashY = l ? dy / l : Math.sin(p.aim);
+      p.dash = HERO_DASH_TIME;
+      p.dashCd = HERO_DASH_COOLDOWN;
+      p.ghostT = 0;
+      burst(p.x, p.y + 5, PAL.l, 6, 40);
+      sfx.heroDash();
+    }
+    dashQueued = false;
+    if (p.dash > 0 && (p.ghostT -= dt) <= 0) {
+      p.ghostT = 0.025;
+      ghosts.push({ x: p.x, y: p.y, legs: Math.floor(p.t * 10) % 3, flip: p.dashX < 0, t: 0 });
+    }
+    for (let i = ghosts.length - 1; i >= 0; i--) {
+      if ((ghosts[i].t += dt) > 0.25) ghosts.splice(i, 1);
+    }
+  }
+
   function updatePlayer(dt) {
     const p = player;
     const dx = (keys.has('ArrowRight') || keys.has('KeyD') ? 1 : 0) - (keys.has('ArrowLeft') || keys.has('KeyA') ? 1 : 0);
     const dy = (keys.has('ArrowDown') || keys.has('KeyS') ? 1 : 0) - (keys.has('ArrowUp') || keys.has('KeyW') ? 1 : 0);
     p.moving = dx !== 0 || dy !== 0;
-    if (p.moving) {
+    // The mouse is in screen pixels; aim at the world point under it. Aim first,
+    // so a dash from standing still goes where the mouse is now.
+    const piv = gunPivot();
+    p.aim = Math.atan2(mouse.y + cam.y - piv.y, mouse.x + cam.x - piv.x);
+    updateDash(p, dx, dy, dt);
+    if (p.dash > 0) {
+      p.x += p.dashX * HERO_DASH_SPEED * dt;
+      p.y += p.dashY * HERO_DASH_SPEED * dt;
+    } else if (p.moving) {
       const l = Math.hypot(dx, dy);
       const speed = PLAYER_SPEED * (p.buffs.speed > 0 ? SPEED_FACTOR : 1);
       p.x += (dx / l) * speed * dt;
@@ -1025,9 +1083,6 @@
     p.y = Math.min(WORLD_H - WALL - 7, Math.max(WALL + 9, p.y));
     p.t += dt;
 
-    // The mouse is in screen pixels; aim at the world point under it.
-    const piv = gunPivot();
-    p.aim = Math.atan2(mouse.y + cam.y - piv.y, mouse.x + cam.x - piv.x);
     p.cd -= dt;
     p.inv -= dt;
     p.flash -= dt;
@@ -1135,7 +1190,7 @@
       }
     }
 
-    if (p.inv <= 0) {
+    if (canHurt()) {
       for (const e of enemies) {
         if (e.hidden) continue;
         const r = e.type.r + PLAYER_RADIUS - 1;
@@ -1385,7 +1440,7 @@
         const dx = p.x - e.x;
         const dy = p.y - e.y;
         const hit = r + PLAYER_RADIUS + 2;
-        if (p.inv <= 0 && dx * dx + dy * dy < hit * hit) hurtPlayer();
+        if (canHurt() && dx * dx + dy * dy < hit * hit) hurtPlayer();
         ai.mode = 'recover';
         ai.t = 0.9;
       }
@@ -1418,7 +1473,7 @@
       const dx = p.x - q.x;
       const dy = p.y + 4 - q.y; // test at the feet
       const r = q.r - 2;
-      if (p.inv <= 0 && dx * dx + dy * dy < r * r) {
+      if (canHurt() && dx * dx + dy * dy < r * r) {
         hurtPlayer();
         if (state !== 'play') return;
       }
@@ -1530,7 +1585,7 @@
       }
       const dx = s.x - p.x;
       const dy = s.y - p.y;
-      if (p.inv <= 0 && dx * dx + dy * dy < r * r) {
+      if (canHurt() && dx * dx + dy * dy < r * r) {
         shots.splice(i, 1);
         hurtPlayer();
         if (state !== 'play') return;
@@ -1634,6 +1689,7 @@
       }
     }
     mouse.clicked = false;
+    if (state !== 'play') dashQueued = false; // a press in a menu or the pause screen doesn't carry over
   }
 
   // Lobby stage picker: the floor behind the menu shows the picked stage's theme.
@@ -1881,6 +1937,12 @@
       bob = Math.floor(p.t * 2) % 2;
     }
 
+    for (const gh of ghosts) {
+      ctx.globalAlpha = 0.5 * (1 - gh.t / 0.25);
+      drawSprite(SPR.ghostLegs[gh.legs], gh.x - 6, gh.y + 3, gh.flip);
+      drawSprite(SPR.ghostBody, gh.x - 6, gh.y - 7, gh.flip);
+    }
+    ctx.globalAlpha = 1;
     drawShadow(p.x, p.y + 5, 9);
     const aimingUp = Math.sin(p.aim) < -0.3;
     if (aimingUp) drawGun(p); // gun goes behind the body when aiming away
@@ -2133,6 +2195,29 @@
     ctx.fillRect(x + w / 2, y, 1, 4);
   }
 
+  // An ability slot: icon in a box, darkened from the top while it recharges
+  // (left: share still to go, 0 = ready), with its key underneath.
+  function drawAbility(x, y, icon, left, key, color) {
+    const ready = left <= 0;
+    ctx.fillStyle = PAL.k;
+    ctx.fillRect(x, y, 19, 17);
+    ctx.fillStyle = ready ? '#2a2f4c' : '#1a1c2c';
+    ctx.fillRect(x + 1, y + 1, 17, 15);
+    ctx.drawImage(icon, x + 4, y + 4);
+    if (!ready) {
+      ctx.fillStyle = 'rgba(11,12,20,0.7)';
+      ctx.fillRect(x + 1, y + 1, 17, Math.ceil(15 * left));
+    } else {
+      // Ready: a lit frame.
+      ctx.fillStyle = color;
+      ctx.fillRect(x + 1, y + 1, 17, 1);
+      ctx.fillRect(x + 1, y + 15, 17, 1);
+      ctx.fillRect(x + 1, y + 1, 1, 15);
+      ctx.fillRect(x + 17, y + 1, 1, 15);
+    }
+    drawTextShadow(ctx, key, x + 9, y + 19, ready ? PAL.l : PAL.d, 1, 'center');
+  }
+
   function drawHud() {
     for (let i = 0; i < MAX_HP; i++) {
       ctx.drawImage(i < player.hp ? SPR.heart : SPR.heartEmpty, 4 + i * 9, 4);
@@ -2167,7 +2252,8 @@
       ctx.globalAlpha = 1;
     }
     drawBossBar();
-    if (muted) drawTextShadow(ctx, 'MUTED', 4, H - 9, PAL.d);
+    drawAbility(4, H - 26, SPR.iconDash, player.dashCd / HERO_DASH_COOLDOWN, 'SPACE', PAL.v);
+    if (muted) drawTextShadow(ctx, 'MUTED', W - 4, H - 9, PAL.d, 1, 'right');
   }
 
   function dim(alpha) {
@@ -2242,7 +2328,8 @@
     drawButton(BTN.shop);
     if (!open) drawTextShadow(ctx, 'CLEAR STAGE ' + selected + ' TO UNLOCK', W / 2, 140, PAL.o, 1, 'center');
 
-    drawTextShadow(ctx, 'WASD MOVE   MOUSE AIM + SHOOT   P PAUSE   M MUTE', W / 2, 152, PAL.l, 1, 'center');
+    drawTextShadow(ctx, 'WASD MOVE   MOUSE AIM + SHOOT   P PAUSE   M MUTE', W / 2, 148, PAL.l, 1, 'center');
+    drawTextShadow(ctx, 'SPACE / RIGHT CLICK - DASH', W / 2, 156, PAL.l, 1, 'center');
     if (best > 0) drawTextShadow(ctx, 'BEST ' + best, W / 2, 164, PAL.y, 1, 'center');
     if (wallet > 0) drawWallet(W - 4, 4);
     drawXpBar(4, 4);
