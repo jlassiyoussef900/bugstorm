@@ -44,10 +44,10 @@ The game also pauses when the window loses focus.
 - The game is played stage by stage. Each stage has 10 waves, and the 10th is the stage boss. Beat it to clear the stage and unlock the next one, then choose **NEXT STAGE** or go back to the lobby. In the lobby, use the arrows to pick any unlocked stage. Each stage starts with full hearts.
 - Each wave is bigger than the last, bugs spawn faster and move a little quicker. A wave ends when every bug is dead. Later stages start harder.
 - Killed bugs sometimes drop an orb. Brutes drop one far more often. Walk over an orb to collect it before it blinks out.
-- Bugs drop gold coins: Grunts and Runners sometimes, Brutes always (3 to 5). Get close and coins fly to you. Your gold is kept between runs and shown in the top-right corner, and the game-over screen shows what you earned that run.
+- Bugs drop gold coins: Grunts and Runners sometimes, Brutes always (3 to 5). Get close and coins fly to you. Your gold is kept between runs and shown in the top-right corner, and the game-over screen shows what you earned that run. Spend it on weapons in the shop.
 - Every run earns experience (XP), and the further you get, the more you earn. Each wave you survive is worth more than the last, and later stages pay more per wave. Clearing a stage adds a bonus of 100 XP times the stage number, so clearing stage 2 is worth 200. You still keep the XP from a run you die in or leave from the pause menu.
 - Your level and XP bar are shown in the top-left corner of the lobby. When you come back from a run, the XP you earned fills into the bar, and **LEVEL UP!** flashes when you reach a new level. Level 2 takes 100 XP, and each level after that needs 50 more than the one before.
-- Your best score, gold and XP are saved in the browser.
+- Your best score, gold, XP and weapons are saved in the browser.
 - When you die, choose **PLAY AGAIN** or go back to the **LOBBY**.
 
 | Orb | Effect |
@@ -61,15 +61,17 @@ Power-ups stack. Collecting one you already have adds 8 more seconds, and its ti
 
 ### Weapons
 
-Choose your weapon in the lobby with the arrows under the stage picker. The hero holds it there, and your choice is remembered. For now every weapon is free to pick. Later they'll be bought with gold in a shop.
+You start with the Blaster. Spend your gold on more weapons in the **SHOP**, which you open from the lobby. Click a weapon to see its description and its damage, fire rate, range and crowd-control ratings, then press **BUY** (it's equipped straight away) or **EQUIP** for one you already own. Press **BACK** or Esc to return to the lobby. There, the arrows under the stage picker switch between the weapons you own, and the hero holds the one you picked. Your weapons and your choice are saved.
 
-| Weapon | Damage | Fire rate | How it works |
-|---|---|---|---|
-| Blaster | 1 per shot | very fast | The starting gun: a steady stream of bullets |
-| Shotgun | 1 per pellet, 6 pellets | slow | Fans 6 pellets that only reach a short way. Brutal up close |
-| Sword | 2 per bug | fast | A melee swing that hits every bug in an arc in front of you and knocks them back hard. It also slices enemy acid and spores out of the air |
-| Rockets | 4 in a blast | slow | Explodes on the first bug it hits, or at the wall, hurting and throwing back everything nearby |
-| Railgun | 4 per bug | slow | An instant beam that pierces every bug in a line, up to the wall |
+<p align="center"><img src="media/shop.png" width="640" height="360" alt="The weapon shop, with the rockets picked and their stats shown"></p>
+
+| Weapon | Price | Damage | Fire rate | How it works |
+|---|---|---|---|---|
+| Blaster | free | 1 per shot | very fast | The starting gun: a steady stream of bullets |
+| Shotgun | 120 | 1 per pellet, 6 pellets | slow | Fans 6 pellets that only reach a short way. Brutal up close |
+| Sword | 150 | 2 per bug | fast | A melee swing that hits every bug in an arc in front of you and knocks them back hard. It also slices enemy acid and spores out of the air |
+| Rockets | 250 | 4 in a blast | slow | Explodes on the first bug it hits, or at the wall, hurting and throwing back everything nearby |
+| Railgun | 300 | 4 per bug | slow | An instant beam that pierces every bug in a line, up to the wall |
 
 | Bug | Toughness | Speed | Appears from | Points | Gold |
 |---|---|---|---|---|---|
