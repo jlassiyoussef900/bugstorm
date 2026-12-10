@@ -169,6 +169,52 @@ const SPITTER_BODY = [
   '..kkk',
 ];
 
+// Hopper: a frog-like bug that crouches, then springs at the player.
+const HOPPER_BODY = [
+  '...kk..kk...',
+  '..kwkkkkwk..',
+  '.kBkBBBBkBk.',
+  'kBBBBBBBBBBk',
+  'kBbBBBBBBbBk',
+  '.kbbbbbbbbk.',
+];
+const HOPPER = [
+  [...HOPPER_BODY, 'kbk.kkkk.kbk', 'kk........kk'],
+  [...HOPPER_BODY, '.kbk.kk.kbk.', 'kk..k..k..kk'],
+];
+
+// Bloater: a slow toxic sac that bursts into a puddle when it dies. It pulses.
+const BLOATER = [
+  [
+    '....kkkkkk....',
+    '..kkggggggkk..',
+    '.kggyggggyggk.',
+    '.kgggggggggGk.',
+    'kggwkggggwkgGk',
+    'kggggggggggGGk',
+    'kgggggkkgggGGk',
+    'kgyggggggggGGk',
+    '.kgggggggyGGk.',
+    '.kGGGGGGGGGGk.',
+    '..kkGGGGGGkk..',
+    '....kkkkkk....',
+  ],
+  [
+    '....kkkkkk....',
+    '..kkggggggkk..',
+    '.kggoggggoggk.',
+    '.kgggggggggGk.',
+    'kggwkggggwkgGk',
+    'kggggggggggGGk',
+    'kggggkkkkggGGk',
+    'kgoggggggggGGk',
+    '.kgggggggoGGk.',
+    '.kGGGGGGGGGGk.',
+    '..kkGGGGGGkk..',
+    '....kkkkkk....',
+  ],
+];
+
 // ------------------------------------------------------------------ boss
 // The Hive Queen is symmetric: each row is a left half mirrored onto itself.
 const mirror = (half) => half.map((h) => h + [...h].reverse().join(''));
@@ -392,6 +438,8 @@ const SPR = {
   runner: makeEnemy(RUNNER),
   brute: makeEnemy(BRUTE),
   spitter: makeEnemy(SPITTER),
+  hopper: makeEnemy(HOPPER),
+  bloater: makeEnemy(BLOATER),
   queen: makeEnemy(QUEEN),
   queenRage: makeEnemy(QUEEN_RAGE),
   spore: makeEnemy(SPORE),

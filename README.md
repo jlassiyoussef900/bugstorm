@@ -116,9 +116,17 @@ To change weapons, open **CHARACTER** from the lobby. It shows your hero holding
 | Grunt | 2 | medium | wave 1 | 10 | 30% chance of 1 | 0.6% |
 | Runner | 1 | fast | wave 2 | 15 | 40% chance of 1 | 0.8% |
 | Brute | 6 | slow | wave 4 | 40 | 3 to 5 | 4% |
-| Spitter | 3 | medium | stage 2, wave 2 | 25 | 50% chance of 1 to 2 | 2.5% |
+| Spitter | 3 | medium | stage 2, wave 1 | 25 | 50% chance of 1 to 2 | 2.5% |
+| Hopper | 3 | slow, then leaps | stage 2, wave 2 | 30 | 50% chance of 1 to 2 | 2% |
+| Bloater | 5 | very slow | stage 2, wave 3 | 35 | 70% chance of 1 to 3 | 3% |
 
 The **Spitter** keeps its distance, circling you, and spits an aimed glob of acid every few seconds. It blinks just before it fires, so watch for the flash and sidestep.
+
+The **Hopper** walks in until it's close, then crouches, blinks and leaps at the spot where you were standing. Move as it takes off and it lands where you used to be.
+
+The **Bloater** is a slow, tough toxic sac. When it dies it bursts into a small toxic puddle that hurts if you stand in it, for 3.5 s. Don't finish one off right next to you.
+
+In the Toxic Mire the Hive's bugs slowly give way to the mire's own. On wave 1, three quarters of the bugs are grunts, runners and brutes. By wave 9 only one in ten is, and the rest are Spitters, Hoppers and Bloaters.
 
 ### Pets
 
@@ -134,7 +142,7 @@ Pets are bought with gems on the **PETS** tab of the shop. You can have one pet 
 | Stage | Arena | Boss |
 |---|---|---|
 | 1. The Hive | Dark blue tiles and 10 purple stone pillars and walls | Hive Queen |
-| 2. Toxic Mire | Swampy green tiles crowded with 14 mossy blocks, with Spitters joining the swarm | Spore King |
+| 2. Toxic Mire | Swampy green tiles crowded with 14 mossy blocks. Spitters, Hoppers and Bloaters take over from the Hive's bugs as the waves go on | Spore King |
 
 ### Stage 1 boss: the Hive Queen
 
