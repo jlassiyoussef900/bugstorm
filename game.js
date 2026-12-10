@@ -110,6 +110,10 @@
       spr: SPR.spore, rage: SPR.sporeRage, hp: 230, speed: 16, r: 12, score: 800, color: PAL.r, fps: 4,
       gold: [1, 30, 35], gem: [1, 3, 4], boss: true, name: 'SPORE KING', mass: 20, kb: 0.08, ai: 'spore',
     },
+    matriarch: {
+      spr: SPR.matriarch, rage: SPR.matriarchRage, hp: 320, speed: 22, r: 12, score: 1200, color: PAL.p, fps: 6,
+      gold: [1, 40, 48], gem: [1, 4, 5], boss: true, name: 'SPIDER MATRIARCH', mass: 20, kb: 0.08, ai: 'matriarch',
+    },
   };
 
   // Weapons. kind: 'bullet' (projectiles), 'rail' (an instant beam that pierces
@@ -278,8 +282,8 @@
       },
     },
     {
-      // The Spore King stands in until the forest gets its own boss.
-      name: 'DEEP FOREST', boss: 'spore', bossHp: 320, diff: 12, ambient: 'forest',
+      // The Spider Matriarch rules the forest.
+      name: 'DEEP FOREST', boss: 'matriarch', bossHp: 320, diff: 12, ambient: 'forest',
       // The forest's own bugs take over fast: by wave 9 almost none are from the Hive.
       roster: {
         old: [0.35, 0.05],
@@ -560,6 +564,7 @@
       tone('square', 200, 60, 0.1, 0.04);
     },
     mothDive: () => tone('triangle', 1200, 500, 0.2, 0.03),
+    webSplat: () => tone('triangle', 500, 150, 0.15, 0.04),
     creak: () => {
       tone('sawtooth', 90, 130, 0.25, 0.03);
       tone('sawtooth', 130, 70, 0.3, 0.03, 0.28);
@@ -922,11 +927,17 @@
     for (let i = 0; i <= n; i++) c.fillRect(Math.round(x0 + ((x1 - x0) * i) / n), Math.round(y0 + ((y1 - y0) * i) / n), 1, 1);
   }
 
-  // A spider web: uneven spokes and rings of thread that sag a little between them.
-  function webOn(c, x, y, r) {
-    const n = 9;
+  // A web's spoke angles, a little uneven. Kept on the web so a temporary one,
+  // redrawn every frame, doesn't flicker.
+  function webSpokes() {
     const spokes = [];
-    for (let i = 0; i < n; i++) spokes.push((i / n) * Math.PI * 2 + (Math.random() - 0.5) * 0.35);
+    for (let i = 0; i < 9; i++) spokes.push((i / 9) * Math.PI * 2 + (Math.random() - 0.5) * 0.35);
+    return spokes;
+  }
+
+  // A spider web: uneven spokes and rings of thread that sag a little between them.
+  function webOn(c, x, y, r, spokes) {
+    const n = spokes.length;
     c.fillStyle = 'rgba(244,244,244,0.45)';
     for (const a of spokes) lineOn(c, x, y, x + Math.cos(a) * r, y + Math.sin(a) * r);
     for (let k = 1; k <= 4; k++) {
@@ -953,7 +964,7 @@
     goo = hz.goo;
     sludge = (hz.sludge || []).map(([x, y, rad]) => ({ x, y, r: rad }));
     vents = (hz.vents || []).map(([x, y]) => ({ x, y, mode: 'idle', t: 2 + Math.random() * 6, hit: false }));
-    webs = (hz.webs || []).map(([x, y, rad]) => ({ x, y, r: rad }));
+    webs = (hz.webs || []).map(([x, y, rad]) => ({ x, y, r: rad, spokes: webSpokes() }));
     branches = [];
     branchT = hz.branches ? 3 + Math.random() * 2 : Infinity;
     eggs = (hz.eggs || []).map(([x, y]) => ({
@@ -977,7 +988,7 @@
         c.fillRect(Math.round(s.x + Math.cos(a) * d), Math.round(s.y + Math.sin(a) * d), 2, 1);
       }
     }
-    for (const w of webs) webOn(c, w.x, w.y, w.r);
+    for (const w of webs) webOn(c, w.x, w.y, w.r, w.spokes);
   }
 
   function inSludge(x, y) {
@@ -1138,6 +1149,13 @@
   function drawFloorHazards() {
     if (!sludge.length && !vents.length && !webs.length) return;
     ctx.drawImage(hazardLayer, 0, 0);
+    // The Matriarch's webs (with a life) are drawn live, fading in and out.
+    for (const w of webs) {
+      if (!w.life) continue;
+      ctx.globalAlpha = Math.max(0, Math.min(1, w.t / 0.15, (w.life - w.t) / 0.8));
+      webOn(ctx, w.x, w.y, w.r, w.spokes);
+    }
+    ctx.globalAlpha = 1;
     if (goo) ctx.fillStyle = goo.bubble;
     for (const s of sludge) {
       for (let i = 0; i < 3; i++) {
@@ -2252,6 +2270,7 @@
       shots.length = 0;
       lobs.length = 0;
       pools.length = 0;
+      webs = webs.filter((w) => !w.life);
       shake = 12;
       sfx.bossDie();
     }
@@ -2869,7 +2888,7 @@
     e.shownHp = Math.max(e.hp, e.shownHp - e.maxHp * 0.4 * dt);
     ai.t -= dt;
 
-    const v = e.type.ai === 'spore' ? stepSporeKing(e, dt) : stepQueen(e);
+    const v = BOSS_AI[e.type.ai](e, dt);
 
     e.x += (v.x + e.kx) * dt;
     e.y += (v.y + e.ky) * dt;
@@ -3099,6 +3118,113 @@
     return still;
   }
 
+  // The Spider Matriarch: web balls lobbed round the player that spread into
+  // slowing webs, volleys of venom fanned at the player, a brood of spiderlings,
+  // or a leap that lands on where the player stood with a ring of venom.
+  // Enraged: faster, more web balls, wider volleys, bigger broods and rings.
+  const MATRIARCH_WINDUP = { web: 0.6, fangs: 0.55, brood: 0.7, leap: 0.6 };
+  const WEB_BALL_R = 18; // web ball's web radius
+  const WEB_BALL_LIFE = 7; // seconds it lasts
+  const FANG_VOLLEYS = 3;
+  const FANG_GAP = 0.3; // seconds between volleys
+  const FANG_CONE = 0.8; // radians the volley fans over
+  const LEAP_TIME = 0.85; // seconds in the air
+  const LEAP_HEIGHT = 60;
+
+  function stepMatriarch(e, dt) {
+    const ai = e.ai;
+    const p = player;
+    const rage = e.enraged ? 1.3 : 1;
+    const still = { x: 0, y: 0 };
+
+    if (ai.mode === 'walk') return bossWalk(e, ['web', 'fangs', 'brood', 'leap'], MATRIARCH_WINDUP, rage);
+    if (ai.mode === 'windup') {
+      e.flash = Math.floor(ai.t * 12) % 2 ? 0.05 : 0;
+      if (ai.t > 0) return still;
+      if (ai.act === 'web') {
+        // The first ball lands on the player; the rest ring round them to cut off escape.
+        const n = e.enraged ? 5 : 3;
+        const a0 = Math.random() * Math.PI * 2;
+        for (let i = 0; i < n; i++) {
+          const a = a0 + (i / (n - 1 || 1)) * Math.PI * 2;
+          const off = i === 0 ? 0 : 30 + Math.random() * 12;
+          lobs.push({
+            sx: e.x, sy: e.y - 6, web: true,
+            tx: Math.min(WORLD_W - WALL - 4, Math.max(WALL + 4, p.x + Math.cos(a) * off)),
+            ty: Math.min(WORLD_H - WALL - 4, Math.max(WALL + 4, p.y + 4 + Math.sin(a) * off)),
+            t: -i * 0.1, dur: LOB_TIME,
+          });
+        }
+        sfx.lob();
+        ai.mode = 'recover';
+        ai.t = 0.8;
+      } else if (ai.act === 'fangs') {
+        ai.mode = 'fangs';
+        ai.n = FANG_VOLLEYS;
+        ai.t = 0;
+      } else if (ai.act === 'brood') {
+        summonBrood(e, e.enraged ? 6 : 4, ['spiderling']);
+        ai.mode = 'recover';
+        ai.t = 0.7;
+      } else {
+        // Leap: up into the canopy and down on where the player stands now.
+        const r = e.type.r;
+        ai.mode = 'air';
+        ai.t = LEAP_TIME;
+        ai.sx = e.x;
+        ai.sy = e.y;
+        ai.tx = Math.min(WORLD_W - WALL - r, Math.max(WALL + r, p.x));
+        ai.ty = Math.min(WORLD_H - WALL - r, Math.max(WALL + r, p.y));
+        e.hidden = true; // out of reach while airborne
+        burst(e.x, e.y + 8, PAL.d, 10, 60);
+        sfx.dash();
+      }
+      return still;
+    }
+    if (ai.mode === 'fangs') {
+      if (ai.t <= 0) {
+        const n = e.enraged ? 7 : 5;
+        const aim = Math.atan2(p.y - e.y, p.x - e.x);
+        const speed = SHOT_SPEED * 1.3;
+        for (let i = 0; i < n; i++) {
+          const a = aim - FANG_CONE / 2 + (FANG_CONE * i) / (n - 1);
+          shots.push({ x: e.x + Math.cos(a) * 10, y: e.y + 4 + Math.sin(a) * 10, vx: Math.cos(a) * speed, vy: Math.sin(a) * speed, t: 0 });
+        }
+        burst(e.x, e.y + 6, PAL.g, 6, 50);
+        sfx.spit();
+        ai.t = FANG_GAP / rage;
+        if (--ai.n <= 0) {
+          ai.mode = 'recover';
+          ai.t = 0.7;
+        }
+      }
+      return still;
+    }
+    if (ai.mode === 'air') {
+      // Glide along the arc's ground line; drawEnemy lifts her by the arc.
+      const k = 1 - Math.max(0, ai.t) / LEAP_TIME;
+      e.x = ai.sx + (ai.tx - ai.sx) * k;
+      e.y = ai.sy + (ai.ty - ai.sy) * k;
+      if (ai.t <= 0) {
+        e.hidden = false;
+        fireRing(e, e.enraged ? 14 : 10, Math.random());
+        burst(e.x, e.y + 6, PAL.d, 20, 120);
+        shake = Math.max(shake, 9);
+        sfx.thud();
+        sfx.roar();
+        const hit = e.type.r + PLAYER_RADIUS + 4;
+        if (canHurt() && Math.hypot(p.x - e.x, p.y - e.y) < hit) hurtPlayer();
+        ai.mode = 'recover';
+        ai.t = 0.9;
+      }
+      return still;
+    }
+    bossRecover(e, rage);
+    return still;
+  }
+
+  const BOSS_AI = { queen: stepQueen, spore: stepSporeKing, matriarch: stepMatriarch };
+
   // Globs land and become pools; standing in a pool hurts.
   function updateHazards(dt) {
     for (let i = lobs.length - 1; i >= 0; i--) {
@@ -3106,10 +3232,21 @@
       g.t += dt;
       if (g.t >= g.dur) {
         lobs.splice(i, 1);
+        if (g.web) {
+          // A Matriarch's web ball spreads into a web that fades after WEB_BALL_LIFE.
+          webs.push({ x: g.tx, y: g.ty, r: WEB_BALL_R, spokes: webSpokes(), t: 0, life: WEB_BALL_LIFE });
+          burst(g.tx, g.ty, PAL.w, 10, 60);
+          sfx.webSplat();
+          continue;
+        }
         pools.push({ x: g.tx, y: g.ty, r: POOL_R, t: 0 });
         burst(g.tx, g.ty, PAL.g, 10, 70);
         sfx.splash();
       }
+    }
+    for (let i = webs.length - 1; i >= 0; i--) {
+      const w = webs[i];
+      if (w.life && (w.t += dt) >= w.life) webs.splice(i, 1);
     }
     const p = player;
     for (let i = pools.length - 1; i >= 0; i--) {
@@ -3536,10 +3673,10 @@
     sfx.spit();
   }
 
-  function summonBrood(e, n) {
+  function summonBrood(e, n, kinds = ['grunt', 'runner']) {
     for (let i = 0; i < n && enemies.length < MAX_ENEMIES; i++) {
       const a = (i / n) * Math.PI * 2 + Math.random() * 0.5;
-      const m = spawnEnemyAt(Math.random() < 0.5 ? 'grunt' : 'runner', e.x + Math.cos(a) * 20, e.y + Math.sin(a) * 20);
+      const m = spawnEnemyAt(kinds[Math.floor(Math.random() * kinds.length)], e.x + Math.cos(a) * 20, e.y + Math.sin(a) * 20);
       m.kx = Math.cos(a) * 140; // fling them outward
       m.ky = Math.sin(a) * 140;
       burst(m.x, m.y, PAL.p, 6, 50);
@@ -3973,6 +4110,14 @@
     const set = e.enraged && e.type.rage ? e.type.rage : e.type.spr;
     const frame = Math.floor(e.t * e.type.fps) % 2;
     const img = (e.flash > 0 ? set.flash : set.frames)[frame];
+    if (e.hidden && e.ai.mode === 'air') {
+      // Leaping: her shadow slides along the ground, shrinking as she rises.
+      const k = 1 - Math.max(0, e.ai.t) / LEAP_TIME;
+      const h = Math.round(Math.sin(k * Math.PI) * LEAP_HEIGHT);
+      drawShadow(e.x, e.y + img.height / 2 - 2, Math.round((img.width - 2) * (1 - (0.5 * h) / LEAP_HEIGHT)));
+      drawSprite(img, e.x - img.width / 2, e.y - img.height / 2 - h, false);
+      return;
+    }
     if (e.hidden) {
       // Burrowing: fade out while sinking, then nothing until it erupts.
       if (e.ai.mode !== 'sink') return;
@@ -3992,7 +4137,18 @@
   }
 
   // A beetle pawing the ground: a short dotted line shows the way it will charge.
+  // A leaping Matriarch: a red ring, blinking faster as she comes down, where she lands.
   function drawBugWarnings() {
+    for (const e of enemies) {
+      if (!e.ai || e.ai.mode !== 'air') continue;
+      const late = e.ai.t < LEAP_TIME * 0.4;
+      ctx.fillStyle = PAL.r;
+      ctx.globalAlpha = Math.floor(clock * (late ? 16 : 8)) % 2 ? 1 : 0.45;
+      dotRing(e.ai.tx, e.ai.ty, e.type.r + PLAYER_RADIUS + 4, 18);
+      ctx.fillRect(Math.round(e.ai.tx) - 3, Math.round(e.ai.ty), 7, 1);
+      ctx.fillRect(Math.round(e.ai.tx), Math.round(e.ai.ty) - 3, 1, 7);
+    }
+    ctx.globalAlpha = 1;
     ctx.fillStyle = PAL.o;
     for (const e of enemies) {
       if (e.mode !== 'wind' || e.type.ai !== 'charge') continue;
@@ -4386,9 +4542,9 @@
     const fast = Math.floor(clock * 12) % 2;
     for (const g of lobs) {
       if (g.t < 0) continue;
-      ctx.fillStyle = PAL.g;
+      ctx.fillStyle = g.web ? PAL.w : PAL.g;
       ctx.globalAlpha = fast ? 0.9 : 0.5;
-      dotRing(g.tx, g.ty, POOL_R, 12);
+      dotRing(g.tx, g.ty, g.web ? WEB_BALL_R : POOL_R, 12);
       ctx.globalAlpha = 1;
     }
     for (const e of enemies) {
@@ -4415,9 +4571,9 @@
       ctx.fillRect(Math.round(x) - 2, Math.round(y) + 1, 5, 2);
       ctx.fillStyle = PAL.k;
       fillDisc(x, y - h, 3);
-      ctx.fillStyle = PAL.g;
+      ctx.fillStyle = g.web ? PAL.l : PAL.g;
       fillDisc(x, y - h, 2);
-      ctx.fillStyle = PAL.v;
+      ctx.fillStyle = g.web ? PAL.w : PAL.v;
       ctx.fillRect(Math.round(x) - 1, Math.round(y - h) - 1, 1, 1);
     }
   }
