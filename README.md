@@ -48,13 +48,16 @@ Power-ups stack. Collecting one you already have adds 8 more seconds, and its ti
 | Grunt | 2 hits | medium | wave 1 | 10 | 30% chance of 1 |
 | Runner | 1 hit | fast | wave 2 | 15 | 40% chance of 1 |
 | Brute | 6 hits | slow | wave 4 | 40 | 3 to 5 |
+| Spitter | 3 hits | medium | stage 2, wave 2 | 25 | 50% chance of 1 to 2 |
+
+The **Spitter** keeps its distance, circling you, and spits an aimed glob of acid every few seconds. It blinks just before it fires, so watch for the flash and sidestep.
 
 ### Stages
 
 | Stage | Arena | Boss |
 |---|---|---|
 | 1. The Hive | Dark blue tiles | Hive Queen |
-| 2. Toxic Mire | Swampy green tiles | Hive Queen (tougher, for now) |
+| 2. Toxic Mire | Swampy green tiles, with Spitters joining the swarm | Hive Queen (tougher, for now) |
 
 ### Boss: the Hive Queen
 

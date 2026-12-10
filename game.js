@@ -53,6 +53,8 @@
     grunt: { spr: SPR.grunt, hp: 2, speed: 32, r: 5, score: 10, color: PAL.r, fps: 6, drop: 0.06, gold: [0.3, 1, 1] },
     runner: { spr: SPR.runner, hp: 1, speed: 62, r: 4, score: 15, color: PAL.o, fps: 12, drop: 0.08, gold: [0.4, 1, 1] },
     brute: { spr: SPR.brute, hp: 6, speed: 20, r: 8, score: 40, color: PAL.b, fps: 4, drop: 0.4, gold: [1, 3, 5] },
+    // ranged: keeps its distance and spits aimed acid (updateSpitter) instead of charging in.
+    spitter: { spr: SPR.spitter, hp: 3, speed: 30, r: 5, score: 25, color: PAL.g, fps: 5, drop: 0.1, gold: [0.5, 1, 2], ranged: true },
     // A boss's hp comes from its stage (bossHp), not from here.
     queen: {
       spr: SPR.queen, rage: SPR.queenRage, hp: 150, speed: 18, r: 12, score: 500, color: PAL.p, fps: 4,
@@ -62,6 +64,8 @@
 
   // The stages, in order. theme colours the floor; diff is added to the wave
   // number for spawn count, pacing, speed and enemy mix (see level()).
+  // extra (optional) mixes a stage-only enemy in from wave `from`, at `rate`
+  // per wave after that, capped at `max` of spawns.
   const STAGES = [
     {
       name: 'THE HIVE', boss: 'queen', bossHp: 150, diff: 0,
@@ -69,6 +73,7 @@
     },
     {
       name: 'TOXIC MIRE', boss: 'queen', bossHp: 260, diff: 6,
+      extra: { type: 'spitter', from: 2, rate: 0.05, max: 0.3 },
       theme: { tiles: ['#1d3532', '#1b312e', '#203a36', '#1d3532'], line: '#152724', speck: '#2c5249', wall: '#0e1a18', edge: '#38b764' },
     },
   ];
@@ -170,6 +175,7 @@
       tone('square', 90, 30, 0.7, 0.05, 0.05);
     },
     spit: () => tone('triangle', 620, 180, 0.18, 0.06),
+    spitSmall: () => tone('triangle', 900, 300, 0.1, 0.035),
     dash: () => tone('sawtooth', 180, 620, 0.25, 0.06),
     summon: () => {
       tone('square', 260, 520, 0.15, 0.05);
@@ -412,6 +418,10 @@
 
   // ----------------------------------------------------------- spawning
   function pickType() {
+    const extra = STAGES[stageIdx].extra;
+    if (extra && wave >= extra.from && Math.random() < Math.min(extra.max, extra.rate * (wave - extra.from + 2))) {
+      return extra.type;
+    }
     const d = level();
     const brute = d >= 4 ? Math.min(0.25, 0.05 * (d - 2)) : 0;
     const runner = d >= 2 ? Math.min(0.4, 0.12 * d) : 0;
@@ -732,6 +742,10 @@
         updateBoss(e, dt);
         continue;
       }
+      if (e.type.ranged) {
+        updateSpitter(e, dt);
+        continue;
+      }
       // Head for the player with a slight weave so they feel alive.
       const a = Math.atan2(p.y - e.y, p.x - e.x) + Math.sin(e.t * 3) * 0.35;
       e.x += (Math.cos(a) * e.speed + e.kx) * dt;
@@ -876,6 +890,71 @@
       }
       e.x = cx;
       e.y = cy;
+    }
+  }
+
+  // ------------------------------------------------------------ spitter
+  // Holds a ring around the player at SPIT_NEAR..SPIT_FAR, circling at that range,
+  // and every few seconds (while on screen) blinks, then spits one aimed shot.
+  const SPIT_NEAR = 55;
+  const SPIT_FAR = 80;
+  const SPIT_SPEED = 90;
+  const SPIT_WINDUP = 0.45;
+
+  function updateSpitter(e, dt) {
+    const p = player;
+    const dx = p.x - e.x;
+    const dy = p.y - e.y;
+    const d = Math.hypot(dx, dy) || 1;
+    if (e.cd === undefined) {
+      e.cd = 1.5 + Math.random() * 1.5;
+      e.wind = 0;
+      e.side = Math.random() < 0.5 ? -1 : 1; // which way it circles
+    }
+    // Approach, back off, or circle, depending on range. Stands still while winding up.
+    let mx = 0;
+    let my = 0;
+    if (e.wind <= 0) {
+      if (d > SPIT_FAR) {
+        mx = dx / d;
+        my = dy / d;
+      } else if (d < SPIT_NEAR) {
+        mx = -dx / d;
+        my = -dy / d;
+      } else {
+        mx = (-dy / d) * e.side * 0.7;
+        my = (dx / d) * e.side * 0.7;
+      }
+    }
+    e.x += (mx * e.speed + e.kx) * dt;
+    e.y += (my * e.speed + e.ky) * dt;
+    const damp = Math.exp(-10 * dt);
+    e.kx *= damp;
+    e.ky *= damp;
+
+    // Once inside, stay inside the walls, so it can't hide off the arena while backing off.
+    const r = e.type.r;
+    const inside = e.x >= WALL + r && e.x <= WORLD_W - WALL - r && e.y >= WALL + r && e.y <= WORLD_H - WALL - r;
+    if (e.inside) {
+      e.x = Math.min(WORLD_W - WALL - r, Math.max(WALL + r, e.x));
+      e.y = Math.min(WORLD_H - WALL - r, Math.max(WALL + r, e.y));
+    } else if (inside) {
+      e.inside = true;
+    }
+
+    const onScreen = e.x > cam.x && e.x < cam.x + W && e.y > cam.y && e.y < cam.y + H;
+    if (e.wind > 0) {
+      e.wind -= dt;
+      e.flash = Math.floor(e.wind * 14) % 2 ? 0.05 : 0;
+      if (e.wind <= 0) {
+        shots.push({ x: e.x + (dx / d) * 6, y: e.y + (dy / d) * 6, vx: (dx / d) * SPIT_SPEED, vy: (dy / d) * SPIT_SPEED, t: 0 });
+        burst(e.x + (dx / d) * 6, e.y + (dy / d) * 6, PAL.g, 4, 40);
+        sfx.spitSmall();
+        e.cd = 2.6 + Math.random() * 0.8;
+      }
+    } else {
+      e.cd -= dt;
+      if (e.cd <= 0 && onScreen) e.wind = SPIT_WINDUP;
     }
   }
 
@@ -1203,7 +1282,8 @@
       ctx.fillStyle = PAL.k;
       ctx.fillRect(x - 2, y - 1, 5, 3);
       ctx.fillRect(x - 1, y - 2, 3, 5);
-      ctx.fillStyle = Math.floor((clock + s.t) * 8) % 2 ? PAL.g : PAL.v;
+      // Yellow/cyan flicker reads on both the blue and the green floors.
+      ctx.fillStyle = Math.floor((clock + s.t) * 8) % 2 ? PAL.y : PAL.v;
       ctx.fillRect(x - 1, y - 1, 3, 3);
       ctx.fillStyle = PAL.w;
       ctx.fillRect(x - 1, y - 1, 1, 1);
