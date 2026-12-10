@@ -330,6 +330,18 @@ const GEM = [
   ['...k...', '..kvk..', '.kvvBk.', 'kvvvBBk', '.kvwBk.', '..kBk..', '...k...'],
 ];
 
+// Pets, two wing-beat frames each, facing right.
+// Firefly: a small bug with a glowing tail.
+const FIREFLY = [
+  ['l.....l', 'wl...lw', '.lkkkl.', '..kvk..', '..oyo..', '..yyy..', '...y...'],
+  ['.......', '.......', 'llkkkll', 'wlkvklw', '..oyo..', '..yyy..', '...y...'],
+];
+// Reaper moth: dark wings with red eyespots round a skull face.
+const REAPER = [
+  ['kk.....kk', 'kpk...kpk', 'prpkwkprp', 'pppwkwppp', '.ppkwkpp.', '..kdddk..', '...kdk...'],
+  ['.........', '.........', 'kkkkwkkkk', 'prpwkwprp', 'pppkwkppp', 'kp.ddd.pk', '...kdk...'],
+];
+
 // A wooden barrel with metal bands, 10x11.
 const BARREL = [
   '..kkkkkk..',
@@ -356,6 +368,8 @@ const COIN = [
 const SPR = {
   coin: COIN.map((f) => makeSprite(f)),
   barrel: makeSprite(BARREL),
+  firefly: FIREFLY.map((f) => makeSprite(f)),
+  reaper: REAPER.map((f) => makeSprite(f)),
   barrelHit: makeSprite(BARREL, PAL.w),
   gem: GEM.map((f) => makeSprite(f)),
   orbHeal: makeOrb('g', ICON_HEAL),
