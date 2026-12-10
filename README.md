@@ -12,7 +12,7 @@ A top-down, wave-based arena shooter in pixel art. Bugs pour in from every edge 
 
 | The lobby | A stage 1 swarm |
 |---|---|
-| ![The lobby, with the hero running from the bugs and the stage picker](media/lobby.png) | ![The Hive: runners and a brute closing in between stone pillars, honey pools and an egg sac](media/gameplay.png) |
+| ![The lobby, with the hero running from the bugs and the stage picker](media/lobby.png) | ![The Hive: bugs closing in between stone pillars and honey pools, under drifting pollen and light shafts](media/gameplay.png) |
 | **Stage 1 boss: the Hive Queen** | **Stage 2 boss: the Spore King** |
 | ![The Hive Queen firing a ring of acid](media/hive-queen.png) | ![The Spore King erupting beside its toxic pools](media/spore-king.png) |
 
@@ -156,6 +156,8 @@ Pets are bought with gems on the **PETS** tab of the shop. You can have one pet 
 | Reaper Moth | 15 gems | Executes any bug your hits leave at or below 10% of its health, bosses included, with a red strike line from the moth |
 
 ### Stages
+
+Each stage has its own atmosphere. In the Hive, golden pollen drifts down through slow shafts of light, and the edges of the screen glow a warm amber. The Toxic Mire is wrapped in drifting banks of green fog, glowing spores rise from the swamp, the air pulses with a faint sickly green, and the edges of the screen fade to a toxic green.
 
 | Stage | Arena | Boss |
 |---|---|---|

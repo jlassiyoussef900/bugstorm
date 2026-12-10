@@ -216,7 +216,7 @@
   // fresh by weight w, each type once its wave `from` is reached.
   const STAGES = [
     {
-      name: 'THE HIVE', boss: 'queen', bossHp: 150, diff: 0,
+      name: 'THE HIVE', boss: 'queen', bossHp: 150, diff: 0, ambient: 'hive',
       theme: { tiles: ['#262b44', '#242840', '#282d48', '#262b44'], line: '#1e2238', speck: '#333c57', wall: '#14162a', edge: '#566c86',
         rock: { top: '#5a4a6e', side: '#3d3150', hi: '#7f6c98', dark: '#2a2238', speck: '#ffcd75' } },
       // Obstacles as [x, y, w, h] in 16px tiles. The arena is 40 x 22 tiles; the
@@ -235,7 +235,7 @@
       },
     },
     {
-      name: 'TOXIC MIRE', boss: 'spore', bossHp: 230, diff: 6,
+      name: 'TOXIC MIRE', boss: 'spore', bossHp: 230, diff: 6, ambient: 'mire',
       roster: {
         old: [0.75, 0.1],
         fresh: [
@@ -933,6 +933,135 @@
     drawSprite(lit ? SPR.eggsHit : SPR.eggs, g.x - 8 + wob, g.y - 8, false);
   }
 
+// Stage ambience: screen-space effects drawn over the world and under the HUD.
+  // The Hive: falling pollen, slow light shafts and a warm amber vignette. The
+  // Mire: drifting toxic fog, rising spores, a sickly green pulse and a green
+  // vignette. Motes and fog sit in a parallax layer (AMB_PAR of the camera's
+  // movement) that wraps round the screen. The vignette is dithered pixel by pixel
+  // (ambVignette), so it stays crisp.
+  const AMB_PAR = 0.6;
+  const AMB = {
+    hive: { motes: 34, vignette: [58, 32, 8], fog: 0 },
+    mire: { motes: 46, vignette: [8, 40, 18], fog: 6 },
+  };
+  let ambKind = null;
+  let ambT = 0;
+  let motes = [];
+  let fogs = [];
+  const ambVignette = document.createElement('canvas');
+  ambVignette.width = W;
+  ambVignette.height = H;
+  let ambVignetteKind = null; // the stage the vignette was last built for
+  const BAYER = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5];
+
+  function buildAmbient(stage) {
+    ambKind = stage.ambient || null;
+    ambT = 0;
+    motes = [];
+    fogs = [];
+    if (!ambKind) return;
+    const a = AMB[ambKind];
+    for (let i = 0; i < a.motes; i++) {
+      motes.push({
+        x: Math.random() * (W + 40), y: Math.random() * (H + 40),
+        v: 4 + Math.random() * 8, ph: Math.random() * 6.3, tw: 1 + Math.random() * 3,
+        big: Math.random() < 0.2,
+      });
+    }
+    for (let i = 0; i < a.fog; i++) {
+      fogs.push({ x: Math.random() * (W + 160), y: Math.random() * (H + 80), r: 26 + Math.random() * 30, v: 3 + Math.random() * 4 });
+    }
+    // Dithered vignette: the further from the centre, the more pixels are filled.
+    if (ambVignetteKind === ambKind) return;
+    ambVignetteKind = ambKind;
+    const c = ambVignette.getContext('2d');
+    c.clearRect(0, 0, W, H);
+    const [vr, vg, vb] = a.vignette;
+    c.fillStyle = 'rgba(' + vr + ',' + vg + ',' + vb + ',0.5)';
+    for (let y = 0; y < H; y++) {
+      for (let x = 0; x < W; x++) {
+        const dx = (x - W / 2) / (W / 2);
+        const dy = (y - H / 2) / (H / 2);
+        const k = (Math.hypot(dx, dy * 0.9) - 0.72) / 0.55;
+        if (k > (BAYER[(y % 4) * 4 + (x % 4)] + 0.5) / 16) c.fillRect(x, y, 1, 1);
+      }
+    }
+  }
+
+  function updateAmbient(dt) {
+    if (!ambKind) return;
+    ambT += dt;
+    for (const m of motes) {
+      if (ambKind === 'hive') {
+        m.y += m.v * dt; // pollen drifts down and sideways
+        m.x += Math.sin(ambT * 0.8 + m.ph) * 6 * dt + 3 * dt;
+      } else {
+        m.y -= m.v * dt; // spores rise
+        m.x += Math.sin(ambT * 1.3 + m.ph) * 8 * dt;
+      }
+    }
+    for (const f of fogs) f.x += f.v * dt;
+  }
+
+  // Wraps a parallax-layer position into the screen, with a margin.
+  function ambWrap(v, cam0, size, margin) {
+    const span = size + margin * 2;
+    return ((((v - cam0 * AMB_PAR) % span) + span) % span) - margin;
+  }
+
+  function drawAmbient() {
+    if (!ambKind) return;
+    if (ambKind === 'hive') {
+      // Light shafts from the top left, stepped one pixel row at a time.
+      ctx.fillStyle = PAL.y;
+      for (let i = 0; i < 3; i++) {
+        ctx.globalAlpha = 0.035 + 0.02 * Math.sin(ambT * 0.6 + i * 2);
+        const x0 = ambWrap(40 + i * 130, cam.x * 0.4, W + 120, 60);
+        const w = 14 + i * 6;
+        for (let y = 0; y < H; y++) ctx.fillRect(Math.round(x0 + y * 0.45), y, w, 1);
+      }
+    } else {
+      // Toxic fog banks: stacked discs, darker round the edge.
+      for (const f of fogs) {
+        const x = ambWrap(f.x, cam.x, W, 80);
+        const y = ambWrap(f.y, cam.y, H, 60);
+        ctx.fillStyle = '#5a9a3a';
+        ctx.globalAlpha = 0.05;
+        fillDisc(x, y, Math.round(f.r));
+        ctx.globalAlpha = 0.05;
+        fillDisc(x + 4, y - 2, Math.round(f.r * 0.65));
+      }
+      // A slow sickly pulse over everything.
+      ctx.globalAlpha = 0.03 + 0.025 * Math.sin(ambT * 1.1);
+      ctx.fillStyle = PAL.g;
+      ctx.fillRect(0, 0, W, H);
+    }
+    ctx.globalAlpha = 1;
+    // Motes: pollen twinkles yellow and white; spores glow green with a faint halo.
+    for (const m of motes) {
+      const x = Math.round(ambWrap(m.x, cam.x, W, 20));
+      const y = Math.round(ambWrap(m.y, cam.y, H, 20));
+      const lit = Math.sin(ambT * m.tw + m.ph) > 0.6;
+      if (ambKind === 'hive') {
+        ctx.globalAlpha = 0.7;
+        ctx.fillStyle = lit ? PAL.w : PAL.y;
+        ctx.fillRect(x, y, 1, 1);
+        if (m.big) ctx.fillRect(x + 1, y, 1, 1);
+      } else {
+        if (m.big) {
+          ctx.globalAlpha = 0.2;
+          ctx.fillStyle = PAL.g;
+          ctx.fillRect(x - 1, y - 1, 3, 3);
+        }
+        ctx.globalAlpha = lit ? 0.9 : 0.6;
+        ctx.fillStyle = lit ? '#b6f070' : PAL.g;
+        ctx.fillRect(x, y, 1, 1);
+      }
+    }
+    ctx.globalAlpha = 1;
+    ctx.drawImage(ambVignette, 0, 0);
+  }
+
   function drawObstacleShadows() {
     ctx.fillStyle = 'rgba(0,0,0,0.3)';
     for (const o of obstacles) ctx.fillRect(o.x + 2, o.y + o.h, o.w, 3);
@@ -1270,6 +1399,7 @@
   function reset() {
     buildObstacles(STAGES[stageIdx]);
     buildHazards(STAGES[stageIdx]);
+    buildAmbient(STAGES[stageIdx]);
     player = {
       x: WORLD_W / 2, y: WORLD_H / 2, hp: maxHp(), maxHp: maxHp(),
       t: 0, moving: false, aim: 0,
@@ -2875,6 +3005,7 @@
       updateBarrels(dt);
       updatePet(dt);
       updateStageHazards(dt);
+      updateAmbient(dt);
       updateEnemies(dt);
       if (state === 'play') updateShots(dt);
       if (state === 'play') updateHazards(dt);
@@ -4510,6 +4641,7 @@
       }
       drawWorld();
       ctx.restore();
+      drawAmbient();
       drawHud();
       if (state === 'over') drawOver();
       if (state === 'clear') drawClear();
