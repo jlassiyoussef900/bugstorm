@@ -23,7 +23,7 @@ It is plain browser JavaScript drawn on a 2D canvas, with no dependencies and no
 - **Online:** [jlassiyoussef900.github.io/bugstorm/](https://jlassiyoussef900.github.io/bugstorm/). It always runs the latest version on `main`.
 - **Locally:** download or clone the repository and open `index.html` in a browser. It runs straight from the file system, so you don't need a server.
 
-Pick a stage in the lobby and press **PLAY**. **CHARACTER** is where you equip your weapon, and **SHOP** is where you buy new ones.
+Pick a stage in the lobby and press **PLAY**. **CHARACTER** is where you equip your weapon and spend stat points, and **SHOP** is where you buy new ones.
 
 ## Controls
 
@@ -42,7 +42,7 @@ The game also pauses when the window loses focus.
 ## How it plays
 
 - The arena is bigger than the screen. The camera follows you and stops at the walls.
-- You have 3 hearts. Touching a bug costs one, gives you a moment of invulnerability and knocks nearby bugs back.
+- You start with 2 hearts, and can earn more by leveling up. Touching a bug costs one, gives you a moment of invulnerability and knocks nearby bugs back.
 - **Dash:** a quick burst of speed (about 55 pixels) toward the way you're moving, or toward the mouse if you're standing still. Nothing can hurt you mid-dash, so you can dash through bugs, acid and spores. It recharges in 2.2 s. The slot in the bottom-left corner shows the cooldown and lights up when it's ready.
 - **Lock-on (ultimate):** every bug you kill charges the meter beside the dash slot by its point value, so 300 points' worth fills it. When it flashes **READY**, press Q. For 6 seconds your hero locks onto the nearest bug on screen, aims and fires by himself, twice as fast as normal (on top of rapid fire), while you focus on moving and dashing. Red brackets mark the target and a yellow ring pulses around you. Kills during lock-on don't charge the next one, and the charge resets each run.
 - The game is played stage by stage. Each stage has 10 waves, and the 10th is the stage boss. Beat it to clear the stage and unlock the next one, then choose **NEXT STAGE** or go back to the lobby. In the lobby, use the arrows to pick any unlocked stage. Each stage starts with full hearts.
@@ -50,9 +50,9 @@ The game also pauses when the window loses focus.
 - **Barrels** drop into the arena at random spots during a run, one every 5 to 9 seconds, up to 4 at a time. You can't walk through them, but any weapon breaks them (3 hits with the blaster). A broken barrel drops a power-up orb (40%), a heal (25%, only while you're hurt; otherwise you get a power-up instead) or nothing (35%). Walk over an orb to collect it before it blinks out. Bugs don't drop orbs.
 - Bugs drop gold coins: Grunts and Runners sometimes, Brutes always (3 to 5). Get close and coins fly to you. Your gold is kept between runs. It's shown in the top-right corner during a run and in the shop, where you spend it on weapons, and the game-over screen shows what you earned that run.
 - Every run earns experience (XP), and the further you get, the more you earn. Each wave you survive is worth more than the last, and later stages pay more per wave. Clearing a stage adds a bonus of 100 XP times the stage number, so clearing stage 2 is worth 200. You still keep the XP from a run you die in or leave from the pause menu.
-- Your level and XP bar are on the **CHARACTER** screen. After a run, a blinking **!** on the lobby's CHARACTER button means you have new XP. Open it and the XP you earned fills into the bar, and **LEVEL UP!** flashes when you reach a new level. Level 2 takes 100 XP, and each level after that needs 50 more than the one before.
+- Your level and XP bar are on the **CHARACTER** screen. After a run, a blinking **!** on the lobby's CHARACTER button means you have new XP or unspent stat points. Open it and the XP you earned fills into the bar, and **LEVEL UP!** flashes when you reach a new level. Level 2 takes 100 XP, and each level after that needs 50 more than the one before. The level cap is 10: once you reach it, XP stops counting.
 - Very rarely a bug drops a **gem** instead, with a chime and a cyan flash. Gems hover and twinkle on the floor and wait 20 s before vanishing. Grab them! They're a second, rare currency for rare items coming to the shop later. Each boss always drops a few. Your gems show under your gold during a run and in the shop, and the end-of-run screens show how many you found.
-- Your best score, gold, gems, XP and weapons are saved in the browser.
+- Your best score, gold, gems, XP, stat points and weapons are saved in the browser.
 - When you die, choose **PLAY AGAIN** or go back to the **LOBBY**.
 
 | Orb | Effect |
@@ -64,15 +64,28 @@ The game also pauses when the window loses focus.
 
 Power-ups stack. Collecting one you already have adds 8 more seconds, and its timer bar is shown under your hearts.
 
+### Leveling up
+
+Your hero starts out weak. Every level after the first gives you a stat point. Spend points on the **STATS** tab of the **CHARACTER** screen, which opens on that tab when you have points to spend. Click **+** next to a stat to raise it by one rank. Each stat goes up to rank 5, and changes take effect from your next run.
+
+| Stat | Rank 0 (start) | Each rank | Rank 5 |
+|---|---|---|---|
+| Hearts | 2 hearts | +1 heart | 7 hearts |
+| Fire rate | 83% attack speed | a little faster | 125% |
+| Cooldowns | 2.9 s dash, 390 charge for lock-on | -10% | 1.8 s dash, 240 charge |
+| Damage | 100% | +10% | 150%, for every weapon |
+
+Reaching the level cap of 10 gives you 9 points, not enough to max out all four stats, so choose where they go.
+
 ### Weapons
 
 You start with the Blaster. Spend your gold on more weapons in the **SHOP**, which you open from the lobby. Click a weapon to see its description and its damage, fire rate, range and crowd-control ratings, then press **BUY** (it's equipped straight away) or **EQUIP** for one you already own. Press **BACK** or Esc to leave.
 
-To change weapons, open **CHARACTER** from the lobby. It shows your hero holding the equipped weapon, along with your level, XP and abilities. Next to the hero is a grid of every weapon: click one you own to equip it, or click a locked one to jump to it in the shop. Hover over a weapon to compare its ratings. Your weapons and your choice are saved.
+To change weapons, open **CHARACTER** from the lobby. It shows your hero holding the equipped weapon, along with your level, XP and abilities. Next to the hero, the **WEAPONS** tab is a grid of every weapon: click one you own to equip it, or click a locked one to jump to it in the shop. Hover over a weapon to compare its ratings. Your weapons and your choice are saved.
 
 | The weapon shop | The character screen |
 |---|---|
-| ![The weapon shop, with the rockets picked and their stats shown](media/shop.png) | ![The character screen, with the hero holding the sword and the weapon grid](media/character.png) |
+| ![The weapon shop, with the rockets picked and their stats shown](media/shop.png) | ![The character screen, with the hero holding the sword and the STATS tab open](media/character.png) |
 
 | Weapon | Price | Damage | Fire rate | How it works |
 |---|---|---|---|---|
