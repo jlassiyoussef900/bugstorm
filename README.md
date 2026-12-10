@@ -54,7 +54,7 @@ The game also pauses when the window loses focus.
 |---|---|
 | Green cross | Restores 1 heart. Only drops while you're hurt |
 | Yellow bolt | Rapid fire: shoot twice as fast for 8 s |
-| Purple fan | Triple shot: fires 3 at once for 8 s (3 extra pellets for the shotgun) |
+| Purple fan | Triple shot: fires 3 at once for 8 s (3 extra pellets for the shotgun, a wider and longer swing for the sword) |
 | Blue arrows | Speed: move 40% faster for 8 s |
 
 Power-ups stack. Collecting one you already have adds 8 more seconds, and its timer bar is shown under your hearts.
@@ -67,6 +67,7 @@ Choose your weapon in the lobby with the arrows under the stage picker. The hero
 |---|---|---|---|
 | Blaster | 1 per shot | very fast | The starting gun: a steady stream of bullets |
 | Shotgun | 1 per pellet, 6 pellets | slow | Fans 6 pellets that only reach a short way. Brutal up close |
+| Sword | 2 per bug | fast | A melee swing that hits every bug in an arc in front of you and knocks them back hard. It also slices enemy acid and spores out of the air |
 | Rockets | 4 in a blast | slow | Explodes on the first bug it hits, or at the wall, hurting and throwing back everything nearby |
 | Railgun | 4 per bug | slow | An instant beam that pierces every bug in a line, up to the wall |
 
