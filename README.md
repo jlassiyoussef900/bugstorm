@@ -23,7 +23,7 @@ It is plain browser JavaScript drawn on a 2D canvas, with no dependencies and no
 - **Online:** [jlassiyoussef900.github.io/bugstorm/](https://jlassiyoussef900.github.io/bugstorm/). It always runs the latest version on `main`.
 - **Locally:** download or clone the repository and open `index.html` in a browser. It runs straight from the file system, so you don't need a server.
 
-Pick a stage in the lobby and press **PLAY**.
+Pick a stage and a weapon in the lobby and press **PLAY**.
 
 ## Controls
 
@@ -54,10 +54,21 @@ The game also pauses when the window loses focus.
 |---|---|
 | Green cross | Restores 1 heart. Only drops while you're hurt |
 | Yellow bolt | Rapid fire: shoot twice as fast for 8 s |
-| Purple fan | Triple shot: 3-bullet spread for 8 s |
+| Purple fan | Triple shot: fires 3 at once for 8 s (3 extra pellets for the shotgun) |
 | Blue arrows | Speed: move 40% faster for 8 s |
 
 Power-ups stack. Collecting one you already have adds 8 more seconds, and its timer bar is shown under your hearts.
+
+### Weapons
+
+Choose your weapon in the lobby with the arrows under the stage picker. The hero holds it there, and your choice is remembered. For now every weapon is free to pick. Later they'll be bought with gold in a shop.
+
+| Weapon | Damage | Fire rate | How it works |
+|---|---|---|---|
+| Blaster | 1 per shot | very fast | The starting gun: a steady stream of bullets |
+| Shotgun | 1 per pellet, 6 pellets | slow | Fans 6 pellets that only reach a short way. Brutal up close |
+| Rockets | 4 in a blast | slow | Explodes on the first bug it hits, or at the wall, hurting and throwing back everything nearby |
+| Railgun | 4 per bug | slow | An instant beam that pierces every bug in a line, up to the wall |
 
 | Bug | Toughness | Speed | Appears from | Points | Gold |
 |---|---|---|---|---|---|

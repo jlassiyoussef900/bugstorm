@@ -76,6 +76,31 @@ const GUN = [
   '.k........',
 ];
 
+// The other weapons share the gun's layout: barrel pointing right, pivot at (2, 2).
+const SHOTGUN = [
+  '.kkkkkkkkkkkk.',
+  'koodlllllllllk',
+  'kooDdddddddddk',
+  'kokkkkkkkkkkk.',
+  '.k............',
+];
+
+const RAILGUN = [
+  '.kkkkkkkkkkkkk.',
+  'kdbvbvbvbllllwk',
+  'kdDbbbbbbkkkkk.',
+  'kDk............',
+  '.k.............',
+];
+
+const LAUNCHER = [
+  '..kkkkkkkkkkkk.',
+  '.kGggggggggggrk',
+  'kdGGGGGGGGGGGrk',
+  'kDkkkDkkkkkkkk.',
+  '.k...k.........',
+];
+
 // --------------------------------------------------------------- enemies
 const GRUNT_BODY = [
   '..kkkkkkkk..',
@@ -280,6 +305,9 @@ const SPR = {
   playerBody: makeSprite(PLAYER_BODY),
   playerLegs: PLAYER_LEGS.map((f) => makeSprite(f)),
   gun: makeSprite(GUN),
+  shotgun: makeSprite(SHOTGUN),
+  railgun: makeSprite(RAILGUN),
+  launcher: makeSprite(LAUNCHER),
   grunt: makeEnemy(GRUNT),
   runner: makeEnemy(RUNNER),
   brute: makeEnemy(BRUTE),

@@ -25,8 +25,6 @@
   const PLAYER_SPEED = 75;
   const PLAYER_RADIUS = 4;
   const MAX_HP = 3;
-  const FIRE_COOLDOWN = 0.15;
-  const BULLET_SPEED = 280;
   const MAX_ENEMIES = 50;
   const PICKUP_LIFE = 10; // seconds an orb stays on the floor
   const PICKUP_RADIUS = 5;
@@ -72,6 +70,35 @@
       drop: 0, gold: [1, 30, 35], boss: true, name: 'SPORE KING', mass: 20, kb: 0.08, ai: 'spore',
     },
   };
+
+  // Weapons. kind: 'bullet' (projectiles), 'rail' (an instant beam that pierces
+  // every bug on its line) or 'rocket' (a projectile that explodes, hurting
+  // everything within `blast`). cd: seconds between shots. pellets and cone: how
+  // many projectiles one shot fires and the angle they fan over. life: seconds a
+  // projectile lasts, which sets its range. kb: knockback per hit (for bullets,
+  // a share of the bullet's speed). muzzle: barrel length in pixels, where shots
+  // start. price: gold it will cost in the shop.
+  const WEAPONS = {
+    blaster: {
+      name: 'BLASTER', spr: SPR.gun, kind: 'bullet', cd: 0.15, dmg: 1, speed: 280, pellets: 1, cone: 0,
+      jitter: 0.06, life: 2, kb: 0.25, muzzle: 9, shake: 1, sfx: 'shoot', price: 0,
+    },
+    shotgun: {
+      name: 'SHOTGUN', spr: SPR.shotgun, kind: 'bullet', cd: 0.6, dmg: 1, speed: 260, pellets: 6, cone: 0.5,
+      jitter: 0.08, life: 0.3, kb: 0.2, muzzle: 12, shake: 3, sfx: 'shotgun', price: 120,
+    },
+    launcher: {
+      name: 'ROCKETS', spr: SPR.launcher, kind: 'rocket', cd: 0.85, dmg: 4, speed: 170, pellets: 1, cone: 0,
+      jitter: 0.02, life: 2, kb: 200, blast: 26, muzzle: 13, shake: 2, sfx: 'rocket', price: 250,
+    },
+    railgun: {
+      name: 'RAILGUN', spr: SPR.railgun, kind: 'rail', cd: 0.7, dmg: 4, range: 320, pellets: 1, cone: 0,
+      jitter: 0, kb: 90, muzzle: 13, shake: 3, sfx: 'rail', price: 300,
+    },
+  };
+  const WEAPON_ORDER = Object.keys(WEAPONS);
+  const BEAM_TIME = 0.15; // seconds a railgun beam stays visible
+  const BOOM_TIME = 0.25; // seconds a rocket blast stays visible
 
   // The stages, in order. theme colours the floor; diff is added to the wave
   // number for spawn count, pacing, speed and enemy mix (see level()).
@@ -181,6 +208,19 @@
     },
     power: () => tone('square', 330, 990, 0.18, 0.05),
     coin: () => tone('square', 1320, 1760, 0.06, 0.03),
+    shotgun: () => {
+      tone('sawtooth', 260, 50, 0.18, 0.08);
+      tone('square', 900, 200, 0.06, 0.04);
+    },
+    rocket: () => tone('square', 140, 420, 0.22, 0.05),
+    boom: () => {
+      tone('sawtooth', 140, 30, 0.45, 0.12);
+      tone('square', 90, 40, 0.3, 0.06, 0.03);
+    },
+    rail: () => {
+      tone('sawtooth', 1800, 180, 0.28, 0.06);
+      tone('sine', 400, 1600, 0.12, 0.04);
+    },
     xpTick: () => tone('square', 990, 1320, 0.04, 0.02),
     levelUp: () => {
       [392, 523, 659, 784].forEach((f, i) => tone('triangle', f, f, i === 3 ? 0.35 : 0.1, 0.08, i * 0.08));
@@ -290,6 +330,8 @@
   let shots; // enemy projectiles (boss and spitter acid)
   let lobs; // Spore King globs in flight: { sx, sy, tx, ty, t, dur }
   let pools; // toxic puddles where lobs landed: { x, y, r, t }
+  let beams; // railgun beams fading out: { x, y, x2, y2, t }
+  let booms; // rocket blasts fading out: { x, y, r, t }
   let runGold = 0; // coins collected this run
   let score, wave, toSpawn, spawnT, spawnGap, restT, bannerT;
   let shake = 0;
@@ -321,6 +363,20 @@
     wallet = Number(localStorage.getItem('bugstorm.gold')) || 0;
   } catch (err) {
     wallet = 0;
+  }
+
+  // The weapon picked in the lobby (saved). Until the shop exists every weapon can be picked.
+  let weaponKey = 'blaster';
+  try {
+    const k = localStorage.getItem('bugstorm.weapon');
+    if (k && WEAPONS[k]) weaponKey = k;
+  } catch (err) { /* storage unavailable */ }
+
+  function pickWeapon(i) {
+    weaponKey = WEAPON_ORDER[i];
+    try {
+      localStorage.setItem('bugstorm.weapon', weaponKey);
+    } catch (err) { /* storage unavailable */ }
   }
 
   // Experience persists like the wallet. A run's XP (runXp) is banked once, when
@@ -369,7 +425,10 @@
       t: 0, moving: false, aim: 0,
       cd: 0, inv: 0, recoil: 0, flash: 0,
       buffs: { rapid: 0, spread: 0, speed: 0 }, // seconds left on each
+      weapon: weaponKey,
     };
+    beams = [];
+    booms = [];
     bullets = [];
     enemies = [];
     particles = [];
@@ -491,9 +550,11 @@
   // ------------------------------------------------------------ buttons
   // Rectangles in screen pixels; drawn by drawButton, clicked via pressed().
   const BTN = {
-    play: { label: 'PLAY', x: W / 2 - 42, y: 114, w: 84, h: 22, scale: 2 },
+    play: { label: 'PLAY', x: W / 2 - 42, y: 128, w: 84, h: 22, scale: 2 },
     stagePrev: { label: '<', x: W / 2 - 82, y: 96, w: 14, h: 13, scale: 1 },
     stageNext: { label: '>', x: W / 2 + 68, y: 96, w: 14, h: 13, scale: 1 },
+    weaponPrev: { label: '<', x: W / 2 - 82, y: 111, w: 14, h: 13, scale: 1 },
+    weaponNext: { label: '>', x: W / 2 + 68, y: 111, w: 14, h: 13, scale: 1 },
     next: { label: 'NEXT STAGE', x: W / 2 - 80, y: 136, w: 72, h: 15, scale: 1 },
     clearLobby: { label: 'LOBBY', x: W / 2 + 8, y: 136, w: 72, h: 15, scale: 1 },
     finalLobby: { label: 'LOBBY', x: W / 2 - 36, y: 136, w: 72, h: 15, scale: 1 },
@@ -600,25 +661,107 @@
     return { x: player.x, y: player.y + 2 };
   }
 
+  // Fires the player's weapon. Triple shot fires three of a single-shot weapon,
+  // or three more pellets over a wider cone for one that already fires several.
   function fire() {
     const p = player;
+    const w = WEAPONS[p.weapon];
     const piv = gunPivot();
-    const jitter = (Math.random() - 0.5) * 0.06;
-    const offsets = p.buffs.spread > 0 ? [-SPREAD_ANGLE, 0, SPREAD_ANGLE] : [0];
+    const mx = piv.x + Math.cos(p.aim) * w.muzzle;
+    const my = piv.y + Math.sin(p.aim) * w.muzzle;
+    const spread = p.buffs.spread > 0;
+    let offsets = spread ? [-SPREAD_ANGLE, 0, SPREAD_ANGLE] : [0];
+    if (w.pellets > 1) {
+      const n = w.pellets + (spread ? 3 : 0);
+      const cone = w.cone * (spread ? 1.5 : 1);
+      offsets = [];
+      for (let i = 0; i < n; i++) offsets.push(-cone / 2 + (cone * i) / (n - 1));
+    }
     for (const off of offsets) {
-      const a = p.aim + jitter + off;
+      const a = p.aim + off + (Math.random() - 0.5) * w.jitter;
+      if (w.kind === 'rail') {
+        fireRail(mx, my, a, w);
+        continue;
+      }
       bullets.push({
-        x: piv.x + Math.cos(p.aim) * 9,
-        y: piv.y + Math.sin(p.aim) * 9,
-        vx: Math.cos(a) * BULLET_SPEED,
-        vy: Math.sin(a) * BULLET_SPEED,
+        x: mx, y: my,
+        vx: Math.cos(a) * w.speed, vy: Math.sin(a) * w.speed, speed: w.speed,
+        dmg: w.dmg, kb: w.kb,
+        // Pellets get slightly different ranges so a blast doesn't end in a neat arc.
+        life: w.life * (w.pellets > 1 ? 0.8 + Math.random() * 0.4 : 1),
+        pellet: w.pellets > 1,
+        rocket: w.kind === 'rocket', blast: w.blast,
       });
     }
-    p.cd = FIRE_COOLDOWN * (p.buffs.rapid > 0 ? RAPID_FACTOR : 1);
+    p.cd = w.cd * (p.buffs.rapid > 0 ? RAPID_FACTOR : 1);
     p.recoil = 1;
     p.flash = 0.05;
-    shake = Math.max(shake, 1);
-    sfx.shoot();
+    shake = Math.max(shake, w.shake);
+    sfx[w.sfx]();
+  }
+
+  // Damages a bug and pushes it by (kx, ky), scaled by its kb. Kills it at 0 hp.
+  function hitEnemy(e, dmg, kx, ky) {
+    e.hp -= dmg;
+    // The boss takes a constant stream of hits; a short flash keeps her
+    // sprite visible and leaves the long ability-warning blink readable.
+    e.flash = e.type.boss ? 0.025 : 0.08;
+    const kb = e.type.kb ?? 1;
+    e.kx += kx * kb;
+    e.ky += ky * kb;
+    if (e.hp <= 0) {
+      enemies.splice(enemies.indexOf(e), 1);
+      killEnemy(e);
+    } else {
+      sfx.hit();
+    }
+  }
+
+  // Railgun: an instant beam from (x, y) that hits every bug along it, up to
+  // the weapon's range or the arena wall, whichever is nearer.
+  function fireRail(x, y, a, w) {
+    const dx = Math.cos(a);
+    const dy = Math.sin(a);
+    let len = w.range;
+    if (dx > 0) len = Math.min(len, (WORLD_W - WALL - x) / dx);
+    if (dx < 0) len = Math.min(len, (WALL - x) / dx);
+    if (dy > 0) len = Math.min(len, (WORLD_H - WALL - y) / dy);
+    if (dy < 0) len = Math.min(len, (WALL - y) / dy);
+    len = Math.max(0, len);
+    for (let j = enemies.length - 1; j >= 0; j--) {
+      const e = enemies[j];
+      if (e.hidden) continue;
+      const ex = e.x - x;
+      const ey = e.y - y;
+      // Nearest point of the beam to the bug, so a bug overlapping the muzzle still counts.
+      const t = Math.max(0, Math.min(len, ex * dx + ey * dy));
+      const r = e.type.r + 2;
+      if ((ex - dx * t) ** 2 + (ey - dy * t) ** 2 > r * r) continue;
+      burst(x + dx * t, y + dy * t, PAL.v, 4, 60);
+      hitEnemy(e, w.dmg, dx * w.kb, dy * w.kb);
+    }
+    beams.push({ x, y, x2: x + dx * len, y2: y + dy * len, t: 0 });
+    burst(x + dx * len, y + dy * len, PAL.B, 4, 50);
+  }
+
+  // Rocket blast: damages every bug within r and throws it outward.
+  function explode(x, y, dmg, r, kb) {
+    for (let j = enemies.length - 1; j >= 0; j--) {
+      const e = enemies[j];
+      if (e.hidden) continue;
+      const dx = e.x - x;
+      const dy = e.y - y;
+      const d = Math.hypot(dx, dy) || 1;
+      if (d > r + e.type.r) continue;
+      hitEnemy(e, dmg, (dx / d) * kb, (dy / d) * kb);
+    }
+    booms.push({ x, y, r, t: 0 });
+    burst(x, y, PAL.o, 16, 140);
+    burst(x, y, PAL.y, 10, 100);
+    burst(x, y, PAL.w, 6, 60);
+    splat(x, y, PAL.k, 8);
+    shake = Math.max(shake, 5);
+    sfx.boom();
   }
 
   function killEnemy(e) {
@@ -801,8 +944,9 @@
   function updateBullets(dt) {
     for (let i = bullets.length - 1; i >= 0; i--) {
       const b = bullets[i];
+      b.life -= dt;
       // Sub-step so fast bullets cannot skip over small enemies.
-      const steps = Math.max(1, Math.ceil((BULLET_SPEED * dt) / 4));
+      const steps = Math.max(1, Math.ceil((b.speed * dt) / 4));
       let dead = false;
       for (let s = 0; s < steps && !dead; s++) {
         b.x += (b.vx * dt) / steps;
@@ -814,27 +958,39 @@
           const ex = e.x - b.x;
           const ey = e.y - b.y;
           if (ex * ex + ey * ey > r * r) continue;
-          e.hp--;
-          // The boss takes a constant stream of hits; a short flash keeps her
-          // sprite visible and leaves the long ability-warning blink readable.
-          e.flash = e.type.boss ? 0.025 : 0.08;
-          const kb = e.type.kb ?? 1;
-          e.kx += b.vx * 0.25 * kb;
-          e.ky += b.vy * 0.25 * kb;
-          burst(b.x, b.y, PAL.y, 3, 50);
-          if (e.hp <= 0) {
-            enemies.splice(j, 1);
-            killEnemy(e);
+          if (b.rocket) {
+            explode(b.x, b.y, b.dmg, b.blast, b.kb);
           } else {
-            sfx.hit();
+            burst(b.x, b.y, PAL.y, 3, 50);
+            hitEnemy(e, b.dmg, b.vx * b.kb, b.vy * b.kb);
           }
           dead = true;
           break;
         }
       }
+      if (!dead && b.rocket) {
+        // Rockets leave a smoke trail and burst on the wall or at the end of their flight.
+        if (Math.random() < 0.6) {
+          particles.push({ x: b.x, y: b.y, vx: (Math.random() - 0.5) * 20, vy: (Math.random() - 0.5) * 20, life: 0.3, max: 0.3, color: PAL.d, size: 1 });
+        }
+        const inWall = b.x < WALL || b.x > WORLD_W - WALL || b.y < WALL || b.y > WORLD_H - WALL;
+        if (inWall || b.life <= 0) {
+          explode(b.x, b.y, b.dmg, b.blast, b.kb);
+          dead = true;
+        }
+      }
+      if (b.life <= 0) dead = true;
       // Cull once well off screen; the margin still lets bullets hit bugs just outside the view.
       const m = 40;
       if (dead || b.x < cam.x - m || b.x > cam.x + W + m || b.y < cam.y - m || b.y > cam.y + H + m) bullets.splice(i, 1);
+    }
+    for (let i = beams.length - 1; i >= 0; i--) {
+      beams[i].t += dt;
+      if (beams[i].t > BEAM_TIME) beams.splice(i, 1);
+    }
+    for (let i = booms.length - 1; i >= 0; i--) {
+      booms[i].t += dt;
+      if (booms[i].t > BOOM_TIME) booms.splice(i, 1);
     }
   }
 
@@ -1340,7 +1496,10 @@
       updateXpBar(dt);
       if (pressed(BTN.stagePrev) && selected > 0) pickStage(selected - 1);
       else if (pressed(BTN.stageNext) && selected < STAGES.length - 1) pickStage(selected + 1);
-      else if (pressed(BTN.play) && selected < unlocked) startRun(selected);
+      else if (pressed(BTN.weaponPrev) || pressed(BTN.weaponNext)) {
+        const n = WEAPON_ORDER.length;
+        pickWeapon((WEAPON_ORDER.indexOf(weaponKey) + (pressed(BTN.weaponNext) ? 1 : n - 1)) % n);
+      } else if (pressed(BTN.play) && selected < unlocked) startRun(selected);
     } else if (state === 'pause') {
       if (pressed(BTN.resume)) state = 'play';
       else if (pressed(BTN.pauseLobby)) toLobby();
@@ -1458,12 +1617,13 @@
     ctx.translate(Math.round(piv.x), Math.round(piv.y));
     ctx.rotate(p.aim);
     if (left) ctx.scale(1, -1); // keep the grip pointing down
-    ctx.drawImage(SPR.gun, -2 - Math.round(p.recoil * 2), -2);
+    const w = WEAPONS[p.weapon];
+    ctx.drawImage(w.spr, -2 - Math.round(p.recoil * 2), -2);
     if (p.flash > 0) {
-      ctx.fillStyle = PAL.y;
-      ctx.fillRect(8, -3, 4, 5);
+      ctx.fillStyle = w.kind === 'rail' ? PAL.v : PAL.y;
+      ctx.fillRect(w.muzzle - 1, -3, 4, 5);
       ctx.fillStyle = PAL.w;
-      ctx.fillRect(8, -2, 5, 3);
+      ctx.fillRect(w.muzzle - 1, -2, 5, 3);
     }
     ctx.restore();
   }
@@ -1493,8 +1653,25 @@
 
   function drawBullets() {
     for (const b of bullets) {
-      const nx = b.vx / BULLET_SPEED;
-      const ny = b.vy / BULLET_SPEED;
+      const nx = b.vx / b.speed;
+      const ny = b.vy / b.speed;
+      if (b.rocket) {
+        // Flickering flame, grey tube, red warhead.
+        ctx.fillStyle = Math.floor(clock * 20) % 2 ? PAL.y : PAL.o;
+        ctx.fillRect(Math.round(b.x - nx * 5) - 1, Math.round(b.y - ny * 5) - 1, 2, 2);
+        ctx.fillStyle = PAL.l;
+        ctx.fillRect(Math.round(b.x - nx * 2) - 1, Math.round(b.y - ny * 2) - 1, 3, 3);
+        ctx.fillStyle = PAL.r;
+        ctx.fillRect(Math.round(b.x) - 1, Math.round(b.y) - 1, 2, 2);
+        continue;
+      }
+      if (b.pellet) {
+        ctx.fillStyle = PAL.y;
+        ctx.fillRect(Math.round(b.x - nx * 2), Math.round(b.y - ny * 2), 1, 1);
+        ctx.fillStyle = PAL.w;
+        ctx.fillRect(Math.round(b.x), Math.round(b.y), 1, 1);
+        continue;
+      }
       ctx.fillStyle = PAL.o;
       ctx.fillRect(Math.round(b.x - nx * 6) - 1, Math.round(b.y - ny * 6) - 1, 2, 2);
       ctx.fillStyle = PAL.y;
@@ -1549,9 +1726,41 @@
     }
 
     drawBullets();
+    drawBeams();
+    drawBooms();
     drawShots();
     drawLobs();
     drawParticles();
+  }
+
+  // Railgun beams: a light-blue glow with a white core, both fading out.
+  function drawBeams() {
+    for (const b of beams) {
+      const k = 1 - b.t / BEAM_TIME;
+      const len = Math.hypot(b.x2 - b.x, b.y2 - b.y);
+      const dx = (b.x2 - b.x) / (len || 1);
+      const dy = (b.y2 - b.y) / (len || 1);
+      ctx.globalAlpha = 0.6 * k;
+      ctx.fillStyle = PAL.B;
+      for (let i = 0; i <= len; i++) ctx.fillRect(Math.round(b.x + dx * i) - 1, Math.round(b.y + dy * i) - 1, 3, 3);
+      ctx.globalAlpha = k;
+      ctx.fillStyle = PAL.w;
+      for (let i = 0; i <= len; i++) ctx.fillRect(Math.round(b.x + dx * i), Math.round(b.y + dy * i), 1, 1);
+    }
+    ctx.globalAlpha = 1;
+  }
+
+  // Rocket blasts: a flash that grows to the blast radius and fades.
+  function drawBooms() {
+    for (const b of booms) {
+      const k = b.t / BOOM_TIME;
+      ctx.globalAlpha = 0.7 * (1 - k);
+      ctx.fillStyle = PAL.o;
+      fillDisc(b.x, b.y, Math.round(b.r * (0.5 + 0.5 * k)));
+      ctx.fillStyle = k < 0.4 ? PAL.w : PAL.y;
+      fillDisc(b.x, b.y, Math.round(b.r * 0.5 * (1 - k)));
+    }
+    ctx.globalAlpha = 1;
   }
 
   // A filled circle made of 1px rows, so it stays crisp like the rest of the art.
@@ -1781,19 +1990,23 @@
     ctx.fillRect(px - 14, LOBBY_GROUND - 2, 28, 3);
     drawScaled(SPR.playerLegs[[1, 0, 2, 0][step]], px, LOBBY_GROUND, 3);
     drawScaled(SPR.playerBody, px, LOBBY_GROUND - 9 + bob, 3);
-    ctx.drawImage(SPR.gun, px - 6, LOBBY_GROUND - 18 + bob, SPR.gun.width * 3, SPR.gun.height * 3);
+    const gun = WEAPONS[weaponKey].spr; // the hero holds the picked weapon
+    ctx.drawImage(gun, px - 6, LOBBY_GROUND - 18 + bob, gun.width * 3, gun.height * 3);
 
     // Stage picker. Locked stages can be browsed but not played.
     const open = selected < unlocked;
     drawButton(BTN.stagePrev, selected > 0);
     drawButton(BTN.stageNext, selected < STAGES.length - 1);
     drawTextShadow(ctx, 'STAGE ' + (selected + 1) + ' - ' + STAGES[selected].name, W / 2, 100, open ? PAL.w : PAL.d, 1, 'center');
+    // Weapon picker. The arrows wrap around the list.
+    drawButton(BTN.weaponPrev);
+    drawButton(BTN.weaponNext);
+    drawTextShadow(ctx, 'WEAPON - ' + WEAPONS[weaponKey].name, W / 2, 115, PAL.v, 1, 'center');
     drawButton(BTN.play, open, open ? 'PLAY' : 'LOCKED');
-    if (!open) drawTextShadow(ctx, 'CLEAR STAGE ' + selected + ' TO UNLOCK', W / 2, 138, PAL.o, 1, 'center');
+    if (!open) drawTextShadow(ctx, 'CLEAR STAGE ' + selected + ' TO UNLOCK', W / 2, 153, PAL.o, 1, 'center');
 
-    drawTextShadow(ctx, 'WASD / ARROWS - MOVE    MOUSE - AIM + SHOOT', W / 2, 146, PAL.l, 1, 'center');
-    drawTextShadow(ctx, 'P / ESC - PAUSE    M - MUTE', W / 2, 155, PAL.l, 1, 'center');
-    if (best > 0) drawTextShadow(ctx, 'BEST ' + best, W / 2, 168, PAL.y, 1, 'center');
+    drawTextShadow(ctx, 'WASD MOVE   MOUSE AIM + SHOOT   P PAUSE   M MUTE', W / 2, 161, PAL.l, 1, 'center');
+    if (best > 0) drawTextShadow(ctx, 'BEST ' + best, W / 2, 171, PAL.y, 1, 'center');
     if (wallet > 0) drawWallet(W - 4, 4);
     drawXpBar(4, 4);
   }
