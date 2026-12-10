@@ -57,17 +57,27 @@ The **Spitter** keeps its distance, circling you, and spits an aimed glob of aci
 | Stage | Arena | Boss |
 |---|---|---|
 | 1. The Hive | Dark blue tiles | Hive Queen |
-| 2. Toxic Mire | Swampy green tiles, with Spitters joining the swarm | Hive Queen (tougher, for now) |
+| 2. Toxic Mire | Swampy green tiles, with Spitters joining the swarm | Spore King |
 
-### Boss: the Hive Queen
+### Stage 1 boss: the Hive Queen
 
-Wave 10 of a stage brings its boss instead of a swarm, with a health bar at the top of the screen. The Hive Queen rules stage 1, and a tougher Hive Queen guards stage 2 for now. She cycles between:
+Wave 10 of each stage brings its boss instead of a swarm, with a health bar at the top of the screen. The Hive Queen rules stage 1. She cycles between:
 
 - **Acid ring:** a ring of projectiles fired in all directions.
 - **Charge:** a red dotted line marks where she'll rush.
 - **Brood call:** she summons grunts and runners around her.
 
 She blinks before each ability. Below half health she turns red, gets faster and fires double rings. Beating her is worth 500 points, 20 to 25 gold and 3 orbs, and clears the stage.
+
+### Stage 2 boss: the Spore King
+
+A giant toadstool beetle that rules the Toxic Mire. It's tougher than the Queen and fights very differently:
+
+- **Spore spiral:** a rotating stream of spores. Keep moving around it to slip between them.
+- **Toxic lobs:** globs arc through the air toward you. Dotted green circles show where they'll land, and each leaves a **toxic pool** that hurts while you stand in it for a few seconds.
+- **Burrow:** it sinks underground, where bullets can't reach it, and an orange marker hunts you. When the marker turns red it has locked, so get out before the King erupts with a ring of spores.
+
+Below half health its cap turns orange and it gets faster, with a two-armed spiral and more globs. Beating it is worth 800 points, 30 to 35 gold and 3 orbs.
 
 ## Project layout
 

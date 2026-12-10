@@ -58,7 +58,11 @@
     // A boss's hp comes from its stage (bossHp), not from here.
     queen: {
       spr: SPR.queen, rage: SPR.queenRage, hp: 150, speed: 18, r: 12, score: 500, color: PAL.p, fps: 4,
-      drop: 0, gold: [1, 20, 25], boss: true, name: 'HIVE QUEEN', mass: 20, kb: 0.08,
+      drop: 0, gold: [1, 20, 25], boss: true, name: 'HIVE QUEEN', mass: 20, kb: 0.08, ai: 'queen',
+    },
+    spore: {
+      spr: SPR.spore, rage: SPR.sporeRage, hp: 230, speed: 16, r: 12, score: 800, color: PAL.r, fps: 4,
+      drop: 0, gold: [1, 30, 35], boss: true, name: 'SPORE KING', mass: 20, kb: 0.08, ai: 'spore',
     },
   };
 
@@ -72,7 +76,7 @@
       theme: { tiles: ['#262b44', '#242840', '#282d48', '#262b44'], line: '#1e2238', speck: '#333c57', wall: '#14162a', edge: '#566c86' },
     },
     {
-      name: 'TOXIC MIRE', boss: 'queen', bossHp: 260, diff: 6,
+      name: 'TOXIC MIRE', boss: 'spore', bossHp: 230, diff: 6,
       extra: { type: 'spitter', from: 2, rate: 0.05, max: 0.3 },
       theme: { tiles: ['#1d3532', '#1b312e', '#203a36', '#1d3532'], line: '#152724', speck: '#2c5249', wall: '#0e1a18', edge: '#38b764' },
     },
@@ -176,6 +180,9 @@
     },
     spit: () => tone('triangle', 620, 180, 0.18, 0.06),
     spitSmall: () => tone('triangle', 900, 300, 0.1, 0.035),
+    lob: () => tone('sine', 260, 640, 0.3, 0.07),
+    splash: () => tone('sawtooth', 180, 60, 0.25, 0.05),
+    burrow: () => tone('sawtooth', 220, 40, 0.5, 0.08),
     dash: () => tone('sawtooth', 180, 620, 0.25, 0.06),
     summon: () => {
       tone('square', 260, 520, 0.15, 0.05);
@@ -269,7 +276,9 @@
   // -------------------------------------------------------------- state
   let state = 'lobby'; // lobby | play | pause | over
   let player, bullets, enemies, particles, pickups, coins;
-  let shots; // enemy projectiles (the queen's acid)
+  let shots; // enemy projectiles (boss and spitter acid)
+  let lobs; // Spore King globs in flight: { sx, sy, tx, ty, t, dur }
+  let pools; // toxic puddles where lobs landed: { x, y, r, t }
   let runGold = 0; // coins collected this run
   let score, wave, toSpawn, spawnT, spawnGap, restT, bannerT;
   let shake = 0;
@@ -316,6 +325,8 @@
     pickups = [];
     coins = [];
     shots = [];
+    lobs = [];
+    pools = [];
     runGold = 0;
     score = 0;
     shake = 0;
@@ -532,7 +543,10 @@
     if (e.type.boss) {
       for (let i = 0; i < BOSS_DROPS; i++) dropPickup(e.x + (i - 1) * 14, e.y + 6);
       for (let i = 0; i < 3; i++) burst(e.x, e.y, [PAL.p, PAL.r, PAL.y][i], 24, 160);
-      shots.length = 0; // her acid dissolves with her
+      // A boss's acid, globs and pools dissolve with it.
+      shots.length = 0;
+      lobs.length = 0;
+      pools.length = 0;
       shake = 12;
       sfx.bossDie();
     }
@@ -705,6 +719,7 @@
         b.y += (b.vy * dt) / steps;
         for (let j = enemies.length - 1; j >= 0; j--) {
           const e = enemies[j];
+          if (e.hidden) continue; // burrowed: bullets pass over
           const r = e.type.r + 1.5;
           const ex = e.x - b.x;
           const ey = e.y - b.y;
@@ -760,6 +775,7 @@
       for (let j = i + 1; j < enemies.length; j++) {
         const a = enemies[i];
         const b = enemies[j];
+        if (a.hidden || b.hidden) continue;
         const dx = b.x - a.x;
         const dy = b.y - a.y;
         const min = a.type.r + b.type.r;
@@ -780,6 +796,7 @@
 
     if (p.inv <= 0) {
       for (const e of enemies) {
+        if (e.hidden) continue;
         const r = e.type.r + PLAYER_RADIUS - 1;
         const dx = e.x - p.x;
         const dy = e.y - p.y;
@@ -791,16 +808,15 @@
     }
   }
 
-  // ------------------------------------------------------------ the boss
-  // The queen walks toward the player, then winds up one of three abilities
-  // (never the same twice in a row): an acid ring, a charge, or a brood call.
-  // Below half health she enrages: faster, double rings, bigger broods.
-  const BOSS_WINDUP = { volley: 0.6, charge: 0.8, summon: 0.7 };
-
+  // ------------------------------------------------------------ bosses
+  // updateBoss does what every boss shares: enraging below half health, the
+  // health-bar trail, movement, knockback and staying inside the walls. The
+  // boss type's `ai` picks its step function, which runs its ability state
+  // machine in e.ai and returns the velocity it wants this frame.
+  // Abilities never repeat twice in a row and only start when the boss is
+  // clearly on screen (below the HUD), so they can be seen and dodged.
   function updateBoss(e, dt) {
-    const p = player;
     const ai = e.ai;
-    const rage = e.enraged ? 1.4 : 1;
     if (!e.enraged && e.hp <= e.maxHp / 2) {
       e.enraged = true;
       burst(e.x, e.y, PAL.r, 30, 140);
@@ -808,67 +824,12 @@
       sfx.roar();
     }
     e.shownHp = Math.max(e.hp, e.shownHp - e.maxHp * 0.4 * dt);
-
-    const dx = p.x - e.x;
-    const dy = p.y - e.y;
-    const d = Math.hypot(dx, dy) || 1;
-    let vx = 0;
-    let vy = 0;
     ai.t -= dt;
 
-    if (ai.mode === 'walk') {
-      vx = (dx / d) * e.speed * rage;
-      vy = (dy / d) * e.speed * rage;
-      // Only start an ability once she is clearly on screen (below the HUD),
-      // so it can be seen and dodged.
-      const onScreen = e.x > cam.x + 20 && e.x < cam.x + W - 20 && e.y > cam.y + 36 && e.y < cam.y + H - 16;
-      if (ai.t <= 0 && e.inside && onScreen) {
-        const options = ['volley', 'charge', 'summon'].filter((a) => a !== ai.last);
-        ai.act = ai.last = options[Math.floor(Math.random() * options.length)];
-        ai.mode = 'windup';
-        ai.t = BOSS_WINDUP[ai.act] / rage;
-      }
-    } else if (ai.mode === 'windup') {
-      e.flash = Math.floor(ai.t * 12) % 2 ? 0.05 : 0; // blink as a warning
-      if (ai.t <= 0) {
-        if (ai.act === 'volley') {
-          fireRing(e, e.enraged ? 16 : 12, Math.random());
-          ai.mode = e.enraged ? 'volley2' : 'recover';
-          ai.t = e.enraged ? 0.35 : 0.6;
-        } else if (ai.act === 'charge') {
-          // Lock on to where the player is now; the telegraph line showed it.
-          ai.vx = (dx / d) * DASH_SPEED * (e.enraged ? 1.15 : 1);
-          ai.vy = (dy / d) * DASH_SPEED * (e.enraged ? 1.15 : 1);
-          ai.mode = 'dash';
-          ai.t = 0.9;
-          sfx.dash();
-        } else {
-          summonBrood(e, e.enraged ? 6 : 4);
-          ai.mode = 'recover';
-          ai.t = 0.6;
-        }
-      }
-    } else if (ai.mode === 'volley2') {
-      if (ai.t <= 0) {
-        fireRing(e, 16, Math.random());
-        ai.mode = 'recover';
-        ai.t = 0.6;
-      }
-    } else if (ai.mode === 'dash') {
-      vx = ai.vx;
-      vy = ai.vy;
-      if (Math.random() < 0.5) burst(e.x, e.y + 8, PAL.d, 1, 30);
-      if (ai.t <= 0) {
-        ai.mode = 'recover';
-        ai.t = 0.6;
-      }
-    } else if (ai.mode === 'recover' && ai.t <= 0) {
-      ai.mode = 'walk';
-      ai.t = (1.8 + Math.random() * 1.2) / rage;
-    }
+    const v = e.type.ai === 'spore' ? stepSporeKing(e, dt) : stepQueen(e);
 
-    e.x += (vx + e.kx) * dt;
-    e.y += (vy + e.ky) * dt;
+    e.x += (v.x + e.kx) * dt;
+    e.y += (v.y + e.ky) * dt;
     const damp = Math.exp(-10 * dt);
     e.kx *= damp;
     e.ky *= damp;
@@ -890,6 +851,236 @@
       }
       e.x = cx;
       e.y = cy;
+    }
+  }
+
+  function bossOnScreen(e) {
+    return e.x > cam.x + 20 && e.x < cam.x + W - 20 && e.y > cam.y + 36 && e.y < cam.y + H - 16;
+  }
+
+  // Shared walk phase: head for the player, then wind up a random new ability.
+  function bossWalk(e, abilities, windups, rage) {
+    const ai = e.ai;
+    const dx = player.x - e.x;
+    const dy = player.y - e.y;
+    const d = Math.hypot(dx, dy) || 1;
+    if (ai.t <= 0 && e.inside && bossOnScreen(e)) {
+      const options = abilities.filter((a) => a !== ai.last);
+      ai.act = ai.last = options[Math.floor(Math.random() * options.length)];
+      ai.mode = 'windup';
+      ai.t = windups[ai.act] / rage;
+    }
+    return { x: (dx / d) * e.speed * rage, y: (dy / d) * e.speed * rage };
+  }
+
+  function bossRecover(e, rage) {
+    if (e.ai.t > 0) return;
+    e.ai.mode = 'walk';
+    e.ai.t = (1.8 + Math.random() * 1.2) / rage;
+  }
+
+  // The Hive Queen: an acid ring, a charge along a red warning line, or a brood call.
+  // Enraged: faster, double rings, bigger broods.
+  const QUEEN_WINDUP = { volley: 0.6, charge: 0.8, summon: 0.7 };
+
+  function stepQueen(e) {
+    const ai = e.ai;
+    const rage = e.enraged ? 1.4 : 1;
+    const dx = player.x - e.x;
+    const dy = player.y - e.y;
+    const d = Math.hypot(dx, dy) || 1;
+    const still = { x: 0, y: 0 };
+
+    if (ai.mode === 'walk') return bossWalk(e, ['volley', 'charge', 'summon'], QUEEN_WINDUP, rage);
+    if (ai.mode === 'windup') {
+      e.flash = Math.floor(ai.t * 12) % 2 ? 0.05 : 0; // blink as a warning
+      if (ai.t <= 0) {
+        if (ai.act === 'volley') {
+          fireRing(e, e.enraged ? 16 : 12, Math.random());
+          ai.mode = e.enraged ? 'volley2' : 'recover';
+          ai.t = e.enraged ? 0.35 : 0.6;
+        } else if (ai.act === 'charge') {
+          // Lock on to where the player is now; the telegraph line showed it.
+          ai.vx = (dx / d) * DASH_SPEED * (e.enraged ? 1.15 : 1);
+          ai.vy = (dy / d) * DASH_SPEED * (e.enraged ? 1.15 : 1);
+          ai.mode = 'dash';
+          ai.t = 0.9;
+          sfx.dash();
+        } else {
+          summonBrood(e, e.enraged ? 6 : 4);
+          ai.mode = 'recover';
+          ai.t = 0.6;
+        }
+      }
+      return still;
+    }
+    if (ai.mode === 'volley2') {
+      if (ai.t <= 0) {
+        fireRing(e, 16, Math.random());
+        ai.mode = 'recover';
+        ai.t = 0.6;
+      }
+      return still;
+    }
+    if (ai.mode === 'dash') {
+      if (Math.random() < 0.5) burst(e.x, e.y + 8, PAL.d, 1, 30);
+      if (ai.t <= 0) {
+        ai.mode = 'recover';
+        ai.t = 0.6;
+      }
+      return { x: ai.vx, y: ai.vy };
+    }
+    bossRecover(e, rage);
+    return still;
+  }
+
+  // The Spore King: a spinning spore spiral, toxic globs lobbed at the player
+  // (each leaves a pool), or a burrow that erupts under the player with a shockwave.
+  // Enraged: faster, a two-armed spiral, more globs.
+  const SPORE_WINDUP = { spiral: 0.6, lob: 0.6, burrow: 0.5 };
+  const POOL_R = 14; // toxic pool radius
+  const POOL_LIFE = 6;
+  const LOB_TIME = 0.9; // seconds a glob is in the air
+  const SPIRAL_GAP = 0.1; // seconds between spiral spores
+  const SPIRAL_TURN = 0.45; // radians the spiral turns per spore
+  const BURROW_CHASE = 60; // marker speed while underground (player runs at 75)
+  const BURROW_LOCK = 0.55; // marker stops this long before the eruption
+
+  function stepSporeKing(e, dt) {
+    const ai = e.ai;
+    const p = player;
+    const rage = e.enraged ? 1.3 : 1;
+    const still = { x: 0, y: 0 };
+
+    if (ai.mode === 'walk') return bossWalk(e, ['spiral', 'lob', 'burrow'], SPORE_WINDUP, rage);
+    if (ai.mode === 'windup') {
+      e.flash = Math.floor(ai.t * 12) % 2 ? 0.05 : 0;
+      if (ai.t <= 0) {
+        if (ai.act === 'spiral') {
+          ai.mode = 'spiral';
+          ai.t = 1.8;
+          ai.ang = Math.random() * Math.PI * 2;
+          ai.fireT = 0;
+        } else if (ai.act === 'lob') {
+          const n = e.enraged ? 5 : 3;
+          for (let i = 0; i < n; i++) {
+            // The first glob goes straight at the player; the rest scatter around them.
+            const a = Math.random() * Math.PI * 2;
+            const off = i === 0 ? 0 : 14 + Math.random() * 22;
+            lobs.push({
+              sx: e.x, sy: e.y - 8,
+              tx: Math.min(WORLD_W - WALL - 4, Math.max(WALL + 4, p.x + Math.cos(a) * off)),
+              ty: Math.min(WORLD_H - WALL - 4, Math.max(WALL + 4, p.y + Math.sin(a) * off)),
+              t: -i * 0.12, dur: LOB_TIME,
+            });
+          }
+          sfx.lob();
+          ai.mode = 'recover';
+          ai.t = 0.9;
+        } else {
+          // Burrow: sink out of reach, then hunt the player from underground.
+          ai.mode = 'sink';
+          ai.t = 0.5;
+          e.hidden = true;
+          sfx.burrow();
+        }
+      }
+      return still;
+    }
+    if (ai.mode === 'spiral') {
+      ai.fireT -= dt;
+      while (ai.fireT <= 0) {
+        ai.fireT += SPIRAL_GAP;
+        ai.ang += SPIRAL_TURN;
+        const arms = e.enraged ? 2 : 1;
+        for (let k = 0; k < arms; k++) {
+          const a = ai.ang + k * Math.PI;
+          shots.push({
+            x: e.x + Math.cos(a) * 10, y: e.y + Math.sin(a) * 10,
+            vx: Math.cos(a) * SHOT_SPEED, vy: Math.sin(a) * SHOT_SPEED, t: 0,
+          });
+        }
+        if (Math.floor(ai.ang / SPIRAL_TURN) % 3 === 0) sfx.spitSmall();
+      }
+      if (ai.t <= 0) {
+        ai.mode = 'recover';
+        ai.t = 0.6;
+      }
+      return still;
+    }
+    if (ai.mode === 'sink') {
+      if (Math.random() < 0.6) burst(e.x, e.y + 8, PAL.d, 1, 40);
+      if (ai.t <= 0) {
+        ai.mode = 'under';
+        ai.t = 1.4 / rage;
+        ai.mx = p.x;
+        ai.my = p.y;
+      }
+      return still;
+    }
+    if (ai.mode === 'under') {
+      // The marker chases the player (a bit slower than they run), then locks
+      // in place for the last BURROW_LOCK seconds so it can be escaped.
+      if (ai.t > BURROW_LOCK) {
+        const dx = p.x - ai.mx;
+        const dy = p.y - ai.my;
+        const d = Math.hypot(dx, dy);
+        const step = Math.min(d, BURROW_CHASE * rage * dt);
+        if (d > 0) {
+          ai.mx += (dx / d) * step;
+          ai.my += (dy / d) * step;
+        }
+      }
+      if (Math.random() < 0.5) burst(ai.mx, ai.my + 4, PAL.d, 1, 30);
+      if (ai.t <= 0) {
+        const r = e.type.r;
+        e.x = Math.min(WORLD_W - WALL - r, Math.max(WALL + r, ai.mx));
+        e.y = Math.min(WORLD_H - WALL - r, Math.max(WALL + r, ai.my));
+        e.hidden = false;
+        fireRing(e, e.enraged ? 12 : 8, Math.random());
+        burst(e.x, e.y, PAL.d, 20, 120);
+        shake = Math.max(shake, 8);
+        sfx.roar();
+        const dx = p.x - e.x;
+        const dy = p.y - e.y;
+        const hit = r + PLAYER_RADIUS + 2;
+        if (p.inv <= 0 && dx * dx + dy * dy < hit * hit) hurtPlayer();
+        ai.mode = 'recover';
+        ai.t = 0.9;
+      }
+      return still;
+    }
+    bossRecover(e, rage);
+    return still;
+  }
+
+  // Globs land and become pools; standing in a pool hurts.
+  function updateHazards(dt) {
+    for (let i = lobs.length - 1; i >= 0; i--) {
+      const g = lobs[i];
+      g.t += dt;
+      if (g.t >= g.dur) {
+        lobs.splice(i, 1);
+        pools.push({ x: g.tx, y: g.ty, r: POOL_R, t: 0 });
+        burst(g.tx, g.ty, PAL.g, 10, 70);
+        sfx.splash();
+      }
+    }
+    const p = player;
+    for (let i = pools.length - 1; i >= 0; i--) {
+      const q = pools[i];
+      q.t += dt;
+      if (q.t >= POOL_LIFE) {
+        pools.splice(i, 1);
+        continue;
+      }
+      const dx = p.x - q.x;
+      const dy = p.y + 4 - q.y; // test at the feet
+      const r = q.r - 2;
+      if (p.inv <= 0 && dx * dx + dy * dy < r * r) {
+        hurtPlayer();
+        if (state !== 'play') return;
+      }
     }
   }
 
@@ -1069,6 +1260,7 @@
       updateCoins(dt);
       updateEnemies(dt);
       if (state === 'play') updateShots(dt);
+      if (state === 'play') updateHazards(dt);
       updateParticles(dt);
       if (state === 'play') updateWave(dt);
       updateDecals(dt);
@@ -1126,6 +1318,14 @@
     const set = e.enraged && e.type.rage ? e.type.rage : e.type.spr;
     const frame = Math.floor(e.t * e.type.fps) % 2;
     const img = (e.flash > 0 ? set.flash : set.frames)[frame];
+    if (e.hidden) {
+      // Burrowing: fade out while sinking, then nothing until it erupts.
+      if (e.ai.mode !== 'sink') return;
+      ctx.globalAlpha = Math.max(0, Math.min(1, e.ai.t / 0.5));
+      drawSprite(img, e.x - img.width / 2, e.y - img.height / 2 + Math.round((1 - e.ai.t / 0.5) * 6), false);
+      ctx.globalAlpha = 1;
+      return;
+    }
     drawShadow(e.x, e.y + img.height / 2 - 2, img.width - 2);
     drawSprite(img, e.x - img.width / 2, e.y - img.height / 2, false);
   }
@@ -1243,7 +1443,9 @@
     ctx.drawImage(decals, 0, 0);
     drawCoins();
     drawPickups(); // on the floor, under everything that walks
+    drawPools();
     drawChargeWarning();
+    drawSporeWarnings();
 
     // Depth-sort so things lower on screen overlap things higher up.
     const things = enemies.map((e) => ({ y: e.y + e.type.r, e }));
@@ -1256,7 +1458,89 @@
 
     drawBullets();
     drawShots();
+    drawLobs();
     drawParticles();
+  }
+
+  // A filled circle made of 1px rows, so it stays crisp like the rest of the art.
+  function fillDisc(x, y, r) {
+    x = Math.round(x);
+    y = Math.round(y);
+    for (let dy = -r; dy <= r; dy++) {
+      const w = Math.round(Math.sqrt(r * r - dy * dy));
+      ctx.fillRect(x - w, y + dy, w * 2 + 1, 1);
+    }
+  }
+
+  // A dotted ring, for "something will land here" warnings.
+  function dotRing(x, y, r, n) {
+    for (let i = 0; i < n; i++) {
+      const a = (i / n) * Math.PI * 2;
+      ctx.fillRect(Math.round(x + Math.cos(a) * r) - 1, Math.round(y + Math.sin(a) * r) - 1, 2, 2);
+    }
+  }
+
+  function drawPools() {
+    for (const q of pools) {
+      const fade = Math.min(1, POOL_LIFE - q.t, q.t / 0.2);
+      ctx.globalAlpha = 0.45 * fade;
+      ctx.fillStyle = PAL.g;
+      fillDisc(q.x, q.y, q.r);
+      ctx.globalAlpha = 0.6 * fade;
+      ctx.fillStyle = PAL.G;
+      fillDisc(q.x, q.y, q.r - 4);
+      // Bubbles that pop in and out.
+      ctx.globalAlpha = fade;
+      ctx.fillStyle = PAL.v;
+      for (let i = 0; i < 4; i++) {
+        if (Math.floor(q.t * 3 + i * 1.7) % 3 === 0) continue;
+        const a = i * 1.9 + q.x;
+        const d = ((q.r - 5) * ((i * 37) % 10)) / 10;
+        ctx.fillRect(Math.round(q.x + Math.cos(a) * d), Math.round(q.y + Math.sin(a) * d), 1, 1);
+      }
+      ctx.globalAlpha = 1;
+    }
+  }
+
+  // Where the Spore King's globs will land, and where it will erupt from underground.
+  function drawSporeWarnings() {
+    const fast = Math.floor(clock * 12) % 2;
+    for (const g of lobs) {
+      if (g.t < 0) continue;
+      ctx.fillStyle = PAL.g;
+      ctx.globalAlpha = fast ? 0.9 : 0.5;
+      dotRing(g.tx, g.ty, POOL_R, 12);
+      ctx.globalAlpha = 1;
+    }
+    for (const e of enemies) {
+      if (!e.ai || e.ai.mode !== 'under') continue;
+      const locked = e.ai.t <= BURROW_LOCK;
+      ctx.fillStyle = locked ? PAL.r : PAL.o;
+      ctx.globalAlpha = locked ? (fast ? 1 : 0.4) : 0.8;
+      dotRing(e.ai.mx, e.ai.my, e.type.r + 6, 14);
+      ctx.fillRect(Math.round(e.ai.mx) - 3, Math.round(e.ai.my), 7, 1);
+      ctx.fillRect(Math.round(e.ai.mx), Math.round(e.ai.my) - 3, 1, 7);
+      ctx.globalAlpha = 1;
+    }
+  }
+
+  // Globs arc through the air while their shadow slides along the ground.
+  function drawLobs() {
+    for (const g of lobs) {
+      if (g.t < 0) continue;
+      const k = Math.min(1, g.t / g.dur);
+      const x = g.sx + (g.tx - g.sx) * k;
+      const y = g.sy + (g.ty - g.sy) * k;
+      const h = Math.sin(k * Math.PI) * 34;
+      ctx.fillStyle = 'rgba(0,0,0,0.3)';
+      ctx.fillRect(Math.round(x) - 2, Math.round(y) + 1, 5, 2);
+      ctx.fillStyle = PAL.k;
+      fillDisc(x, y - h, 3);
+      ctx.fillStyle = PAL.g;
+      fillDisc(x, y - h, 2);
+      ctx.fillStyle = PAL.v;
+      ctx.fillRect(Math.round(x) - 1, Math.round(y - h) - 1, 1, 1);
+    }
   }
 
   // While the queen winds up a charge, a dotted red line shows where she will go.
