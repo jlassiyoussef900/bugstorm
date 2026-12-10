@@ -55,8 +55,8 @@ The game also pauses when the window loses focus.
 - Bugs drop gold coins: Grunts and Runners sometimes, Brutes always (3 to 5). Get close and coins fly to you. Your gold is kept between runs. It's shown in the top-right corner during a run and in the shop, where you spend it on weapons, and the game-over screen shows what you earned that run.
 - Every run earns experience (XP), and the further you get, the more you earn. Each wave you survive is worth more than the last, and later stages pay more per wave. Clearing a stage adds a bonus of 100 XP times the stage number, so clearing stage 2 is worth 200. You still keep the XP from a run you die in or leave from the pause menu.
 - Your level and XP bar are on the **CHARACTER** screen. After a run, a blinking **!** on the lobby's CHARACTER button means you have new XP or unspent stat points. Open it and the XP you earned fills into the bar, and **LEVEL UP!** flashes when you reach a new level. Level 2 takes 100 XP, and each level after that needs 50 more than the one before. The level cap starts at 10: once you reach it, XP stops counting until you promote your hero (see Leveling up).
-- Very rarely a bug drops a **gem** instead, with a chime and a cyan flash. Gems hover and twinkle on the floor and wait 20 s before vanishing. Grab them! They're a second, rare currency for rare items coming to the shop later. Each boss always drops a few. Your gems show under your gold during a run and in the shop, and the end-of-run screens show how many you found.
-- Your best score (shown when a run ends), gold, gems, XP, stat points, promotions, weapons, keys and audio settings are saved in the browser.
+- Very rarely a bug drops a **gem** instead, with a chime and a cyan flash. Gems hover and twinkle on the floor and wait 20 s before vanishing. Grab them! They're a second, rare currency that buys **pets** in the shop. Each boss always drops a few. Your gems show under your gold during a run and in the shop, and the end-of-run screens show how many you found.
+- Your best score (shown when a run ends), gold, gems, XP, stat points, promotions, weapons, pets, keys and audio settings are saved in the browser.
 - When you die, choose **PLAY AGAIN** or go back to the **LOBBY**.
 
 | Orb | Effect |
@@ -116,6 +116,15 @@ To change weapons, open **CHARACTER** from the lobby. It shows your hero holding
 | Spitter | 3 hits | medium | stage 2, wave 2 | 25 | 50% chance of 1 to 2 | 2.5% |
 
 The **Spitter** keeps its distance, circling you, and spits an aimed glob of acid every few seconds. It blinks just before it fires, so watch for the flash and sidestep.
+
+### Pets
+
+Pets are bought with gems on the **PETS** tab of the shop. You can have one pet out at a time: it flies at your hero's shoulder during runs and shows next to them on the character screen. In the shop, **EQUIP** swaps pets and **UNEQUIP** sends yours home. Pets and your choice are saved.
+
+| Pet | Price | Effect |
+|---|---|---|
+| Firefly | 5 gems | +25% damage for every weapon, on top of your Damage stat |
+| Reaper Moth | 15 gems | Executes any bug your hits leave at or below 10% of its health, bosses included, with a red strike line from the moth |
 
 ### Stages
 

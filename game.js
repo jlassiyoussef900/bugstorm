@@ -136,6 +136,21 @@
       stats: [4, 2, 5, 3], desc: ['AN INSTANT BEAM THAT PIERCES', 'EVERY BUG IN A LINE.'],
     },
   };
+  // Pets are bought with gems in the shop. One can be equipped; it follows the hero
+  // and gives its effect: dmg multiplies damage, execute kills a bug whose hp drops
+  // to that share of its max (bosses included).
+  const PETS = {
+    firefly: {
+      name: 'FIREFLY', spr: SPR.firefly, gems: 5, color: PAL.y, dmg: 1.25,
+      desc: ['A GLOWING LITTLE BUDDY', 'THAT FIRES YOU UP'], effect: 'DAMAGE +25%', note: 'STACKS WITH YOUR DAMAGE STAT',
+    },
+    reaper: {
+      name: 'REAPER MOTH', spr: SPR.reaper, gems: 15, color: PAL.r, execute: 0.1,
+      desc: ['IT SMELLS WEAKNESS', 'AND FINISHES THE JOB'], effect: 'EXECUTE < 10% HP', note: 'WORKS ON BOSSES TOO',
+    },
+  };
+  const PET_ORDER = ['firefly', 'reaper'];
+
   const WEAPON_ORDER = Object.keys(WEAPONS);
   const BEAM_TIME = 0.15; // seconds a railgun beam stays visible
   const BOOM_TIME = 0.25; // seconds a rocket blast stays visible
@@ -398,6 +413,10 @@
       tone('square', 90, 40, 0.3, 0.06, 0.03);
     },
     swing: () => tone('triangle', 420, 1100, 0.09, 0.06),
+    execute: () => {
+      tone('sawtooth', 900, 80, 0.22, 0.07);
+      tone('square', 1400, 300, 0.1, 0.04, 0.02);
+    },
     buy: () => {
       [988, 1319, 1568, 2093].forEach((f, i) => tone('square', f, f, i === 3 ? 0.25 : 0.07, 0.04, i * 0.07));
     },
@@ -536,6 +555,7 @@
   let beams; // railgun beams fading out: { x, y, x2, y2, t }
   let booms; // rocket blasts fading out: { x, y, r, t }
   let ghosts; // dash afterimages: { x, y, legs, flip, t }
+  let pet; // the equipped pet in this run, or null
   let barrels; // { x, y, hp, t, flash, shake }
   let barrelT = 0; // seconds to the next barrel
   let runGold = 0; // coins collected this run
@@ -603,6 +623,36 @@
     try {
       localStorage.setItem('bugstorm.weapon', weaponKey);
     } catch (err) { /* storage unavailable */ }
+  }
+
+  // Pets bought and the one equipped (or null), saved like the weapons.
+  const petsOwned = new Set();
+  let petKey = null;
+  try {
+    for (const k of JSON.parse(localStorage.getItem('bugstorm.pets') || '[]')) if (PETS[k]) petsOwned.add(k);
+    const k = localStorage.getItem('bugstorm.pet');
+    if (petsOwned.has(k)) petKey = k;
+  } catch (err) { /* storage unavailable or bad JSON */ }
+
+  function equipPet(k) {
+    petKey = k;
+    try {
+      localStorage.setItem('bugstorm.pet', k || '');
+    } catch (err) { /* storage unavailable */ }
+  }
+
+  // Spends gems on a pet and equips it. Returns false if short.
+  function buyPet(k) {
+    const p = PETS[k];
+    if (petsOwned.has(k) || gems < p.gems) return false;
+    gems -= p.gems;
+    saveGems();
+    petsOwned.add(k);
+    try {
+      localStorage.setItem('bugstorm.pets', JSON.stringify([...petsOwned]));
+    } catch (err) { /* storage unavailable */ }
+    equipPet(k);
+    return true;
   }
 
   // Spends gold on a weapon and equips it. Returns false if the wallet is short.
@@ -741,13 +791,15 @@
       dashMax: HERO_DASH_COOLDOWN * cdMul(), // dash cooldown after the COOLDOWNS stat
       charge: 0, ult: 0, lock: null, // ultimate: charge (0..ultNeed), time left, locked target
       ultNeed: Math.round(ULT_CHARGE * cdMul()), // charge the ultimate needs
-      fireMul: fireMul(), dmg: dmgMul(), // FIRE RATE and DAMAGE stats
+      fireMul: fireMul(), dmg: dmgMul() * ((petKey && PETS[petKey].dmg) || 1), // FIRE RATE and DAMAGE stats, and a damage pet
       swing: 0, swingDir: 1, slash: null, // sword: time left on the swing, its side, and the arc it covers
     };
     beams = [];
     barrels = [];
     barrelT = 2;
     ghosts = [];
+    // The equipped pet flies just behind the hero. strike: the line drawn to an executed bug.
+    pet = petKey ? { key: petKey, x: player.x - 12, y: player.y - 14, face: 1, t: 0, strike: null } : null;
     dashQueued = false;
     ultQueued = false;
     booms = [];
@@ -931,7 +983,7 @@
     const type = TYPES[name];
     const e = {
       type, x, y,
-      hp: type.hp,
+      hp: type.hp, maxHp: type.hp,
       speed: type.speed * (1 + Math.min(0.5, level() * 0.03)),
       t: Math.random() * 10,
       flash: 0, kx: 0, ky: 0,
@@ -1086,6 +1138,16 @@
   // Damages a bug and pushes it by (kx, ky), scaled by its kb. Kills it at 0 hp.
   function hitEnemy(e, dmg, kx, ky) {
     e.hp -= dmg;
+    const ex = pet && PETS[pet.key].execute;
+    if (ex && e.hp > 0 && e.hp <= e.maxHp * ex) {
+      // The reaper finishes off a weak bug.
+      e.hp = 0;
+      pet.strike = { x: e.x, y: e.y, t: 0.3 };
+      burst(e.x, e.y, PAL.r, 14, 110);
+      burst(e.x, e.y, PAL.w, 6, 70);
+      shake = Math.max(shake, 3);
+      sfx.execute();
+    }
     // The boss takes a constant stream of hits; a short flash keeps her
     // sprite visible and leaves the long ability-warning blink readable.
     e.flash = e.type.boss ? 0.025 : 0.08;
@@ -1290,6 +1352,20 @@
         p.y += (dy / d) * (min - d);
       }
     }
+  }
+
+  // The pet eases toward a spot just behind the hero's shoulder.
+  function updatePet(dt) {
+    if (!pet) return;
+    pet.t += dt;
+    const side = Math.cos(player.aim) >= 0 ? -1 : 1; // opposite the aim
+    const tx = player.x + side * 12;
+    const ty = player.y - 14 + Math.sin(pet.t * 3) * 2;
+    const k = 1 - Math.exp(-6 * dt);
+    if (Math.abs(tx - pet.x) > 0.5) pet.face = tx > pet.x ? 1 : -1;
+    pet.x += (tx - pet.x) * k;
+    pet.y += (ty - pet.y) * k;
+    if (pet.strike && (pet.strike.t -= dt) <= 0) pet.strike = null;
   }
 
   // Any weapon damages barrels the same way it damages bugs.
@@ -2090,6 +2166,7 @@
       updatePickups(dt);
       updateCoins(dt);
       updateBarrels(dt);
+      updatePet(dt);
       updateEnemies(dt);
       if (state === 'play') updateShots(dt);
       if (state === 'play') updateHazards(dt);
@@ -2129,8 +2206,14 @@
   // --------------------------------------------------------------- shop
   // A screen of its own, opened from the lobby: weapon rows on the left, the
   // picked weapon's details and the BUY / EQUIP button on the right.
-  const SHOP_LIST = { x: 8, y: 28, w: 118, h: 26, gap: 2 };
+  const SHOP_LIST = { x: 8, y: 43, w: 118, h: 24, gap: 2 };
   let shopSel = 0; // picked row, an index into WEAPON_ORDER
+  let shopTab = 'weapons'; // 'weapons' (gold) or 'pets' (gems)
+  let petSel = 0; // picked row on the PETS tab, an index into PET_ORDER
+  const SHOP_TABS = {
+    weapons: { label: 'WEAPONS', x: 8, y: 29, w: 58, h: 11 },
+    pets: { label: 'PETS', x: 68, y: 29, w: 58, h: 11 },
+  };
   let shopMsg = null; // { text, color, t }: feedback after a click on the button
   let shopSparks = []; // screen-space sparkles from a purchase
   let shopShake = 0; // the panel shakes when the wallet is short
@@ -2144,6 +2227,7 @@
   function openShop(from, sel = WEAPON_ORDER.indexOf(weaponKey)) {
     shopFrom = from;
     shopSel = sel;
+    shopTab = 'weapons';
     shopMsg = null;
     shopSparks = [];
     state = 'shop';
@@ -2161,6 +2245,15 @@
     }
     if (pressed(BTN.menuBack)) {
       state = shopFrom;
+      return;
+    }
+    for (const k in SHOP_TABS) if (pressed(SHOP_TABS[k]) && shopTab !== k) {
+      shopTab = k;
+      shopMsg = null;
+      sfx.xpTick();
+    }
+    if (shopTab === 'pets') {
+      updatePetShop();
       return;
     }
     WEAPON_ORDER.forEach((k, i) => {
@@ -2181,16 +2274,48 @@
     } else if (buy(k)) {
       sfx.buy();
       shopMsg = { text: name + ' BOUGHT!', color: PAL.g, t: 2 };
-      for (let i = 0; i < 40; i++) {
-        const a = Math.random() * Math.PI * 2;
-        const v = 30 + Math.random() * 70;
-        const life = 0.5 + Math.random() * 0.6;
-        shopSparks.push({ x: 222, y: 52, vx: Math.cos(a) * v, vy: Math.sin(a) * v - 30, life, max: life, color: [PAL.y, PAL.w, PAL.o][i % 3] });
-      }
+      shopBurst([PAL.y, PAL.w, PAL.o]);
     } else {
       sfx.deny();
       shopShake = 0.25;
       shopMsg = { text: 'NOT ENOUGH GOLD', color: PAL.r, t: 1.5 };
+    }
+  }
+
+  function shopBurst(colors) {
+    for (let i = 0; i < 40; i++) {
+      const a = Math.random() * Math.PI * 2;
+      const v = 30 + Math.random() * 70;
+      const life = 0.5 + Math.random() * 0.6;
+      shopSparks.push({ x: 222, y: 52, vx: Math.cos(a) * v, vy: Math.sin(a) * v - 30, life, max: life, color: colors[i % colors.length] });
+    }
+  }
+
+  // The PETS tab: pick a row; the button buys (gems), equips or unequips.
+  function updatePetShop() {
+    PET_ORDER.forEach((k, i) => {
+      if (pressed(shopRow(i)) && petSel !== i) {
+        petSel = i;
+        shopMsg = null;
+        sfx.xpTick();
+      }
+    });
+    if (!pressed(BTN.shopAction)) return;
+    const k = PET_ORDER[petSel];
+    const name = PETS[k].name;
+    if (petsOwned.has(k)) {
+      equipPet(petKey === k ? null : k);
+      sfx.power();
+      shopMsg = petKey ? { text: name + ' EQUIPPED', color: PAL.v, t: 1.5 } : { text: name + ' UNEQUIPPED', color: PAL.l, t: 1.5 };
+    } else if (buyPet(k)) {
+      sfx.buy();
+      sfx.gem();
+      shopMsg = { text: name + ' ADOPTED!', color: PAL.g, t: 2 };
+      shopBurst([PAL.v, PAL.w, PAL.B]);
+    } else {
+      sfx.deny();
+      shopShake = 0.25;
+      shopMsg = { text: 'NOT ENOUGH GEMS', color: PAL.r, t: 1.5 };
     }
   }
 
@@ -2366,6 +2491,24 @@
     const text = String(wallet);
     drawTextShadow(ctx, text, x, y, PAL.y, 1, 'right');
     ctx.drawImage(SPR.coin[0], x - textWidth(text) - 7, y);
+  }
+
+  function drawPet() {
+    if (!pet || state === 'over') return;
+    const spr = PETS[pet.key].spr[Math.floor(pet.t * 8) % 2];
+    drawShadow(pet.x, player.y + 6, 3);
+    if (pet.strike) {
+      // A dotted red line from the pet to the bug it executed.
+      const s = pet.strike;
+      ctx.globalAlpha = s.t / 0.3;
+      ctx.fillStyle = PAL.r;
+      const n = Math.ceil(Math.hypot(s.x - pet.x, s.y - pet.y) / 3);
+      for (let i = 0; i <= n; i++) {
+        ctx.fillRect(Math.round(pet.x + ((s.x - pet.x) * i) / n), Math.round(pet.y + ((s.y - pet.y) * i) / n), 1, 1);
+      }
+      ctx.globalAlpha = 1;
+    }
+    drawSprite(spr, Math.round(pet.x - spr.width / 2), Math.round(pet.y - spr.height / 2), pet.face < 0);
   }
 
   // A barrel drops in from above when it appears, wobbles when hit and flashes white.
@@ -2547,6 +2690,7 @@
       else if (t.b) drawBarrel(t.b);
       else drawEnemy(t.e);
     }
+    drawPet(); // it flies, so it goes over everything on the ground
 
     drawBullets();
     drawBeams();
@@ -3022,7 +3166,18 @@
   }
 
   function drawShop() {
-    drawMenuBackdrop('WEAPON SHOP', true);
+    drawMenuBackdrop('SHOP', true);
+    for (const k in SHOP_TABS) {
+      const t = SHOP_TABS[k];
+      const on = k === shopTab;
+      drawPanel(t.x, t.y, t.w, t.h, on ? '#3b2d52' : hover(t) ? '#2a2f4c' : '#171a2a', on ? PAL.p : PAL.D);
+      drawTextShadow(ctx, t.label, t.x + t.w / 2, t.y + 3, on ? PAL.y : PAL.d, 1, 'center');
+    }
+    if (shopTab === 'pets') {
+      drawPetShop();
+      drawShopSparks();
+      return;
+    }
 
     // Weapon rows.
     WEAPON_ORDER.forEach((k, i) => {
@@ -3036,15 +3191,15 @@
         ctx.fillStyle = PAL.y; // pointer notch
         ctx.fillRect(r.x + r.w, r.y + r.h / 2 - 2, 2, 4);
       }
-      ctx.drawImage(w.spr, r.x + 5, r.y + 8, w.spr.width * 2, w.spr.height * 2);
-      drawTextShadow(ctx, w.name, r.x + 41, r.y + 6, sel ? PAL.y : PAL.w);
+      ctx.drawImage(w.spr, r.x + 5, r.y + 7, w.spr.width * 2, w.spr.height * 2);
+      drawTextShadow(ctx, w.name, r.x + 41, r.y + 5, sel ? PAL.y : PAL.w);
       if (k === weaponKey) {
-        drawTextShadow(ctx, 'EQUIPPED', r.x + 41, r.y + 15, PAL.v);
+        drawTextShadow(ctx, 'EQUIPPED', r.x + 41, r.y + 14, PAL.v);
       } else if (owned.has(k)) {
-        drawTextShadow(ctx, 'OWNED', r.x + 41, r.y + 15, PAL.g);
+        drawTextShadow(ctx, 'OWNED', r.x + 41, r.y + 14, PAL.g);
       } else {
-        ctx.drawImage(SPR.coin[0], r.x + 41, r.y + 15);
-        drawTextShadow(ctx, String(w.price), r.x + 48, r.y + 15, wallet >= w.price ? PAL.y : PAL.o);
+        ctx.drawImage(SPR.coin[0], r.x + 41, r.y + 14);
+        drawTextShadow(ctx, String(w.price), r.x + 48, r.y + 14, wallet >= w.price ? PAL.y : PAL.o);
       }
     });
 
@@ -3091,13 +3246,93 @@
     if (k === weaponKey) drawButton(b, false, 'EQUIPPED');
     else if (owned.has(k)) drawButton(b, true, 'EQUIP');
     else drawButton(b, true, 'BUY - ' + w.price + ' GOLD');
+    drawShopSparks();
+  }
 
+  function drawShopSparks() {
     for (const s of shopSparks) {
       ctx.globalAlpha = Math.min(1, (s.life / s.max) * 2);
       ctx.fillStyle = s.color;
       ctx.fillRect(Math.round(s.x), Math.round(s.y), 1, 1);
     }
     ctx.globalAlpha = 1;
+  }
+
+  // The PETS tab: pet rows on the left, the picked pet in the showcase on the right.
+  function drawPetShop() {
+    PET_ORDER.forEach((k, i) => {
+      const p = PETS[k];
+      const r = shopRow(i);
+      const sel = i === petSel;
+      const hov = !sel && hover(r);
+      drawPanel(r.x, r.y, r.w, r.h, sel ? '#3b2d52' : hov ? '#2a2f4c' : '#1e2236', sel ? PAL.p : PAL.D);
+      if (sel) {
+        drawFrame(r.x, r.y, r.w, r.h, PAL.y);
+        ctx.fillStyle = PAL.y;
+        ctx.fillRect(r.x + r.w, r.y + r.h / 2 - 2, 2, 4);
+      }
+      const f = p.spr[Math.floor(clock * 6) % 2];
+      ctx.drawImage(f, r.x + 20 - f.width, r.y + 12 - f.height, f.width * 2, f.height * 2);
+      drawTextShadow(ctx, p.name, r.x + 41, r.y + 5, sel ? PAL.y : PAL.w);
+      if (k === petKey) {
+        drawTextShadow(ctx, 'EQUIPPED', r.x + 41, r.y + 14, PAL.v);
+      } else if (petsOwned.has(k)) {
+        drawTextShadow(ctx, 'OWNED', r.x + 41, r.y + 14, PAL.g);
+      } else {
+        ctx.drawImage(SPR.gem[0], r.x + 40, r.y + 13);
+        drawTextShadow(ctx, String(p.gems), r.x + 49, r.y + 14, gems >= p.gems ? PAL.v : PAL.o);
+      }
+    });
+    // Placeholder rows for pets to come.
+    for (let i = PET_ORDER.length; i < 5; i++) {
+      const r = shopRow(i);
+      drawPanel(r.x, r.y, r.w, r.h, '#171a2a', '#1e2236');
+      drawTextShadow(ctx, 'MORE SOON', r.x + r.w / 2, r.y + 10, PAL.D, 1, 'center');
+    }
+
+    const k = PET_ORDER[petSel];
+    const p = PETS[k];
+    const sx = shopShake > 0 ? Math.round(Math.sin(shopShake * 80) * 2) : 0;
+    const px = 132 + sx;
+    const cx = px + 90;
+    drawPanel(px, 28, 180, 144, '#1e2236', PAL.D);
+    drawPanel(px + 6, 33, 168, 40, '#141627', '#20243a');
+    ctx.fillStyle = '#20243a';
+    fillDisc(cx, 53, 17);
+    ctx.fillStyle = '#2b3050';
+    fillDisc(cx, 53, 11);
+    ctx.fillStyle = 'rgba(0,0,0,0.35)';
+    ctx.fillRect(cx - 14, 69, 28, 2);
+    const f = p.spr[Math.floor(clock * 8) % 2];
+    const bob = Math.round(Math.sin(clock * 3) * 2);
+    ctx.drawImage(f, cx - f.width * 2, 39 + bob, f.width * 4, f.height * 4);
+    if (!petsOwned.has(k)) {
+      const tag = String(p.gems);
+      const tw = textWidth(tag) + 14;
+      drawPanel(px + 170 - tw, 36, tw, 11, '#3b2d52', PAL.p);
+      ctx.drawImage(SPR.gem[0], px + 172 - tw, 38);
+      drawTextShadow(ctx, tag, px + 181 - tw, 39, PAL.v);
+    }
+    drawTextShadow(ctx, p.name, cx, 77, PAL.y, 2, 'center');
+    drawTextShadow(ctx, p.desc[0], cx, 91, PAL.l, 1, 'center');
+    drawTextShadow(ctx, p.desc[1], cx, 98, PAL.l, 1, 'center');
+    drawPanel(px + 10, 107, 160, 28, '#171a2a', PAL.D);
+    drawTextShadow(ctx, p.effect, cx, 111, p.color, 2, 'center');
+    drawTextShadow(ctx, p.note, cx, 125, PAL.d, 1, 'center');
+
+    if (shopMsg) {
+      ctx.globalAlpha = Math.min(1, shopMsg.t * 3);
+      drawTextShadow(ctx, shopMsg.text, cx, 142, shopMsg.color, 1, 'center');
+      ctx.globalAlpha = 1;
+    } else if (!petsOwned.has(k) && gems < p.gems) {
+      drawTextShadow(ctx, 'NEED ' + (p.gems - gems) + ' MORE ' + (p.gems - gems === 1 ? 'GEM' : 'GEMS'), cx, 142, PAL.o, 1, 'center');
+    } else if (petsOwned.has(k)) {
+      drawTextShadow(ctx, 'ONE PET AT A TIME', cx, 142, PAL.d, 1, 'center');
+    }
+    const b = BTN.shopAction;
+    if (k === petKey) drawButton(b, true, 'UNEQUIP');
+    else if (petsOwned.has(k)) drawButton(b, true, 'EQUIP');
+    else drawButton(b, true, 'BUY - ' + p.gems + ' GEMS');
   }
 
   function drawCharacter() {
@@ -3131,6 +3366,11 @@
     drawScaled(SPR.playerLegs[0], cx, ground, s);
     drawScaled(SPR.playerBody, cx, ground - 3 * s + bob, s);
     ctx.drawImage(w.spr, cx - 2 * s, ground - 6 * s + bob, w.spr.width * s, w.spr.height * s);
+    if (petKey) {
+      // The equipped pet hovers at the hero's shoulder, at 2x.
+      const f = PETS[petKey].spr[Math.floor(clock * 8) % 2];
+      ctx.drawImage(f, cx - 34 - f.width, 80 + Math.round(Math.sin(clock * 3) * 2), f.width * 2, f.height * 2);
+    }
     if (charFlash > 0) {
       ctx.fillStyle = PAL.y;
       dotRing(cx, 106, Math.round(18 + (0.3 - charFlash) * 90), 24);
