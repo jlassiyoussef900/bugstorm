@@ -33,8 +33,9 @@ Script order matters: `game.js` reads `SPR` and `PAL` at load time (for example 
 ### Game loop and state
 
 - `frame` runs on `requestAnimationFrame` with a variable timestep `dt` in seconds, clamped to 0.05. All speeds and timers are per second.
-- `state` is one of `title`, `play`, `pause`, `over`. `update(dt)` and `render()` both branch on it. `reset()` rebuilds all per-run state and starts wave 1.
-- `mouse.clicked` is a one-frame edge flag, cleared at the end of `update`. It drives start and restart; `mouse.down` drives continuous fire.
+- `state` is one of `lobby`, `play`, `pause`, `over`. `update(dt)` and `render()` both branch on it. The page opens in `lobby`. `startRun()` calls `reset()`, which rebuilds all per-run state and starts wave 1, and then switches to `play`. `toLobby()` records the best score first, so a run abandoned from the pause menu still counts.
+- `mouse.clicked` is a one-frame edge flag, cleared at the end of `update`; `mouse.down` drives continuous fire. Menu buttons are screen-space rectangles in the `BTN` table. `drawButton` draws one with a hover highlight, and `pressed(b)` is true on the frame it is clicked. The game-over buttons only respond after 0.7 s, so a shooting click at the moment of death can't hit one by accident.
+- `drawLobby` runs the cast in place by scrolling a 320-pixel strip of the floor that starts on a tile edge, so it wraps without a seam. It draws sprites at 2x and 3x with `drawScaled`, which uses whole-number scales only.
 - `hurtPlayer` can switch `state` to `over` in the middle of an `update` pass, which is why `update` rechecks `state === 'play'` before calling `updateWave`.
 - Losing window focus pauses the game and clears held keys.
 
