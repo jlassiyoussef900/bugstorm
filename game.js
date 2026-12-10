@@ -4381,7 +4381,7 @@
       } else if (has) {
         drawTextShadow(ctx, hov ? 'SELECT' : 'OWNED', c.x + 44, c.y + 39, PAL.g);
       } else if (promo < h.unlock) {
-        drawTextShadow(ctx, 'UNLOCK PREVIOUS SURVIVOR', c.x + 44, c.y + 35, PAL.o);
+        drawTextShadow(ctx, 'PROMOTE PREVIOUS SURVIVOR', c.x + 44, c.y + 35, PAL.o);
         drawTextShadow(ctx, 'TO UNLOCK', c.x + 44, c.y + 43, PAL.o);
       } else {
         drawButton(heroBuy(i, 'gold'), true, h.gold + ' GOLD');
