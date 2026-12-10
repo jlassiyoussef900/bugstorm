@@ -47,7 +47,7 @@ The game also pauses when the window loses focus.
 - **Lock-on (ultimate):** every bug you kill charges the meter beside the dash slot by its point value, so 300 points' worth fills it. When it flashes **READY**, press Q. For 6 seconds your hero locks onto the nearest bug on screen, aims and fires by himself, twice as fast as normal (on top of rapid fire), while you focus on moving and dashing. Red brackets mark the target and a yellow ring pulses around you. Kills during lock-on don't charge the next one, and the charge resets each run.
 - The game is played stage by stage. Each stage has 10 waves, and the 10th is the stage boss. Beat it to clear the stage and unlock the next one, then choose **NEXT STAGE** or go back to the lobby. In the lobby, use the arrows to pick any unlocked stage. Each stage starts with full hearts.
 - Each wave is bigger than the last, bugs spawn faster and move a little quicker. A wave ends when every bug is dead. Later stages start harder.
-- Killed bugs sometimes drop an orb. Brutes drop one far more often. Walk over an orb to collect it before it blinks out.
+- **Barrels** drop into the arena at random spots during a run, one every 5 to 9 seconds, up to 4 at a time. You can't walk through them, but any weapon breaks them (3 hits with the blaster). A broken barrel drops a power-up orb (40%), a heal (25%, only while you're hurt; otherwise you get a power-up instead) or nothing (35%). Walk over an orb to collect it before it blinks out. Bugs don't drop orbs.
 - Bugs drop gold coins: Grunts and Runners sometimes, Brutes always (3 to 5). Get close and coins fly to you. Your gold is kept between runs. It's shown in the top-right corner during a run and in the shop, where you spend it on weapons, and the game-over screen shows what you earned that run.
 - Every run earns experience (XP), and the further you get, the more you earn. Each wave you survive is worth more than the last, and later stages pay more per wave. Clearing a stage adds a bonus of 100 XP times the stage number, so clearing stage 2 is worth 200. You still keep the XP from a run you die in or leave from the pause menu.
 - Your level and XP bar are on the **CHARACTER** screen. After a run, a blinking **!** on the lobby's CHARACTER button means you have new XP. Open it and the XP you earned fills into the bar, and **LEVEL UP!** flashes when you reach a new level. Level 2 takes 100 XP, and each level after that needs 50 more than the one before.
@@ -57,7 +57,7 @@ The game also pauses when the window loses focus.
 
 | Orb | Effect |
 |---|---|
-| Green cross | Restores 1 heart. Only drops while you're hurt |
+| Green cross | Restores 1 heart. Barrels only drop it while you're hurt |
 | Yellow bolt | Rapid fire: shoot twice as fast for 8 s |
 | Purple fan | Triple shot: fires 3 at once for 8 s (3 extra pellets for the shotgun, a wider and longer swing for the sword) |
 | Blue arrows | Speed: move 40% faster for 8 s |
@@ -106,7 +106,7 @@ Wave 10 of each stage brings its boss instead of a swarm, with a health bar at t
 - **Charge:** a red dotted line marks where she'll rush.
 - **Brood call:** she summons grunts and runners around her.
 
-She blinks before each ability. Below half health she turns red, gets faster and fires double rings. Beating her is worth 500 points, 20 to 25 gold, 2 to 3 gems and 3 orbs, and clears the stage.
+She blinks before each ability. Below half health she turns red, gets faster and fires double rings. Beating her is worth 500 points, 20 to 25 gold and 2 to 3 gems, and clears the stage.
 
 ### Stage 2 boss: the Spore King
 
@@ -116,7 +116,7 @@ A giant toadstool beetle that rules the Toxic Mire. It's tougher than the Queen 
 - **Toxic lobs:** globs arc through the air toward you. Dotted green circles show where they'll land, and each leaves a **toxic pool** that hurts while you stand in it for a few seconds.
 - **Burrow:** it sinks underground, where bullets can't reach it, and an orange marker hunts you. When the marker turns red it has locked, so get out before the King erupts with a ring of spores.
 
-Below half health its cap turns orange and it gets faster, with a two-armed spiral and more globs. Beating it is worth 800 points, 30 to 35 gold, 3 to 4 gems and 3 orbs.
+Below half health its cap turns orange and it gets faster, with a two-armed spiral and more globs. Beating it is worth 800 points, 30 to 35 gold and 3 to 4 gems.
 
 ## Project layout
 
