@@ -183,12 +183,28 @@
   const STAGES = [
     {
       name: 'THE HIVE', boss: 'queen', bossHp: 150, diff: 0,
-      theme: { tiles: ['#262b44', '#242840', '#282d48', '#262b44'], line: '#1e2238', speck: '#333c57', wall: '#14162a', edge: '#566c86' },
+      theme: { tiles: ['#262b44', '#242840', '#282d48', '#262b44'], line: '#1e2238', speck: '#333c57', wall: '#14162a', edge: '#566c86',
+        rock: { top: '#5a4a6e', side: '#3d3150', hi: '#7f6c98', dark: '#2a2238', speck: '#ffcd75' } },
+      // Obstacles as [x, y, w, h] in 16px tiles. The arena is 40 x 22 tiles; the
+      // centre, where the hero starts, stays clear.
+      obstacles: [
+        [6, 4, 2, 2], [32, 4, 2, 2], [6, 16, 2, 2], [32, 16, 2, 2],
+        [13, 8, 1, 3], [26, 11, 1, 3], [18, 3, 4, 1], [18, 18, 4, 1],
+        [2, 10, 1, 2], [37, 10, 1, 2],
+      ],
     },
     {
       name: 'TOXIC MIRE', boss: 'spore', bossHp: 230, diff: 6,
       extra: { type: 'spitter', from: 2, rate: 0.05, max: 0.3 },
-      theme: { tiles: ['#1d3532', '#1b312e', '#203a36', '#1d3532'], line: '#152724', speck: '#2c5249', wall: '#0e1a18', edge: '#38b764' },
+      theme: { tiles: ['#1d3532', '#1b312e', '#203a36', '#1d3532'], line: '#152724', speck: '#2c5249', wall: '#0e1a18', edge: '#38b764',
+        rock: { top: '#46684f', side: '#2d4a37', hi: '#6a9a6e', dark: '#1b2e22', speck: '#38b764' } },
+      // The mire is more cluttered than the hive.
+      obstacles: [
+        [5, 3, 3, 2], [32, 3, 3, 2], [5, 17, 3, 2], [32, 17, 3, 2],
+        [12, 6, 2, 1], [26, 6, 2, 1], [12, 15, 2, 1], [26, 15, 2, 1],
+        [9, 10, 2, 2], [29, 10, 2, 2], [19, 2, 2, 2], [19, 18, 2, 2],
+        [16, 10, 1, 1], [23, 11, 1, 1],
+      ],
     },
   ];
 
@@ -532,6 +548,90 @@
     g.fillRect(WORLD_W - WALL, WALL - 1, 1, WORLD_H - WALL * 2 + 2);
   }
 
+  // ---------------------------------------------------------- obstacles
+  // Solid blocks from the stage's layout. Each is a footprint rectangle in world
+  // pixels that bugs, the hero, coins, bullets and enemy shots can't pass, drawn
+  // as a raised block (top face OBSTACLE_RISE pixels above its front face).
+  const OBSTACLE_RISE = 8;
+  let obstacles = [];
+
+  function buildObstacles(stage) {
+    const rock = stage.theme.rock;
+    obstacles = stage.obstacles.map(([tx, ty, tw, th]) => {
+      const o = { x: tx * 16, y: ty * 16, w: tw * 16, h: th * 16 };
+      const c = document.createElement('canvas');
+      c.width = o.w;
+      c.height = o.h + OBSTACLE_RISE; // drawn RISE pixels up, so its bottom meets the footprint's
+      const g = c.getContext('2d');
+      const top = o.h; // the top face is the footprint raised; the front face is below it
+      g.fillStyle = PAL.k;
+      g.fillRect(0, 0, o.w, c.height);
+      g.fillStyle = rock.top;
+      g.fillRect(1, 1, o.w - 2, top - 1);
+      g.fillStyle = rock.hi; // lit back and left edges
+      g.fillRect(1, 1, o.w - 2, 1);
+      g.fillRect(1, 1, 1, top - 1);
+      g.fillStyle = rock.side;
+      g.fillRect(1, top, o.w - 2, OBSTACLE_RISE - 1);
+      g.fillStyle = rock.dark; // the crease where top meets front
+      g.fillRect(1, top, o.w - 2, 1);
+      // Cracks down the front and chips on top.
+      for (let x = 3 + Math.floor(Math.random() * 4); x < o.w - 2; x += 4 + Math.floor(Math.random() * 6)) {
+        g.fillRect(x, top + 2, 1, 2 + Math.floor(Math.random() * 3));
+      }
+      for (let i = 0; i < (o.w * top) / 40; i++) {
+        g.fillStyle = Math.random() < 0.2 ? rock.speck : Math.random() < 0.5 ? rock.dark : rock.hi;
+        g.fillRect(3 + Math.floor(Math.random() * (o.w - 6)), 3 + Math.floor(Math.random() * (top - 5)), Math.random() < 0.5 ? 2 : 1, 1);
+      }
+      o.img = c;
+      return o;
+    });
+  }
+
+  // Pushes a circle at (x, y) with radius r out of one obstacle. Returns the new
+  // centre, or null if they don't touch.
+  function pushOut(o, x, y, r) {
+    const cx = Math.max(o.x, Math.min(o.x + o.w, x));
+    const cy = Math.max(o.y, Math.min(o.y + o.h, y));
+    const dx = x - cx;
+    const dy = y - cy;
+    const d2 = dx * dx + dy * dy;
+    if (d2 >= r * r) return null;
+    if (d2 > 0) {
+      const d = Math.sqrt(d2);
+      return { x: cx + (dx / d) * r, y: cy + (dy / d) * r };
+    }
+    // The centre is inside: leave by the nearest side.
+    const sides = [[x - o.x, o.x - r, y], [o.x + o.w - x, o.x + o.w + r, y], [y - o.y, x, o.y - r], [o.y + o.h - y, x, o.y + o.h + r]];
+    sides.sort((a, b) => a[0] - b[0]);
+    return { x: sides[0][1], y: sides[0][2] };
+  }
+
+  // Moves a thing (anything with x and y) out of every obstacle; oy shifts the
+  // circle down to its feet. Returns the last obstacle it touched, or null.
+  function collide(t, r, oy = 0) {
+    let hit = null;
+    for (const o of obstacles) {
+      const p = pushOut(o, t.x, t.y + oy, r);
+      if (!p) continue;
+      t.x = p.x;
+      t.y = p.y - oy;
+      hit = o;
+    }
+    return hit;
+  }
+
+  // Is a point inside an obstacle? lift grows each block upward, so shots that
+  // visually hit its top face are stopped too.
+  function solidAt(x, y, lift = 0) {
+    return obstacles.some((o) => x >= o.x && x < o.x + o.w && y >= o.y - lift && y < o.y + o.h);
+  }
+
+  function drawObstacleShadows() {
+    ctx.fillStyle = 'rgba(0,0,0,0.3)';
+    for (const o of obstacles) ctx.fillRect(o.x + 2, o.y + o.h, o.w, 3);
+  }
+
   // Top-left corner of the view, in world coordinates.
   const cam = { x: 0, y: 0 };
   const CAMERA_FOLLOW = 10; // higher sticks tighter to the player
@@ -823,6 +923,7 @@
   }
 
   function reset() {
+    buildObstacles(STAGES[stageIdx]);
     player = {
       x: WORLD_W / 2, y: WORLD_H / 2, hp: maxHp(), maxHp: maxHp(),
       t: 0, moving: false, aim: 0,
@@ -1219,6 +1320,12 @@
     if (dy > 0) len = Math.min(len, (WORLD_H - WALL - y) / dy);
     if (dy < 0) len = Math.min(len, (WALL - y) / dy);
     len = Math.max(0, len);
+    for (let t = 2; t < len; t += 2) {
+      if (solidAt(x + dx * t, y + dy * t, 4)) {
+        len = t; // the beam stops at the first block
+        break;
+      }
+    }
     for (let j = enemies.length - 1; j >= 0; j--) {
       const e = enemies[j];
       if (e.hidden) continue;
@@ -1343,6 +1450,7 @@
       }
       c.x = Math.min(WORLD_W - WALL - 4, Math.max(WALL + 4, c.x + c.vx * dt));
       c.y = Math.min(WORLD_H - WALL - 4, Math.max(WALL + 4, c.y + c.vy * dt));
+      collide(c, 3);
     }
   }
 
@@ -1367,6 +1475,7 @@
       const y = WALL + 20 + Math.random() * (WORLD_H - 2 * WALL - 36);
       if (Math.hypot(x - player.x, y - player.y) < 50) continue;
       if (barrels.some((b) => Math.hypot(b.x - x, b.y - y) < 24)) continue;
+      if (obstacles.some((o) => pushOut(o, x, y, 16))) continue;
       barrels.push({ x, y, hp: BARREL_HP, t: 0, flash: 0, shake: 0 });
       return;
     }
@@ -1616,6 +1725,7 @@
       p.y += (dy / l) * speed * dt;
     }
     for (const b of BUFFS) p.buffs[b] = Math.max(0, p.buffs[b] - dt);
+    collide(p, PLAYER_RADIUS, 3); // the hero's feet can't enter a block
     p.x = Math.min(WORLD_W - WALL - 6, Math.max(WALL + 6, p.x));
     p.y = Math.min(WORLD_H - WALL - 7, Math.max(WALL + 9, p.y));
     p.t += dt;
@@ -1655,6 +1765,12 @@
           break;
         }
         if (dead) break;
+        if (solidAt(b.x, b.y, 4)) {
+          if (b.rocket) explode(b.x, b.y, b.dmg, b.blast, b.kb);
+          else burst(b.x, b.y, PAL.l, 3, 40);
+          dead = true;
+          break;
+        }
         const bar = barrelsNear(b.x, b.y, 1.5)[0];
         if (bar) {
           if (b.rocket) explode(b.x, b.y, b.dmg, b.blast, b.kb);
@@ -1705,7 +1821,12 @@
         continue;
       }
       // Head for the player with a slight weave so they feel alive.
-      const a = Math.atan2(p.y - e.y, p.x - e.x) + Math.sin(e.t * 3) * 0.35;
+      // While detouring round a block, they veer off to one side for a moment.
+      let a = Math.atan2(p.y - e.y, p.x - e.x) + Math.sin(e.t * 3) * 0.35;
+      if (e.detour > 0) {
+        e.detour -= dt;
+        a += e.dside * 1.3;
+      }
       e.x += (Math.cos(a) * e.speed + e.kx) * dt;
       e.y += (Math.sin(a) * e.speed + e.ky) * dt;
       const damp = Math.exp(-10 * dt);
@@ -1734,6 +1855,30 @@
         a.y -= (dy / d) * pa;
         b.x += (dx / d) * pb;
         b.y += (dy / d) * pb;
+      }
+    }
+
+    // Blocks are solid for every bug on the ground.
+    for (const e of enemies) {
+      if (e.hidden) continue;
+      const o = collide(e, e.type.r * 0.8);
+      if (!o) continue;
+      if (e.type.boss) {
+        if (e.ai.mode === 'dash') {
+          // The queen slams into a block like into a wall.
+          e.ai.mode = 'recover';
+          e.ai.t = 0.8;
+          shake = Math.max(shake, 6);
+          burst(e.x, e.y, PAL.l, 12, 90);
+        }
+      } else if (!(e.detour > 0)) {
+        // Steer round the side of the block that is nearer the hero's direction.
+        const hx = p.x - e.x;
+        const hy = p.y - e.y;
+        const ox = o.x + o.w / 2 - e.x;
+        const oy = o.y + o.h / 2 - e.y;
+        e.dside = hx * oy - hy * ox > 0 ? -1 : 1;
+        e.detour = 0.45;
       }
     }
 
@@ -2124,7 +2269,7 @@
       s.t += dt;
       s.x += s.vx * dt;
       s.y += s.vy * dt;
-      const inWall = s.x < WALL || s.x > WORLD_W - WALL || s.y < WALL || s.y > WORLD_H - WALL;
+      const inWall = s.x < WALL || s.x > WORLD_W - WALL || s.y < WALL || s.y > WORLD_H - WALL || solidAt(s.x, s.y, 4);
       if (inWall || s.t > SHOT_LIFE) {
         if (inWall) burst(s.x, s.y, PAL.g, 2, 30);
         shots.splice(i, 1);
@@ -2740,15 +2885,18 @@
     drawPools();
     drawChargeWarning();
     drawSporeWarnings();
+    drawObstacleShadows();
 
     // Depth-sort so things lower on screen overlap things higher up.
     const things = enemies.map((e) => ({ y: e.y + e.type.r, e }));
     for (const b of barrels) things.push({ y: b.y + 5, b });
+    for (const o of obstacles) things.push({ y: o.y + o.h, o });
     if (state !== 'over') things.push({ y: player.y + 5, p: player });
     things.sort((a, b) => a.y - b.y);
     for (const t of things) {
       if (t.p) drawPlayer(t.p);
       else if (t.b) drawBarrel(t.b);
+      else if (t.o) ctx.drawImage(t.o.img, t.o.x, t.o.y - OBSTACLE_RISE);
       else drawEnemy(t.e);
     }
     drawPet(); // it flies, so it goes over everything on the ground
