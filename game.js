@@ -39,12 +39,26 @@
   const COIN_MAGNET = 28; // coins closer than this fly to the player
   const COIN_PULL = 260; // pull acceleration, pixels per second squared
 
+  // Boss: every BOSS_EVERY-th wave is the Hive Queen alone (plus what she summons).
+  const BOSS_EVERY = 10;
+  const BOSS_NAME = 'HIVE QUEEN';
+  const BOSS_DROPS = 3; // pickups left when she dies
+  const SHOT_SPEED = 70; // her acid projectiles
+  const SHOT_LIFE = 5;
+  const DASH_SPEED = 230;
+
   // drop: chance that a kill leaves a pickup.
   // gold: [chance, min coins, max coins] dropped on death.
+  // mass: weight when bugs push apart (default 1). kb: knockback taken (default 1).
   const TYPES = {
     grunt: { spr: SPR.grunt, hp: 2, speed: 32, r: 5, score: 10, color: PAL.r, fps: 6, drop: 0.06, gold: [0.3, 1, 1] },
     runner: { spr: SPR.runner, hp: 1, speed: 62, r: 4, score: 15, color: PAL.o, fps: 12, drop: 0.08, gold: [0.4, 1, 1] },
     brute: { spr: SPR.brute, hp: 6, speed: 20, r: 8, score: 40, color: PAL.b, fps: 4, drop: 0.4, gold: [1, 3, 5] },
+    // hp is per BOSS_EVERY waves: 150 on wave 10, 300 on wave 20, and so on.
+    queen: {
+      spr: SPR.queen, rage: SPR.queenRage, hp: 150, speed: 18, r: 12, score: 500, color: PAL.p, fps: 4,
+      drop: 0, gold: [1, 20, 25], boss: true, mass: 20, kb: 0.08,
+    },
   };
 
   // heal restores a heart; the others are timed power-ups kept in player.buffs.
@@ -139,6 +153,22 @@
     },
     power: () => tone('square', 330, 990, 0.18, 0.05),
     coin: () => tone('square', 1320, 1760, 0.06, 0.03),
+    roar: () => {
+      tone('sawtooth', 120, 40, 0.7, 0.12);
+      tone('square', 90, 30, 0.7, 0.05, 0.05);
+    },
+    spit: () => tone('triangle', 620, 180, 0.18, 0.06),
+    dash: () => tone('sawtooth', 180, 620, 0.25, 0.06),
+    summon: () => {
+      tone('square', 260, 520, 0.15, 0.05);
+      tone('square', 390, 780, 0.15, 0.05, 0.12);
+    },
+    bossDie: () => {
+      tone('sawtooth', 300, 30, 1.2, 0.12);
+      tone('square', 520, 520, 0.12, 0.06, 0.3);
+      tone('square', 660, 660, 0.12, 0.06, 0.45);
+      tone('square', 880, 880, 0.3, 0.06, 0.6);
+    },
     over: () => {
       tone('square', 330, 330, 0.18, 0.07);
       tone('square', 247, 247, 0.18, 0.07, 0.2);
@@ -217,6 +247,7 @@
   // -------------------------------------------------------------- state
   let state = 'lobby'; // lobby | play | pause | over
   let player, bullets, enemies, particles, pickups, coins;
+  let shots; // enemy projectiles (the queen's acid)
   let runGold = 0; // coins collected this run
   let score, wave, toSpawn, spawnT, spawnGap, restT, bannerT;
   let shake = 0;
@@ -249,6 +280,7 @@
     particles = [];
     pickups = [];
     coins = [];
+    shots = [];
     runGold = 0;
     score = 0;
     shake = 0;
@@ -266,6 +298,11 @@
     restT = 2;
     bannerT = 2;
     sfx.wave();
+    if (n % BOSS_EVERY === 0) {
+      toSpawn = 0; // the queen comes alone
+      bannerT = 3;
+      spawnBoss();
+    }
   }
 
   function startRun() {
@@ -312,8 +349,33 @@
     return 'grunt';
   }
 
+  function spawnEnemyAt(name, x, y) {
+    const type = TYPES[name];
+    const e = {
+      type, x, y,
+      hp: type.hp,
+      speed: type.speed * (1 + Math.min(0.5, wave * 0.03)),
+      t: Math.random() * 10,
+      flash: 0, kx: 0, ky: 0,
+    };
+    enemies.push(e);
+    return e;
+  }
+
+  function spawnBoss() {
+    // Enter from above the view, roughly where the player is looking.
+    const e = spawnEnemyAt('queen', cam.x + W / 2, cam.y - 20);
+    e.hp = e.maxHp = TYPES.queen.hp * (wave / BOSS_EVERY);
+    e.shownHp = e.hp; // trails behind hp on the health bar
+    e.speed = TYPES.queen.speed;
+    e.enraged = false;
+    e.inside = false; // clamped to the arena only once she has walked in
+    e.ai = { mode: 'walk', t: 2.5, act: null, last: null };
+    sfx.roar();
+    shake = 8;
+  }
+
   function spawnEnemy() {
-    const type = TYPES[pickType()];
     // Spawn just outside the view, so bugs still pour in from the screen edges.
     const m = 12;
     let x, y;
@@ -323,15 +385,7 @@
       case 2: x = -m; y = Math.random() * H; break;
       default: x = W + m; y = Math.random() * H;
     }
-    x += cam.x;
-    y += cam.y;
-    enemies.push({
-      type, x, y,
-      hp: type.hp,
-      speed: type.speed * (1 + Math.min(0.5, wave * 0.03)),
-      t: Math.random() * 10,
-      flash: 0, kx: 0, ky: 0,
-    });
+    spawnEnemyAt(pickType(), x + cam.x, y + cam.y);
   }
 
   function burst(x, y, color, n, speed) {
@@ -393,6 +447,13 @@
     shake = Math.max(shake, e.type.r > 6 ? 4 : 2);
     sfx.kill();
     if (Math.random() < e.type.drop) dropPickup(e.x, e.y);
+    if (e.type.boss) {
+      for (let i = 0; i < BOSS_DROPS; i++) dropPickup(e.x + (i - 1) * 14, e.y + 6);
+      for (let i = 0; i < 3; i++) burst(e.x, e.y, [PAL.p, PAL.r, PAL.y][i], 24, 160);
+      shots.length = 0; // her acid dissolves with her
+      shake = 12;
+      sfx.bossDie();
+    }
     const [chance, min, max] = e.type.gold;
     if (Math.random() < chance) {
       const n = min + Math.floor(Math.random() * (max - min + 1));
@@ -502,8 +563,9 @@
       const dy = e.y - p.y;
       const d = Math.hypot(dx, dy) || 1;
       if (d < 40) {
-        e.kx += (dx / d) * 160;
-        e.ky += (dy / d) * 160;
+        const kb = e.type.kb ?? 1;
+        e.kx += (dx / d) * 160 * kb;
+        e.ky += (dy / d) * 160 * kb;
       }
     }
     if (p.hp <= 0) {
@@ -566,9 +628,12 @@
           const ey = e.y - b.y;
           if (ex * ex + ey * ey > r * r) continue;
           e.hp--;
-          e.flash = 0.08;
-          e.kx += b.vx * 0.25;
-          e.ky += b.vy * 0.25;
+          // The boss takes a constant stream of hits; a short flash keeps her
+          // sprite visible and leaves the long ability-warning blink readable.
+          e.flash = e.type.boss ? 0.025 : 0.08;
+          const kb = e.type.kb ?? 1;
+          e.kx += b.vx * 0.25 * kb;
+          e.ky += b.vy * 0.25 * kb;
           burst(b.x, b.y, PAL.y, 3, 50);
           if (e.hp <= 0) {
             enemies.splice(j, 1);
@@ -591,6 +656,10 @@
     for (const e of enemies) {
       e.t += dt;
       e.flash -= dt;
+      if (e.type.boss) {
+        updateBoss(e, dt);
+        continue;
+      }
       // Head for the player with a slight weave so they feel alive.
       const a = Math.atan2(p.y - e.y, p.x - e.x) + Math.sin(e.t * 3) * 0.35;
       e.x += (Math.cos(a) * e.speed + e.kx) * dt;
@@ -610,12 +679,16 @@
         const min = a.type.r + b.type.r;
         const d2 = dx * dx + dy * dy;
         if (d2 >= min * min || d2 === 0) continue;
+        // Split the overlap by mass, so the heavy queen shoulders small bugs aside.
         const d = Math.sqrt(d2);
-        const push = (min - d) / 2;
-        a.x -= (dx / d) * push;
-        a.y -= (dy / d) * push;
-        b.x += (dx / d) * push;
-        b.y += (dy / d) * push;
+        const ma = a.type.mass ?? 1;
+        const mb = b.type.mass ?? 1;
+        const pa = ((min - d) * mb) / (ma + mb);
+        const pb = ((min - d) * ma) / (ma + mb);
+        a.x -= (dx / d) * pa;
+        a.y -= (dy / d) * pa;
+        b.x += (dx / d) * pb;
+        b.y += (dy / d) * pb;
       }
     }
 
@@ -628,6 +701,156 @@
           hurtPlayer();
           break;
         }
+      }
+    }
+  }
+
+  // ------------------------------------------------------------ the boss
+  // The queen walks toward the player, then winds up one of three abilities
+  // (never the same twice in a row): an acid ring, a charge, or a brood call.
+  // Below half health she enrages: faster, double rings, bigger broods.
+  const BOSS_WINDUP = { volley: 0.6, charge: 0.8, summon: 0.7 };
+
+  function updateBoss(e, dt) {
+    const p = player;
+    const ai = e.ai;
+    const rage = e.enraged ? 1.4 : 1;
+    if (!e.enraged && e.hp <= e.maxHp / 2) {
+      e.enraged = true;
+      burst(e.x, e.y, PAL.r, 30, 140);
+      shake = 8;
+      sfx.roar();
+    }
+    e.shownHp = Math.max(e.hp, e.shownHp - e.maxHp * 0.4 * dt);
+
+    const dx = p.x - e.x;
+    const dy = p.y - e.y;
+    const d = Math.hypot(dx, dy) || 1;
+    let vx = 0;
+    let vy = 0;
+    ai.t -= dt;
+
+    if (ai.mode === 'walk') {
+      vx = (dx / d) * e.speed * rage;
+      vy = (dy / d) * e.speed * rage;
+      // Only start an ability once she is clearly on screen (below the HUD),
+      // so it can be seen and dodged.
+      const onScreen = e.x > cam.x + 20 && e.x < cam.x + W - 20 && e.y > cam.y + 36 && e.y < cam.y + H - 16;
+      if (ai.t <= 0 && e.inside && onScreen) {
+        const options = ['volley', 'charge', 'summon'].filter((a) => a !== ai.last);
+        ai.act = ai.last = options[Math.floor(Math.random() * options.length)];
+        ai.mode = 'windup';
+        ai.t = BOSS_WINDUP[ai.act] / rage;
+      }
+    } else if (ai.mode === 'windup') {
+      e.flash = Math.floor(ai.t * 12) % 2 ? 0.05 : 0; // blink as a warning
+      if (ai.t <= 0) {
+        if (ai.act === 'volley') {
+          fireRing(e, e.enraged ? 16 : 12, Math.random());
+          ai.mode = e.enraged ? 'volley2' : 'recover';
+          ai.t = e.enraged ? 0.35 : 0.6;
+        } else if (ai.act === 'charge') {
+          // Lock on to where the player is now; the telegraph line showed it.
+          ai.vx = (dx / d) * DASH_SPEED * (e.enraged ? 1.15 : 1);
+          ai.vy = (dy / d) * DASH_SPEED * (e.enraged ? 1.15 : 1);
+          ai.mode = 'dash';
+          ai.t = 0.9;
+          sfx.dash();
+        } else {
+          summonBrood(e, e.enraged ? 6 : 4);
+          ai.mode = 'recover';
+          ai.t = 0.6;
+        }
+      }
+    } else if (ai.mode === 'volley2') {
+      if (ai.t <= 0) {
+        fireRing(e, 16, Math.random());
+        ai.mode = 'recover';
+        ai.t = 0.6;
+      }
+    } else if (ai.mode === 'dash') {
+      vx = ai.vx;
+      vy = ai.vy;
+      if (Math.random() < 0.5) burst(e.x, e.y + 8, PAL.d, 1, 30);
+      if (ai.t <= 0) {
+        ai.mode = 'recover';
+        ai.t = 0.6;
+      }
+    } else if (ai.mode === 'recover' && ai.t <= 0) {
+      ai.mode = 'walk';
+      ai.t = (1.8 + Math.random() * 1.2) / rage;
+    }
+
+    e.x += (vx + e.kx) * dt;
+    e.y += (vy + e.ky) * dt;
+    const damp = Math.exp(-10 * dt);
+    e.kx *= damp;
+    e.ky *= damp;
+
+    const r = e.type.r;
+    const lo = { x: WALL + r, y: WALL + r };
+    const hi = { x: WORLD_W - WALL - r, y: WORLD_H - WALL - r };
+    if (!e.inside) {
+      e.inside = e.x >= lo.x && e.x <= hi.x && e.y >= lo.y && e.y <= hi.y;
+    } else {
+      const cx = Math.min(hi.x, Math.max(lo.x, e.x));
+      const cy = Math.min(hi.y, Math.max(lo.y, e.y));
+      if (ai.mode === 'dash' && (cx !== e.x || cy !== e.y)) {
+        // Slammed into a wall: stop the charge with a thud.
+        ai.mode = 'recover';
+        ai.t = 0.8;
+        shake = Math.max(shake, 6);
+        burst(cx, cy, PAL.l, 12, 90);
+      }
+      e.x = cx;
+      e.y = cy;
+    }
+  }
+
+  function fireRing(e, n, offset) {
+    const speed = SHOT_SPEED * (e.enraged ? 1.2 : 1);
+    for (let i = 0; i < n; i++) {
+      const a = offset + (i / n) * Math.PI * 2;
+      shots.push({
+        x: e.x + Math.cos(a) * 10, y: e.y + Math.sin(a) * 10,
+        vx: Math.cos(a) * speed, vy: Math.sin(a) * speed, t: 0,
+      });
+    }
+    burst(e.x, e.y, PAL.g, 10, 60);
+    sfx.spit();
+  }
+
+  function summonBrood(e, n) {
+    for (let i = 0; i < n && enemies.length < MAX_ENEMIES; i++) {
+      const a = (i / n) * Math.PI * 2 + Math.random() * 0.5;
+      const m = spawnEnemyAt(Math.random() < 0.5 ? 'grunt' : 'runner', e.x + Math.cos(a) * 20, e.y + Math.sin(a) * 20);
+      m.kx = Math.cos(a) * 140; // fling them outward
+      m.ky = Math.sin(a) * 140;
+      burst(m.x, m.y, PAL.p, 6, 50);
+    }
+    sfx.summon();
+  }
+
+  function updateShots(dt) {
+    const p = player;
+    const r = PLAYER_RADIUS + 2;
+    for (let i = shots.length - 1; i >= 0; i--) {
+      const s = shots[i];
+      s.t += dt;
+      s.x += s.vx * dt;
+      s.y += s.vy * dt;
+      const inWall = s.x < WALL || s.x > WORLD_W - WALL || s.y < WALL || s.y > WORLD_H - WALL;
+      if (inWall || s.t > SHOT_LIFE) {
+        if (inWall) burst(s.x, s.y, PAL.g, 2, 30);
+        shots.splice(i, 1);
+        continue;
+      }
+      const dx = s.x - p.x;
+      const dy = s.y - p.y;
+      if (p.inv <= 0 && dx * dx + dy * dy < r * r) {
+        shots.splice(i, 1);
+        hurtPlayer();
+        if (state !== 'play') return;
       }
     }
   }
@@ -689,6 +912,7 @@
       updatePickups(dt);
       updateCoins(dt);
       updateEnemies(dt);
+      if (state === 'play') updateShots(dt);
       updateParticles(dt);
       if (state === 'play') updateWave(dt);
       updateDecals(dt);
@@ -725,7 +949,7 @@
   }
 
   function drawEnemy(e) {
-    const set = e.type.spr;
+    const set = e.enraged && e.type.rage ? e.type.rage : e.type.spr;
     const frame = Math.floor(e.t * e.type.fps) % 2;
     const img = (e.flash > 0 ? set.flash : set.frames)[frame];
     drawShadow(e.x, e.y + img.height / 2 - 2, img.width - 2);
@@ -845,6 +1069,7 @@
     ctx.drawImage(decals, 0, 0);
     drawCoins();
     drawPickups(); // on the floor, under everything that walks
+    drawChargeWarning();
 
     // Depth-sort so things lower on screen overlap things higher up.
     const things = enemies.map((e) => ({ y: e.y + e.type.r, e }));
@@ -856,7 +1081,57 @@
     }
 
     drawBullets();
+    drawShots();
     drawParticles();
+  }
+
+  // While the queen winds up a charge, a dotted red line shows where she will go.
+  function drawChargeWarning() {
+    for (const e of enemies) {
+      if (!e.ai || e.ai.mode !== 'windup' || e.ai.act !== 'charge') continue;
+      const dx = player.x - e.x;
+      const dy = player.y - e.y;
+      const d = Math.hypot(dx, dy) || 1;
+      ctx.fillStyle = PAL.r;
+      ctx.globalAlpha = Math.floor(clock * 10) % 2 ? 0.9 : 0.5;
+      for (let s = 14; s < d + 20; s += 6) {
+        ctx.fillRect(Math.round(e.x + (dx / d) * s) - 1, Math.round(e.y + (dy / d) * s) - 1, 2, 2);
+      }
+      ctx.globalAlpha = 1;
+    }
+  }
+
+  function drawShots() {
+    for (const s of shots) {
+      const x = Math.round(s.x);
+      const y = Math.round(s.y);
+      ctx.fillStyle = PAL.k;
+      ctx.fillRect(x - 2, y - 1, 5, 3);
+      ctx.fillRect(x - 1, y - 2, 3, 5);
+      ctx.fillStyle = Math.floor((clock + s.t) * 8) % 2 ? PAL.g : PAL.v;
+      ctx.fillRect(x - 1, y - 1, 3, 3);
+      ctx.fillStyle = PAL.w;
+      ctx.fillRect(x - 1, y - 1, 1, 1);
+    }
+  }
+
+  function drawBossBar() {
+    const e = enemies.find((q) => q.type.boss);
+    if (!e) return;
+    const x = W / 2 - 70;
+    const y = 19;
+    const w = 140;
+    drawTextShadow(ctx, BOSS_NAME, W / 2, 12, e.enraged ? PAL.o : PAL.l, 1, 'center');
+    ctx.fillStyle = PAL.k;
+    ctx.fillRect(x - 1, y - 1, w + 2, 6);
+    ctx.fillStyle = PAL.D;
+    ctx.fillRect(x, y, w, 4);
+    ctx.fillStyle = PAL.w; // recent damage, draining away
+    ctx.fillRect(x, y, Math.ceil((w * e.shownHp) / e.maxHp), 4);
+    ctx.fillStyle = e.enraged ? PAL.o : PAL.r;
+    ctx.fillRect(x, y, Math.ceil((w * e.hp) / e.maxHp), 4);
+    ctx.fillStyle = PAL.k; // tick at the enrage threshold
+    ctx.fillRect(x + w / 2, y, 1, 4);
   }
 
   function drawHud() {
@@ -884,8 +1159,10 @@
     if (bannerT > 0 && state === 'play') {
       ctx.globalAlpha = Math.min(1, bannerT * 2);
       drawTextShadow(ctx, 'WAVE ' + wave, W / 2, 46, PAL.y, 3, 'center');
+      if (wave % BOSS_EVERY === 0) drawTextShadow(ctx, 'THE ' + BOSS_NAME + ' AWAKENS', W / 2, 68, PAL.r, 1, 'center');
       ctx.globalAlpha = 1;
     }
+    drawBossBar();
     if (muted) drawTextShadow(ctx, 'MUTED', 4, H - 9, PAL.d);
   }
 
