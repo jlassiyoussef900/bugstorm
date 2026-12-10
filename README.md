@@ -12,7 +12,7 @@ A top-down, wave-based arena shooter in pixel art. Bugs pour in from every edge 
 
 | The lobby | A stage 1 swarm |
 |---|---|
-| ![The lobby, with the hero running from the bugs and the stage picker](media/lobby.png) | ![A brute coming round a stone pillar toward the player in the Hive](media/gameplay.png) |
+| ![The lobby, with the hero running from the bugs and the stage picker](media/lobby.png) | ![The Hive: runners and a brute closing in between stone pillars, honey pools and an egg sac](media/gameplay.png) |
 | **Stage 1 boss: the Hive Queen** | **Stage 2 boss: the Spore King** |
 | ![The Hive Queen firing a ring of acid](media/hive-queen.png) | ![The Spore King erupting beside its toxic pools](media/spore-king.png) |
 
@@ -52,6 +52,9 @@ The game also pauses when the window loses focus.
 - The game is played stage by stage. Each stage has 10 waves, and the 10th is the stage boss. Beat it to clear the stage and unlock the next one, then choose **NEXT STAGE** or go back to the lobby. In the lobby, use the arrows to pick any unlocked stage. Each stage starts with full hearts.
 - Each wave is bigger than the last, bugs spawn faster and move a little quicker. A wave ends when every bug is dead. Later stages start harder.
 - **Obstacles:** each arena has solid stone blocks in a fixed layout. Neither you nor the bugs can walk through them, so they break up your escape routes. They also block bullets, railgun beams and enemy acid, so you can take cover behind them, but so can the bugs. Bugs steer round a block when they bump into it, and a charging Hive Queen that slams into one is stunned as if she hit the wall. The Spore King's lobbed globs fly over them.
+- **Hive hazards** (The Hive):
+  - **Honey pools** are four sticky amber puddles that slow you to about half speed, like the Mire's sludge. A dash crosses at full speed.
+  - **Egg sacs** are four clusters of pale eggs. While a wave is still pouring in, each sac now and then swells, wobbles and flashes white for about a second and a half, then hatches 2 runners. Shoot or slash a sac (4 health) to destroy it first, for 5 points. A hatched or destroyed sac leaves a broken husk that grows back after 14 s. Sacs never hatch between waves or during the boss fight, and you can't walk through them.
 - **Toxic hazards** (Toxic Mire only):
   - **Sludge pits** are four pools of bubbling green muck. Wading through one slows you to about half speed, but a dash crosses at full speed.
   - **Gas vents** are four glowing cracks in the floor. Every 5 to 9 seconds a vent bubbles and flashes a dotted ring for about a second, then erupts in a toxic cloud. The cloud costs you a heart if you're inside it, and deals 2 damage to every bug caught in it, so luring a swarm over a vent pays off.
@@ -144,7 +147,7 @@ Pets are bought with gems on the **PETS** tab of the shop. You can have one pet 
 
 | Stage | Arena | Boss |
 |---|---|---|
-| 1. The Hive | Dark blue tiles and 10 purple stone pillars and walls | Hive Queen |
+| 1. The Hive | Dark blue tiles and 10 purple stone pillars and walls, with sticky honey pools and egg sacs that hatch runners | Hive Queen |
 | 2. Toxic Mire | Swampy green tiles crowded with 14 mossy blocks, with slowing sludge pits and erupting gas vents. Spitters, Hoppers and Bloaters take over from the Hive's bugs as the waves go on | Spore King |
 
 ### Stage 1 boss: the Hive Queen

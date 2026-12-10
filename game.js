@@ -198,6 +198,13 @@
         [13, 8, 1, 3], [26, 11, 1, 3], [18, 3, 4, 1], [18, 18, 4, 1],
         [2, 10, 1, 2], [37, 10, 1, 2],
       ],
+      // Sticky honey pools slow the hero; egg sacs hatch runners during a wave.
+      hazards: {
+        goo: { rim: '#4a2a10', base: '#b8741e', light: '#e0a040', speck: PAL.y, bubble: PAL.w },
+        sludge: [[200, 262, 24], [440, 92, 24], [560, 212, 20], [86, 140, 20]],
+        vents: [],
+        eggs: [[160, 202], [470, 300], [300, 108], [562, 122]],
+      },
     },
     {
       name: 'TOXIC MIRE', boss: 'spore', bossHp: 230, diff: 6,
@@ -221,6 +228,7 @@
       // Toxic hazards in world pixels: sludge pits [x, y, r] slow the hero; gas
       // vents [x, y] erupt now and then and hurt everything in the cloud.
       hazards: {
+        goo: { rim: '#0f241a', base: '#2b5a2e', light: '#3d7a3a', speck: PAL.g, bubble: PAL.v },
         sludge: [[150, 120, 26], [490, 250, 24], [400, 302, 26], [250, 58, 22]],
         vents: [[240, 214], [420, 136], [160, 300], [576, 124]],
       },
@@ -484,6 +492,13 @@
     },
     spit: () => tone('triangle', 620, 180, 0.18, 0.06),
     spitSmall: () => tone('triangle', 900, 300, 0.1, 0.035),
+    eggWarn: () => {
+      for (let i = 0; i < 3; i++) tone('triangle', 500 + i * 120, 700 + i * 120, 0.06, 0.025, i * 0.3);
+    },
+    hatch: () => {
+      tone('square', 700, 1400, 0.08, 0.04);
+      tone('sawtooth', 300, 90, 0.2, 0.05, 0.03);
+    },
     ventWarn: () => {
       for (let i = 0; i < 4; i++) tone('sine', 300 + i * 60, 200 + i * 40, 0.08, 0.025, i * 0.25);
     },
@@ -667,6 +682,17 @@
   const VENT_DMG = 2;
   let sludge = [];
   let vents = [];
+  let goo = null; // the sludge colours of this stage
+  // Egg sacs (the Hive): idle for EGG_IDLE seconds of active spawning, wobble for
+  // EGG_WARN, then hatch EGG_BROOD runners and leave a husk that regrows over
+  // EGG_REGROW. Shooting one (EGG_HP) before it hatches destroys it the same way.
+  const EGG_IDLE = [9, 15];
+  const EGG_WARN = 1.6;
+  const EGG_REGROW = 14;
+  const EGG_HP = 4;
+  const EGG_BROOD = 2;
+  const EGG_R = 7;
+  let eggs = [];
   const hazardLayer = offscreen(); // sludge, baked once per run
 
   function discOn(c, x, y, rad) {
@@ -678,20 +704,24 @@
 
   function buildHazards(stage) {
     const hz = stage.hazards || { sludge: [], vents: [] };
+    goo = hz.goo;
     sludge = hz.sludge.map(([x, y, rad]) => ({ x, y, r: rad }));
     vents = hz.vents.map(([x, y]) => ({ x, y, mode: 'idle', t: 2 + Math.random() * 6, hit: false }));
+    eggs = (hz.eggs || []).map(([x, y]) => ({
+      x, y, egg: true, hp: EGG_HP, mode: 'idle', t: EGG_IDLE[0] + Math.random() * (EGG_IDLE[1] - EGG_IDLE[0]), flash: 0, shake: 0,
+    }));
     const c = hazardLayer.getContext('2d');
     c.clearRect(0, 0, WORLD_W, WORLD_H);
     for (const s of sludge) {
       // A lumpy blob: a dark rim, the muck, and a few lighter swirls.
       const lumps = [[0, 0, s.r], [s.r * 0.5, s.r * 0.25, s.r * 0.6], [-s.r * 0.5, -s.r * 0.2, s.r * 0.55], [s.r * 0.1, -s.r * 0.45, s.r * 0.5]];
-      c.fillStyle = '#0f241a';
+      c.fillStyle = goo.rim;
       for (const [dx, dy, lr] of lumps) discOn(c, s.x + dx, s.y + dy, Math.round(lr) + 2);
-      c.fillStyle = '#2b5a2e';
+      c.fillStyle = goo.base;
       for (const [dx, dy, lr] of lumps) discOn(c, s.x + dx, s.y + dy, Math.round(lr));
-      c.fillStyle = '#3d7a3a';
+      c.fillStyle = goo.light;
       for (const [dx, dy, lr] of lumps) discOn(c, s.x + dx - 2, s.y + dy - 2, Math.round(lr * 0.55));
-      c.fillStyle = PAL.g;
+      c.fillStyle = goo.speck;
       for (let i = 0; i < s.r / 2; i++) {
         const a = Math.random() * Math.PI * 2;
         const d = Math.random() * s.r * 0.8;
@@ -745,9 +775,49 @@
         }
       }
     }
+    // Egg sacs only count down while the wave is still spawning (never on the boss wave).
+    const brooding = toSpawn > 0 && wave < WAVES_PER_STAGE;
+    for (const g of eggs) {
+      g.flash -= dt;
+      g.shake = Math.max(0, g.shake - dt * 8);
+      if (g.mode === 'husk') {
+        if ((g.t -= dt) <= 0) {
+          g.mode = 'idle';
+          g.hp = EGG_HP;
+          g.t = EGG_IDLE[0] + Math.random() * (EGG_IDLE[1] - EGG_IDLE[0]);
+        }
+        continue;
+      }
+      // The hero can't walk through a sac.
+      const dx = p.x - g.x;
+      const dy = p.y + 3 - g.y;
+      const d = Math.hypot(dx, dy) || 1;
+      if (d < EGG_R + PLAYER_RADIUS) {
+        p.x += (dx / d) * (EGG_R + PLAYER_RADIUS - d);
+        p.y += (dy / d) * (EGG_R + PLAYER_RADIUS - d);
+      }
+      if (g.mode === 'idle') {
+        if (brooding && (g.t -= dt) <= 0) {
+          g.mode = 'warn';
+          g.t = EGG_WARN;
+          if (Math.hypot(g.x - p.x, g.y - p.y) < 220) sfx.eggWarn();
+        }
+      } else if ((g.t -= dt) <= 0) {
+        // Hatch: a few runners burst out.
+        g.mode = 'husk';
+        g.t = EGG_REGROW;
+        burst(g.x, g.y, PAL.l, 12, 80);
+        burst(g.x, g.y, PAL.w, 5, 50);
+        sfx.hatch();
+        for (let i = 0; i < EGG_BROOD && enemies.length < MAX_ENEMIES; i++) {
+          spawnEnemyAt('runner', g.x + (i - (EGG_BROOD - 1) / 2) * 10, g.y + 4);
+        }
+      }
+    }
+
     // Muck splashes up round the hero's feet while wading.
     if (p.moving && !p.dash && inSludge(p.x, p.y + 4) && Math.random() < dt * 14) {
-      particles.push({ x: p.x + (Math.random() - 0.5) * 6, y: p.y + 5, vx: (Math.random() - 0.5) * 20, vy: -15 - Math.random() * 15, life: 0.3, max: 0.3, color: PAL.g, size: 1 });
+      particles.push({ x: p.x + (Math.random() - 0.5) * 6, y: p.y + 5, vx: (Math.random() - 0.5) * 20, vy: -15 - Math.random() * 15, life: 0.3, max: 0.3, color: goo.speck, size: 1 });
     }
   }
 
@@ -756,7 +826,7 @@
   function drawFloorHazards() {
     if (!sludge.length && !vents.length) return;
     ctx.drawImage(hazardLayer, 0, 0);
-    ctx.fillStyle = PAL.v;
+    ctx.fillStyle = goo.bubble;
     for (const s of sludge) {
       for (let i = 0; i < 3; i++) {
         const ph = (clock * 0.8 + i * 0.37 + s.x * 0.01) % 1;
@@ -808,6 +878,26 @@
       }
       ctx.globalAlpha = 1;
     }
+  }
+
+  // An egg sac: wobbling and pulsing while it is about to hatch, a husk afterwards
+  // that fades back in as it regrows.
+  function drawEgg(g) {
+    if (g.mode === 'husk') {
+      drawSprite(SPR.husk, g.x - 8, g.y - 8, false);
+      const k = 1 - g.t / EGG_REGROW; // regrowing: a faint new sac
+      if (k > 0.5) {
+        ctx.globalAlpha = (k - 0.5) * 0.8;
+        drawSprite(SPR.eggs, g.x - 8, g.y - 8, false);
+        ctx.globalAlpha = 1;
+      }
+      return;
+    }
+    const warn = g.mode === 'warn';
+    const wob = warn ? Math.round(Math.sin(clock * 40) * (1 + (1 - g.t / EGG_WARN))) : Math.round(g.shake * Math.sin(clock * 70));
+    drawShadow(g.x, g.y + 3, 14);
+    const lit = g.flash > 0 || (warn && Math.floor(g.t * 10) % 2 === 0);
+    drawSprite(lit ? SPR.eggsHit : SPR.eggs, g.x - 8 + wob, g.y - 8, false);
   }
 
   function drawObstacleShadows() {
@@ -1460,7 +1550,7 @@
       burst(e.x, e.y, PAL.w, 4, 70);
       hitEnemy(e, w.dmg * player.dmg, Math.cos(a) * w.kb, Math.sin(a) * w.kb);
     }
-    for (const b of barrels.slice().reverse()) if (inArc(b.x, b.y, BARREL_R)) hitBarrel(b, w.dmg * player.dmg);
+    for (const b of breakables().slice().reverse()) if (inArc(b.x, b.y, BARREL_R)) hitBarrel(b, w.dmg * player.dmg);
     let cut = 0;
     for (let i = shots.length - 1; i >= 0; i--) {
       const s = shots[i];
@@ -1531,7 +1621,7 @@
       burst(x + dx * t, y + dy * t, PAL.v, 4, 60);
       hitEnemy(e, w.dmg * player.dmg, dx * w.kb, dy * w.kb);
     }
-    for (const b of barrels.slice().reverse()) {
+    for (const b of breakables().slice().reverse()) {
       const t = Math.max(0, Math.min(len, (b.x - x) * dx + (b.y - y) * dy));
       if (Math.hypot(b.x - x - dx * t, b.y - y - dy * t) < BARREL_R + 2) hitBarrel(b, w.dmg * player.dmg);
     }
@@ -1675,7 +1765,7 @@
       if (Math.hypot(x - player.x, y - player.y) < 50) continue;
       if (barrels.some((b) => Math.hypot(b.x - x, b.y - y) < 24)) continue;
       if (obstacles.some((o) => pushOut(o, x, y, 16))) continue;
-      if (sludge.some((s) => Math.hypot(s.x - x, s.y - y) < s.r * 1.2 + 10) || vents.some((v) => Math.hypot(v.x - x, v.y - y) < VENT_R + 8)) continue;
+      if (sludge.some((s) => Math.hypot(s.x - x, s.y - y) < s.r * 1.2 + 10) || vents.some((v) => Math.hypot(v.x - x, v.y - y) < VENT_R + 8) || eggs.some((e) => Math.hypot(e.x - x, e.y - y) < 20)) continue;
       barrels.push({ x, y, hp: BARREL_HP, t: 0, flash: 0, shake: 0 });
       return;
     }
@@ -1725,6 +1815,7 @@
 
   // Any weapon damages barrels the same way it damages bugs.
   function hitBarrel(b, dmg) {
+    if (b.egg) return hitEgg(b, dmg);
     b.hp -= dmg;
     b.flash = 0.08;
     b.shake = 1;
@@ -1752,7 +1843,29 @@
 
   // Barrels touching a circle at (x, y) with radius r, newest first (safe to hit while iterating).
   function barrelsNear(x, y, r) {
-    return barrels.filter((b) => Math.hypot(b.x - x, b.y - y) < r + BARREL_R).reverse();
+    return breakables().filter((b) => Math.hypot(b.x - x, b.y - y) < r + BARREL_R).reverse();
+  }
+
+  // Everything weapons can break: barrels, and egg sacs that aren't husks.
+  function breakables() {
+    return eggs.length ? barrels.concat(eggs.filter((g) => g.mode !== 'husk')) : barrels;
+  }
+
+  function hitEgg(g, dmg) {
+    g.hp -= dmg;
+    g.flash = 0.08;
+    g.shake = 1;
+    if (g.hp > 0) {
+      sfx.barrelHit();
+      return;
+    }
+    g.mode = 'husk';
+    g.t = EGG_REGROW;
+    score += 5;
+    burst(g.x, g.y, PAL.y, 12, 80);
+    burst(g.x, g.y, PAL.l, 6, 60);
+    splat(g.x, g.y + 3, PAL.y, 4);
+    sfx.splash();
   }
 
   function collectPickup(k) {
@@ -3165,11 +3278,13 @@
     const things = enemies.map((e) => ({ y: e.y + e.type.r, e }));
     for (const b of barrels) things.push({ y: b.y + 5, b });
     for (const o of obstacles) things.push({ y: o.y + o.h, o });
+    for (const g of eggs) things.push({ y: g.y + 4, g });
     if (state !== 'over') things.push({ y: player.y + 5, p: player });
     things.sort((a, b) => a.y - b.y);
     for (const t of things) {
       if (t.p) drawPlayer(t.p);
       else if (t.b) drawBarrel(t.b);
+      else if (t.g) drawEgg(t.g);
       else if (t.o) ctx.drawImage(t.o.img, t.o.x, t.o.y - OBSTACLE_RISE);
       else drawEnemy(t.e);
     }
