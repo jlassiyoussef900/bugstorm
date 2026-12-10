@@ -101,6 +101,15 @@ const LAUNCHER = [
   '.k...k.........',
 ];
 
+// Grip, cross-guard and blade, laid out like the guns.
+const SWORD = [
+  '...k...........',
+  '.kkykkkkkkkkkk.',
+  'kppylllllllllwk',
+  '.kkykkkkkkkkkk.',
+  '...k...........',
+];
+
 // --------------------------------------------------------------- enemies
 const GRUNT_BODY = [
   '..kkkkkkkk..',
@@ -308,6 +317,7 @@ const SPR = {
   shotgun: makeSprite(SHOTGUN),
   railgun: makeSprite(RAILGUN),
   launcher: makeSprite(LAUNCHER),
+  sword: makeSprite(SWORD),
   grunt: makeEnemy(GRUNT),
   runner: makeEnemy(RUNNER),
   brute: makeEnemy(BRUTE),

@@ -87,6 +87,12 @@
       name: 'SHOTGUN', spr: SPR.shotgun, kind: 'bullet', cd: 0.6, dmg: 1, speed: 260, pellets: 6, cone: 0.5,
       jitter: 0.08, life: 0.3, kb: 0.2, muzzle: 12, shake: 3, sfx: 'shotgun', price: 120,
     },
+    // melee: hits every bug within `reach` across an `arc` (radians) in front,
+    // and cuts enemy shots out of the air.
+    sword: {
+      name: 'SWORD', spr: SPR.sword, kind: 'melee', cd: 0.32, dmg: 2, reach: 22, arc: 2.2, pellets: 1, cone: 0,
+      jitter: 0, kb: 220, muzzle: 12, shake: 2, sfx: 'swing', price: 150,
+    },
     launcher: {
       name: 'ROCKETS', spr: SPR.launcher, kind: 'rocket', cd: 0.85, dmg: 4, speed: 170, pellets: 1, cone: 0,
       jitter: 0.02, life: 2, kb: 200, blast: 26, muzzle: 13, shake: 2, sfx: 'rocket', price: 250,
@@ -99,6 +105,7 @@
   const WEAPON_ORDER = Object.keys(WEAPONS);
   const BEAM_TIME = 0.15; // seconds a railgun beam stays visible
   const BOOM_TIME = 0.25; // seconds a rocket blast stays visible
+  const SWING_TIME = 0.14; // seconds a sword swing takes to draw
 
   // The stages, in order. theme colours the floor; diff is added to the wave
   // number for spawn count, pacing, speed and enemy mix (see level()).
@@ -217,6 +224,8 @@
       tone('sawtooth', 140, 30, 0.45, 0.12);
       tone('square', 90, 40, 0.3, 0.06, 0.03);
     },
+    swing: () => tone('triangle', 420, 1100, 0.09, 0.06),
+    slice: () => tone('square', 1500, 700, 0.05, 0.03),
     rail: () => {
       tone('sawtooth', 1800, 180, 0.28, 0.06);
       tone('sine', 400, 1600, 0.12, 0.04);
@@ -426,6 +435,7 @@
       cd: 0, inv: 0, recoil: 0, flash: 0,
       buffs: { rapid: 0, spread: 0, speed: 0 }, // seconds left on each
       weapon: weaponKey,
+      swing: 0, swingDir: 1, slash: null, // sword: time left on the swing, its side, and the arc it covers
     };
     beams = [];
     booms = [];
@@ -670,6 +680,13 @@
     const mx = piv.x + Math.cos(p.aim) * w.muzzle;
     const my = piv.y + Math.sin(p.aim) * w.muzzle;
     const spread = p.buffs.spread > 0;
+    if (w.kind === 'melee') {
+      swingSword(w, spread);
+      p.cd = w.cd * (p.buffs.rapid > 0 ? RAPID_FACTOR : 1);
+      shake = Math.max(shake, w.shake);
+      sfx[w.sfx]();
+      return;
+    }
     let offsets = spread ? [-SPREAD_ANGLE, 0, SPREAD_ANGLE] : [0];
     if (w.pellets > 1) {
       const n = w.pellets + (spread ? 3 : 0);
@@ -698,6 +715,46 @@
     p.flash = 0.05;
     shake = Math.max(shake, w.shake);
     sfx[w.sfx]();
+  }
+
+  // Sword: one swing hits every bug whose circle reaches into the arc in front
+  // of the player, and destroys enemy shots inside it. Triple shot makes the
+  // arc wider and longer. Swings alternate sides.
+  function swingSword(w, spread) {
+    const p = player;
+    const piv = gunPivot();
+    const arc = w.arc * (spread ? 1.5 : 1);
+    const reach = w.reach + (spread ? 8 : 0);
+    // Is (x, y), with radius r, inside the arc?
+    const inArc = (x, y, r) => {
+      const dx = x - piv.x;
+      const dy = y - piv.y;
+      const d = Math.hypot(dx, dy);
+      if (d > reach + r) return false;
+      if (d < r + 4) return true; // overlapping the player: always hit
+      let da = Math.atan2(dy, dx) - p.aim;
+      da = Math.atan2(Math.sin(da), Math.cos(da)); // wrap to -PI..PI
+      return Math.abs(da) <= arc / 2 + Math.asin(Math.min(1, r / d));
+    };
+    for (let j = enemies.length - 1; j >= 0; j--) {
+      const e = enemies[j];
+      if (e.hidden || !inArc(e.x, e.y, e.type.r)) continue;
+      const a = Math.atan2(e.y - piv.y, e.x - piv.x);
+      burst(e.x, e.y, PAL.w, 4, 70);
+      hitEnemy(e, w.dmg, Math.cos(a) * w.kb, Math.sin(a) * w.kb);
+    }
+    let cut = 0;
+    for (let i = shots.length - 1; i >= 0; i--) {
+      const s = shots[i];
+      if (!inArc(s.x, s.y, 2)) continue;
+      burst(s.x, s.y, PAL.g, 4, 50);
+      shots.splice(i, 1);
+      cut++;
+    }
+    if (cut) sfx.slice();
+    p.swingDir = -p.swingDir;
+    p.swing = SWING_TIME;
+    p.slash = { a: p.aim, arc, reach };
   }
 
   // Damages a bug and pushes it by (kx, ky), scaled by its kb. Kills it at 0 hp.
@@ -937,6 +994,7 @@
     p.cd -= dt;
     p.inv -= dt;
     p.flash -= dt;
+    p.swing = Math.max(0, p.swing - dt);
     p.recoil = Math.max(0, p.recoil - dt * 12);
     if (mouse.down && p.cd <= 0) fire();
   }
@@ -1610,14 +1668,45 @@
     }
   }
 
+  // How far through the current sword swing, 0 to 1, eased out. 1 when not swinging.
+  function swingProgress(p) {
+    const k = 1 - p.swing / SWING_TIME;
+    return 1 - (1 - k) * (1 - k);
+  }
+
+  // The white crescent a sword swing leaves, drawn up to where the blade has reached.
+  function drawSlash() {
+    const p = player;
+    if (!p.slash || p.swing <= 0 || state === 'over') return;
+    const piv = gunPivot();
+    const { a, arc, reach } = p.slash;
+    const e = swingProgress(p);
+    const from = a - (p.swingDir * arc) / 2;
+    const steps = Math.ceil(arc * reach * e); // about one step per pixel of the outer edge
+    ctx.globalAlpha = 0.5 + 0.5 * (p.swing / SWING_TIME);
+    for (let i = 0; i <= steps; i++) {
+      const ang = from + (p.swingDir * arc * e * i) / Math.max(1, steps);
+      const c = Math.cos(ang);
+      const s = Math.sin(ang);
+      ctx.fillStyle = PAL.l;
+      ctx.fillRect(Math.round(piv.x + c * (reach - 3)), Math.round(piv.y + s * (reach - 3)), 1, 1);
+      ctx.fillStyle = PAL.w;
+      ctx.fillRect(Math.round(piv.x + c * (reach - 2)), Math.round(piv.y + s * (reach - 2)), 1, 1);
+      ctx.fillRect(Math.round(piv.x + c * (reach - 1)), Math.round(piv.y + s * (reach - 1)), 1, 1);
+    }
+    ctx.globalAlpha = 1;
+  }
+
   function drawGun(p) {
     const piv = gunPivot();
     const left = Math.cos(p.aim) < 0;
     ctx.save();
     ctx.translate(Math.round(piv.x), Math.round(piv.y));
-    ctx.rotate(p.aim);
-    if (left) ctx.scale(1, -1); // keep the grip pointing down
     const w = WEAPONS[p.weapon];
+    // A sword sweeps across the aim during a swing, then rests where it stopped.
+    const sweep = w.kind === 'melee' ? p.swingDir * (2 * swingProgress(p) - 1) * 1.1 : 0;
+    ctx.rotate(p.aim + sweep);
+    if (left) ctx.scale(1, -1); // keep the grip pointing down
     ctx.drawImage(w.spr, -2 - Math.round(p.recoil * 2), -2);
     if (p.flash > 0) {
       ctx.fillStyle = w.kind === 'rail' ? PAL.v : PAL.y;
@@ -1727,6 +1816,7 @@
 
     drawBullets();
     drawBeams();
+    drawSlash();
     drawBooms();
     drawShots();
     drawLobs();
