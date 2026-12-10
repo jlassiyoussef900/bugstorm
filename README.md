@@ -23,7 +23,7 @@ It is plain browser JavaScript drawn on a 2D canvas, with no dependencies and no
 - **Online:** [jlassiyoussef900.github.io/bugstorm/](https://jlassiyoussef900.github.io/bugstorm/). It always runs the latest version on `main`.
 - **Locally:** download or clone the repository and open `index.html` in a browser. It runs straight from the file system, so you don't need a server.
 
-Pick a stage in the lobby and press **PLAY**. **CHARACTER** is where you pick your hero, equip your weapon and spend stat points, **SHOP** is where you buy new ones, and **SETTINGS** shows the controls and lets you change them and the volume.
+Pick a stage in the lobby and press **PLAY**. The floor and the bugs chasing your hero across the lobby change to match the stage you pick. **CHARACTER** is where you pick your hero, equip your weapon and spend stat points, **SHOP** is where you buy new ones, and **SETTINGS** shows the controls and lets you change them and the volume.
 
 ## Controls
 
