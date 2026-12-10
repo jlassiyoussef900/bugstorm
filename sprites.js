@@ -161,6 +161,32 @@ const QUEEN = [
   mirror([...QUEEN_BODY, '....kDk..kDk.', '...kDk..kDk..', '...kk...kk...']),
   mirror([...QUEEN_BODY, '...kDk..kDk..', '....kDk..kDk.', '....kk...kk..']),
 ];
+// Spore King (stage 2 boss): a fungal beetle under a spotted toadstool cap.
+const SPORE_BODY = [
+  '.......kkkkkk',
+  '.....kkrrrrrr',
+  '....krrwwrrrr',
+  '...krrrwwrrrw',
+  '..krrrrrrrrww',
+  '.krrwwrrrrrrr',
+  '.krrwwrrrrrrr',
+  'krrrrrrrrrrrr',
+  'kkkkkkkkkkkkk',
+  '....kllllllll',
+  '....kllkvvkll',
+  '....kllkkkkll',
+  '....kllllllll',
+  '....klkwkwkwk',
+  '.....kkkkkkkk',
+];
+// The face and legs are narrower than the cap, for a toadstool silhouette.
+const SPORE = [
+  mirror([...SPORE_BODY, '.....kDk.kDk.', '....kDk.kDk..', '....kk...kk..']),
+  mirror([...SPORE_BODY, '....kDk.kDk..', '.....kDk.kDk.', '.....kk...kk.']),
+];
+// Enraged: the cap burns orange and the eyes glow red.
+const SPORE_RAGE = SPORE.map((f) => f.map((row) => row.replace(/r/g, 'o').replace(/v/g, 'r')));
+
 const SPITTER = [
   mirror([...SPITTER_BODY, '..kDk', '.k..k']),
   mirror([...SPITTER_BODY, '.kDk.', 'k...k']),
@@ -260,6 +286,8 @@ const SPR = {
   spitter: makeEnemy(SPITTER),
   queen: makeEnemy(QUEEN),
   queenRage: makeEnemy(QUEEN_RAGE),
+  spore: makeEnemy(SPORE),
+  sporeRage: makeEnemy(SPORE_RAGE),
   heart: makeSprite(HEART),
   heartEmpty: makeSprite(HEART.map((r) => r.replace(/r/g, 'D'))),
 };
