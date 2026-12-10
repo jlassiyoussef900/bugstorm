@@ -38,6 +38,13 @@
   const COIN_LIFE = 12; // seconds a coin stays on the floor
   const COIN_MAGNET = 28; // coins closer than this fly to the player
   const COIN_PULL = 260; // pull acceleration, pixels per second squared
+  // Experience: each wave survived is worth XP_WAVE + XP_WAVE_STEP * level(),
+  // and clearing a stage adds XP_CLEAR times the stage number.
+  const XP_WAVE = 5;
+  const XP_WAVE_STEP = 2;
+  const XP_CLEAR = 100;
+  const XP_LEVEL_BASE = 100; // XP from level 1 to 2; each level after needs XP_LEVEL_STEP more
+  const XP_LEVEL_STEP = 50;
 
   // Each stage is WAVES_PER_STAGE waves; the last one is the stage's boss alone.
   const WAVES_PER_STAGE = 10;
@@ -174,6 +181,10 @@
     },
     power: () => tone('square', 330, 990, 0.18, 0.05),
     coin: () => tone('square', 1320, 1760, 0.06, 0.03),
+    xpTick: () => tone('square', 990, 1320, 0.04, 0.02),
+    levelUp: () => {
+      [392, 523, 659, 784].forEach((f, i) => tone('triangle', f, f, i === 3 ? 0.35 : 0.1, 0.08, i * 0.08));
+    },
     roar: () => {
       tone('sawtooth', 120, 40, 0.7, 0.12);
       tone('square', 90, 30, 0.7, 0.05, 0.05);
@@ -312,6 +323,46 @@
     wallet = 0;
   }
 
+  // Experience persists like the wallet. A run's XP (runXp) is banked once, when
+  // the run ends; the lobby bar (xpShown) then fills up to the banked total.
+  let xp = 0;
+  try {
+    xp = Number(localStorage.getItem('bugstorm.xp')) || 0;
+  } catch (err) {
+    xp = 0;
+  }
+  let xpShown = xp; // what the lobby bar shows; animates toward xp
+  let runXp = 0; // XP earned this run, including clearXp
+  let clearXp = 0; // the stage-clear bonus part of runXp
+  let xpBanked = false; // this run's XP has been added to xp
+  let xpGain = 0; // size of the gain the lobby is animating, for the +N label
+  let xpRate = 0; // fill speed, XP per second
+  let xpDelay = 0; // pause before the bar starts filling
+  let xpGainT = 0; // how long the +N label stays after the bar is full
+  let xpTickT = 0;
+  let lvFlash = 0; // seconds left on the LEVEL UP! flash
+
+  // Level, XP into that level and XP the level needs, for a total.
+  function xpLevel(total) {
+    let lv = 1;
+    let need = XP_LEVEL_BASE;
+    while (total >= need) {
+      total -= need;
+      lv++;
+      need = XP_LEVEL_BASE + XP_LEVEL_STEP * (lv - 1);
+    }
+    return { lv, into: total, need };
+  }
+
+  function bankXp() {
+    if (xpBanked) return;
+    xpBanked = true;
+    xp += runXp;
+    try {
+      localStorage.setItem('bugstorm.xp', String(xp));
+    } catch (err) { /* storage unavailable */ }
+  }
+
   function reset() {
     player = {
       x: WORLD_W / 2, y: WORLD_H / 2, hp: MAX_HP,
@@ -328,6 +379,9 @@
     lobs = [];
     pools = [];
     runGold = 0;
+    runXp = 0;
+    clearXp = 0;
+    xpBanked = false;
     score = 0;
     shake = 0;
     newBest = false;
@@ -364,11 +418,43 @@
     state = 'play';
   }
 
-  // Leaving mid-run still counts the score toward the best.
+  // Leaving mid-run still counts the score toward the best, and banks the XP
+  // earned so far. Any XP not yet shown fills the lobby bar after a short pause.
   function toLobby() {
     recordBest();
+    bankXp();
     selected = stageIdx;
     state = 'lobby';
+    xpGain = xp - Math.floor(xpShown);
+    if (xpGain > 0) {
+      xpDelay = 0.6;
+      xpRate = Math.max(40, xpGain / 1.6);
+      xpGainT = 2;
+    }
+  }
+
+  // The lobby XP bar fills toward the banked total, ticking, and flashes on level up.
+  function updateXpBar(dt) {
+    lvFlash = Math.max(0, lvFlash - dt);
+    if (xpShown >= xp) {
+      xpGainT = Math.max(0, xpGainT - dt);
+      return;
+    }
+    if (xpDelay > 0) {
+      xpDelay -= dt;
+      return;
+    }
+    const before = xpLevel(Math.floor(xpShown)).lv;
+    xpShown = Math.min(xp, xpShown + xpRate * dt);
+    if (xpLevel(Math.floor(xpShown)).lv > before) {
+      lvFlash = 2;
+      sfx.levelUp();
+    }
+    xpTickT -= dt;
+    if (xpTickT <= 0) {
+      xpTickT = 0.07;
+      sfx.xpTick();
+    }
   }
 
   function isLastStage() {
@@ -388,6 +474,9 @@
     try {
       localStorage.setItem('bugstorm.gold', String(wallet));
     } catch (err) { /* storage unavailable */ }
+    clearXp = XP_CLEAR * (stageIdx + 1);
+    runXp += clearXp;
+    bankXp();
     if (!isLastStage() && unlocked < stageIdx + 2) {
       unlocked = stageIdx + 2;
       newUnlock = true;
@@ -670,6 +759,7 @@
       burst(p.x, p.y, PAL.v, 20, 120);
       sfx.over();
       recordBest();
+      bankXp();
     }
   }
 
@@ -1225,6 +1315,7 @@
     } else if (enemies.length === 0) {
       restT -= dt;
       if (restT <= 0) {
+        runXp += XP_WAVE + XP_WAVE_STEP * level(); // wave survived
         if (wave === WAVES_PER_STAGE) stageClear();
         else startWave(wave + 1);
       }
@@ -1246,6 +1337,7 @@
     shake = Math.max(0, shake - dt * 20);
 
     if (state === 'lobby') {
+      updateXpBar(dt);
       if (pressed(BTN.stagePrev) && selected > 0) pickStage(selected - 1);
       else if (pressed(BTN.stageNext) && selected < STAGES.length - 1) pickStage(selected + 1);
       else if (pressed(BTN.play) && selected < unlocked) startRun(selected);
@@ -1703,6 +1795,29 @@
     drawTextShadow(ctx, 'P / ESC - PAUSE    M - MUTE', W / 2, 155, PAL.l, 1, 'center');
     if (best > 0) drawTextShadow(ctx, 'BEST ' + best, W / 2, 168, PAL.y, 1, 'center');
     if (wallet > 0) drawWallet(W - 4, 4);
+    drawXpBar(4, 4);
+  }
+
+  // Level, XP bar and XP count, top-left in the lobby. While a run's XP is
+  // filling in, +N shows beside the level; crossing a level flashes LEVEL UP!.
+  function drawXpBar(x, y) {
+    const s = xpLevel(Math.floor(xpShown));
+    const flash = lvFlash > 0 && Math.floor(clock * 8) % 2 === 0;
+    const label = 'LV ' + s.lv;
+    drawTextShadow(ctx, label, x, y, flash ? PAL.w : PAL.v);
+    if (xpGainT > 0) drawTextShadow(ctx, '+' + xpGain + ' XP', x + textWidth(label) + 6, y, PAL.g);
+    const bw = 74;
+    const len = Math.floor(((bw - 2) * s.into) / s.need);
+    ctx.fillStyle = PAL.k;
+    ctx.fillRect(x, y + 7, bw, 6);
+    ctx.fillStyle = PAL.D;
+    ctx.fillRect(x + 1, y + 8, bw - 2, 4);
+    ctx.fillStyle = flash ? PAL.w : PAL.v;
+    ctx.fillRect(x + 1, y + 8, len, 4);
+    ctx.fillStyle = flash ? PAL.w : PAL.B; // lower shade
+    ctx.fillRect(x + 1, y + 11, len, 1);
+    drawTextShadow(ctx, s.into + '/' + s.need + ' XP', x, y + 15, PAL.l);
+    if (lvFlash > 0) drawTextShadow(ctx, 'LEVEL UP!', x, y + 23, flash ? PAL.y : PAL.o);
   }
 
   function drawClear() {
@@ -1713,7 +1828,8 @@
     drawText(ctx, title, W / 2, 38, PAL.y, 3, 'center');
     drawTextShadow(ctx, 'SCORE ' + score, W / 2, 66, PAL.w, 2, 'center');
     drawTextShadow(ctx, newBest ? 'NEW BEST!' : 'BEST ' + best, W / 2, 84, PAL.y, 1, 'center');
-    drawTextShadow(ctx, '+' + runGold + ' GOLD', W / 2, 94, PAL.y, 1, 'center');
+    drawTextShadow(ctx, '+' + runGold + ' GOLD    +' + runXp + ' XP', W / 2, 94, PAL.y, 1, 'center');
+    drawTextShadow(ctx, 'INCLUDES +' + clearXp + ' XP CLEAR BONUS', W / 2, 103, PAL.g, 1, 'center');
     if (last) {
       drawTextShadow(ctx, 'ALL STAGES CLEARED - MORE COMING SOON', W / 2, 112, PAL.l, 1, 'center');
     } else if (newUnlock && blink()) {
@@ -1748,7 +1864,7 @@
     } else {
       drawTextShadow(ctx, 'BEST ' + best, W / 2, 108, PAL.y, 1, 'center');
     }
-    drawTextShadow(ctx, '+' + runGold + ' GOLD', W / 2, 120, PAL.y, 1, 'center');
+    drawTextShadow(ctx, '+' + runGold + ' GOLD    +' + runXp + ' XP', W / 2, 120, PAL.y, 1, 'center');
     if (overT > 0.7) {
       drawButton(BTN.again);
       drawButton(BTN.overLobby);
