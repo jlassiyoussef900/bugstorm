@@ -24,7 +24,6 @@
   // ------------------------------------------------------------- tuning
   const PLAYER_SPEED = 75;
   const PLAYER_RADIUS = 4;
-  const MAX_HP = 3;
   const MAX_ENEMIES = 50;
   const PICKUP_LIFE = 10; // seconds an orb stays on the floor
   const PICKUP_RADIUS = 5;
@@ -43,6 +42,23 @@
   const XP_CLEAR = 100;
   const XP_LEVEL_BASE = 100; // XP from level 1 to 2; each level after needs XP_LEVEL_STEP more
   const XP_LEVEL_STEP = 50;
+  const LEVEL_CAP = 10; // XP stops counting here
+
+  // Hero stats. Each level after the first gives a point to spend on one of these.
+  // The hero starts weak (rank 0) and each rank improves the stat, up to STAT_MAX.
+  const STAT_MAX = 5;
+  const STATS = [
+    { key: 'hp', name: 'HEARTS', color: PAL.r },
+    { key: 'rate', name: 'FIRE RATE', color: PAL.y },
+    { key: 'cd', name: 'COOLDOWNS', color: PAL.v },
+    { key: 'dmg', name: 'DAMAGE', color: PAL.o },
+  ];
+  const HERO_HP_BASE = 2; // hearts at rank 0; +1 per rank
+  const RATE_BASE = 1.2; // attack cooldown multiplier at rank 0; -RATE_STEP per rank
+  const RATE_STEP = 0.08;
+  const CD_BASE = 1.3; // dash cooldown and lock-on charge multiplier at rank 0; -CD_STEP per rank
+  const CD_STEP = 0.1;
+  const DMG_STEP = 0.1; // damage multiplier is 1 + DMG_STEP per rank
 
   // Each stage is WAVES_PER_STAGE waves; the last one is the stage's boss alone.
   const WAVES_PER_STAGE = 10;
@@ -496,7 +512,7 @@
   // the run ends; the lobby bar (xpShown) then fills up to the banked total.
   let xp = 0;
   try {
-    xp = Number(localStorage.getItem('bugstorm.xp')) || 0;
+    xp = Math.min(xpCapTotal(), Number(localStorage.getItem('bugstorm.xp')) || 0);
   } catch (err) {
     xp = 0;
   }
@@ -515,18 +531,57 @@
   function xpLevel(total) {
     let lv = 1;
     let need = XP_LEVEL_BASE;
-    while (total >= need) {
+    while (lv < LEVEL_CAP && total >= need) {
       total -= need;
       lv++;
       need = XP_LEVEL_BASE + XP_LEVEL_STEP * (lv - 1);
     }
-    return { lv, into: total, need };
+    return { lv, into: Math.min(total, need), need, max: lv >= LEVEL_CAP };
+  }
+
+  // Total XP that reaches the level cap; banked XP stops there.
+  function xpCapTotal() {
+    let t = 0;
+    for (let lv = 1; lv < LEVEL_CAP; lv++) t += XP_LEVEL_BASE + XP_LEVEL_STEP * (lv - 1);
+    return t;
+  }
+
+  // Stat ranks, saved. Points come from the level the character screen has shown.
+  const stats = { hp: 0, rate: 0, cd: 0, dmg: 0 };
+  try {
+    const saved = JSON.parse(localStorage.getItem('bugstorm.stats') || '{}');
+    for (const st of STATS) stats[st.key] = Math.max(0, Math.min(STAT_MAX, Math.floor(Number(saved[st.key]) || 0)));
+  } catch (err) { /* storage unavailable or bad JSON: start from rank 0 */ }
+
+  function saveStats() {
+    try {
+      localStorage.setItem('bugstorm.stats', JSON.stringify(stats));
+    } catch (err) { /* storage unavailable */ }
+  }
+
+  // Unspent points, for an XP total (by default the one the bar has shown).
+  function pointsFree(total = Math.floor(xpShown)) {
+    const spent = STATS.reduce((n, st) => n + stats[st.key], 0);
+    return Math.max(0, xpLevel(total).lv - 1 - spent);
+  }
+
+  function maxHp() {
+    return HERO_HP_BASE + stats.hp;
+  }
+  function fireMul() {
+    return RATE_BASE - RATE_STEP * stats.rate;
+  }
+  function cdMul() {
+    return CD_BASE - CD_STEP * stats.cd;
+  }
+  function dmgMul() {
+    return Math.round((1 + DMG_STEP * stats.dmg) * 100) / 100;
   }
 
   function bankXp() {
     if (xpBanked) return;
     xpBanked = true;
-    xp += runXp;
+    xp = Math.min(xpCapTotal(), xp + runXp);
     try {
       localStorage.setItem('bugstorm.xp', String(xp));
     } catch (err) { /* storage unavailable */ }
@@ -534,13 +589,16 @@
 
   function reset() {
     player = {
-      x: WORLD_W / 2, y: WORLD_H / 2, hp: MAX_HP,
+      x: WORLD_W / 2, y: WORLD_H / 2, hp: maxHp(), maxHp: maxHp(),
       t: 0, moving: false, aim: 0,
       cd: 0, inv: 0, recoil: 0, flash: 0,
       buffs: { rapid: 0, spread: 0, speed: 0 }, // seconds left on each
       weapon: weaponKey,
       dash: 0, dashCd: 0, dashX: 0, dashY: 0, ghostT: 0, // dash: time left, cooldown, direction
-      charge: 0, ult: 0, lock: null, // ultimate: charge (0..ULT_CHARGE), time left, locked target
+      dashMax: HERO_DASH_COOLDOWN * cdMul(), // dash cooldown after the COOLDOWNS stat
+      charge: 0, ult: 0, lock: null, // ultimate: charge (0..ultNeed), time left, locked target
+      ultNeed: Math.round(ULT_CHARGE * cdMul()), // charge the ultimate needs
+      fireMul: fireMul(), dmg: dmgMul(), // FIRE RATE and DAMAGE stats
       swing: 0, swingDir: 1, slash: null, // sword: time left on the swing, its side, and the arc it covers
     };
     beams = [];
@@ -801,7 +859,7 @@
     const spread = p.buffs.spread > 0;
     if (w.kind === 'melee') {
       swingSword(w, spread);
-      p.cd = w.cd * (p.buffs.rapid > 0 ? RAPID_FACTOR : 1) * (p.ult > 0 ? ULT_FIRE : 1);
+      p.cd = w.cd * p.fireMul * (p.buffs.rapid > 0 ? RAPID_FACTOR : 1) * (p.ult > 0 ? ULT_FIRE : 1);
       shake = Math.max(shake, w.shake);
       sfx[w.sfx]();
       return;
@@ -822,14 +880,14 @@
       bullets.push({
         x: mx, y: my,
         vx: Math.cos(a) * w.speed, vy: Math.sin(a) * w.speed, speed: w.speed,
-        dmg: w.dmg, kb: w.kb,
+        dmg: w.dmg * player.dmg, kb: w.kb,
         // Pellets get slightly different ranges so a blast doesn't end in a neat arc.
         life: w.life * (w.pellets > 1 ? 0.8 + Math.random() * 0.4 : 1),
         pellet: w.pellets > 1,
         rocket: w.kind === 'rocket', blast: w.blast,
       });
     }
-    p.cd = w.cd * (p.buffs.rapid > 0 ? RAPID_FACTOR : 1) * (p.ult > 0 ? ULT_FIRE : 1);
+    p.cd = w.cd * p.fireMul * (p.buffs.rapid > 0 ? RAPID_FACTOR : 1) * (p.ult > 0 ? ULT_FIRE : 1);
     p.recoil = 1;
     p.flash = 0.05;
     shake = Math.max(shake, w.shake);
@@ -860,9 +918,9 @@
       if (e.hidden || !inArc(e.x, e.y, e.type.r)) continue;
       const a = Math.atan2(e.y - piv.y, e.x - piv.x);
       burst(e.x, e.y, PAL.w, 4, 70);
-      hitEnemy(e, w.dmg, Math.cos(a) * w.kb, Math.sin(a) * w.kb);
+      hitEnemy(e, w.dmg * player.dmg, Math.cos(a) * w.kb, Math.sin(a) * w.kb);
     }
-    for (const b of barrels.slice().reverse()) if (inArc(b.x, b.y, BARREL_R)) hitBarrel(b, w.dmg);
+    for (const b of barrels.slice().reverse()) if (inArc(b.x, b.y, BARREL_R)) hitBarrel(b, w.dmg * player.dmg);
     let cut = 0;
     for (let i = shots.length - 1; i >= 0; i--) {
       const s = shots[i];
@@ -915,11 +973,11 @@
       const r = e.type.r + 2;
       if ((ex - dx * t) ** 2 + (ey - dy * t) ** 2 > r * r) continue;
       burst(x + dx * t, y + dy * t, PAL.v, 4, 60);
-      hitEnemy(e, w.dmg, dx * w.kb, dy * w.kb);
+      hitEnemy(e, w.dmg * player.dmg, dx * w.kb, dy * w.kb);
     }
     for (const b of barrels.slice().reverse()) {
       const t = Math.max(0, Math.min(len, (b.x - x) * dx + (b.y - y) * dy));
-      if (Math.hypot(b.x - x - dx * t, b.y - y - dy * t) < BARREL_R + 2) hitBarrel(b, w.dmg);
+      if (Math.hypot(b.x - x - dx * t, b.y - y - dy * t) < BARREL_R + 2) hitBarrel(b, w.dmg * player.dmg);
     }
     beams.push({ x, y, x2: x + dx * len, y2: y + dy * len, t: 0 });
     burst(x + dx * len, y + dy * len, PAL.B, 4, 50);
@@ -1105,7 +1163,7 @@
     const roll = Math.random();
     if (roll < BARREL_LOOT.heal) {
       // A heal only while hurt; at full health it becomes a power-up.
-      dropPickup(b.x, b.y, player.hp < MAX_HP ? 'heal' : randomBuff());
+      dropPickup(b.x, b.y, player.hp < player.maxHp ? 'heal' : randomBuff());
     } else if (roll < BARREL_LOOT.heal + BARREL_LOOT.buff) {
       dropPickup(b.x, b.y, randomBuff());
     } else {
@@ -1122,7 +1180,7 @@
     const p = player;
     const def = PICKUPS[k.kind];
     if (k.kind === 'heal') {
-      p.hp = Math.min(MAX_HP, p.hp + 1);
+      p.hp = Math.min(player.maxHp, p.hp + 1);
       sfx.heal();
     } else {
       p.buffs[k.kind] += BUFF_TIME;
@@ -1203,7 +1261,7 @@
       p.dashX = l ? dx / l : Math.cos(p.aim);
       p.dashY = l ? dy / l : Math.sin(p.aim);
       p.dash = HERO_DASH_TIME;
-      p.dashCd = HERO_DASH_COOLDOWN;
+      p.dashCd = p.dashMax;
       p.ghostT = 0;
       burst(p.x, p.y + 5, PAL.l, 6, 40);
       sfx.heroDash();
@@ -1221,9 +1279,9 @@
   // Kills fill the ultimate's meter, except while it is running.
   function chargeUlt(n) {
     const p = player;
-    if (p.ult > 0 || p.charge >= ULT_CHARGE) return;
-    p.charge = Math.min(ULT_CHARGE, p.charge + n);
-    if (p.charge >= ULT_CHARGE) sfx.ultReady();
+    if (p.ult > 0 || p.charge >= p.ultNeed) return;
+    p.charge = Math.min(p.ultNeed, p.charge + n);
+    if (p.charge >= p.ultNeed) sfx.ultReady();
   }
 
   // The nearest visible bug on screen, or null.
@@ -1245,7 +1303,7 @@
   // Lock-on: starts on Q/E when charged; while it runs, the hero aims at the
   // nearest bug and fires by itself. Returns true when it is firing for the player.
   function updateUlt(p, dt) {
-    if (ultQueued && p.charge >= ULT_CHARGE && p.ult <= 0) {
+    if (ultQueued && p.charge >= p.ultNeed && p.ult <= 0) {
       p.ult = ULT_TIME;
       p.charge = 0;
       shake = Math.max(shake, 4);
@@ -1990,7 +2048,27 @@
   // the weapon: a grid of every weapon, where a click equips an owned one and
   // opens the shop on a locked one.
   const CHAR_GRID = { x: 138, y: 44, w: 82, h: 24, gap: 4, cols: 2 };
-  let charMsg = null; // { text, color, t }: feedback after equipping
+  let charMsg = null; // { text, color, t }: feedback after equipping or spending a point
+  let charTab = 'weapons'; // right panel: 'weapons' or 'stats'
+  const CHAR_TABS = {
+    weapons: { label: 'WEAPONS', x: 136, y: 31, w: 46, h: 11 },
+    stats: { label: 'STATS', x: 184, y: 31, w: 46, h: 11 },
+  };
+  // One row per stat on the STATS tab, each with a + button on the right.
+  function statRow(i) {
+    return { x: 138, y: 45 + i * 29, w: 168, h: 26 };
+  }
+  function statPlus(i) {
+    const r = statRow(i);
+    return { label: '+', x: r.x + r.w - 19, y: r.y + 6, w: 14, h: 14, scale: 1 };
+  }
+  // A stat's value at a rank, as the STATS tab shows it.
+  function statText(key, rank) {
+    if (key === 'hp') return HERO_HP_BASE + rank + ' HEARTS';
+    if (key === 'rate') return Math.round(100 / (RATE_BASE - RATE_STEP * rank)) + '%';
+    if (key === 'cd') return (HERO_DASH_COOLDOWN * (CD_BASE - CD_STEP * rank)).toFixed(1) + 'S DASH';
+    return Math.round(100 * (1 + DMG_STEP * rank)) + '%';
+  }
   let charFlash = 0; // seconds left on the ring that pops round the hero on equip
 
   function charSlot(i) {
@@ -2004,6 +2082,7 @@
     charMsg = null;
     charFlash = 0;
     state = 'character';
+    charTab = pointsFree(xp) > 0 ? 'stats' : 'weapons'; // points to spend: open on them
     xpGain = xp - Math.floor(xpShown);
     if (xpGain > 0) {
       xpDelay = 0.5;
@@ -2018,6 +2097,21 @@
     charFlash = Math.max(0, charFlash - dt);
     if (pressed(BTN.menuBack)) {
       state = 'lobby';
+      return;
+    }
+    for (const k in CHAR_TABS) if (pressed(CHAR_TABS[k]) && charTab !== k) {
+      charTab = k;
+      sfx.xpTick();
+    }
+    if (charTab === 'stats') {
+      STATS.forEach((st, i) => {
+        if (!pressed(statPlus(i)) || pointsFree() <= 0 || stats[st.key] >= STAT_MAX) return;
+        stats[st.key]++;
+        saveStats();
+        sfx.power();
+        charFlash = 0.3;
+        charMsg = { text: st.name + ' UP', color: st.color, t: 1.5 };
+      });
       return;
     }
     WEAPON_ORDER.forEach((k, i) => {
@@ -2503,7 +2597,7 @@
   }
 
   function drawHud() {
-    for (let i = 0; i < MAX_HP; i++) {
+    for (let i = 0; i < player.maxHp; i++) {
       ctx.drawImage(i < player.hp ? SPR.heart : SPR.heartEmpty, 4 + i * 9, 4);
     }
     // Active power-ups under the hearts, each with a draining timer bar.
@@ -2537,7 +2631,7 @@
       ctx.globalAlpha = 1;
     }
     drawBossBar();
-    drawAbility(4, H - 26, SPR.iconDash, player.dashCd / HERO_DASH_COOLDOWN, 'SPACE', PAL.v);
+    drawAbility(4, H - 26, SPR.iconDash, player.dashCd / player.dashMax, 'SPACE', PAL.v);
     const p = player;
     if (p.ult > 0) {
       drawAbility(27, H - 26, SPR.iconUlt, 1 - p.ult / ULT_TIME, 'Q', PAL.o, true);
@@ -2546,8 +2640,8 @@
       drawFrame(0, 0, W, H, PAL.y);
       ctx.globalAlpha = 1;
     } else {
-      drawAbility(27, H - 26, SPR.iconUlt, 1 - p.charge / ULT_CHARGE, 'Q', PAL.y);
-      if (p.charge >= ULT_CHARGE && blink()) drawTextShadow(ctx, 'READY', 49, H - 15, PAL.y);
+      drawAbility(27, H - 26, SPR.iconUlt, 1 - p.charge / p.ultNeed, 'Q', PAL.y);
+      if (p.charge >= p.ultNeed && blink()) drawTextShadow(ctx, 'READY', 49, H - 15, PAL.y);
     }
     if (muted) drawTextShadow(ctx, 'MUTED', W - 4, H - 9, PAL.d, 1, 'right');
   }
@@ -2621,8 +2715,8 @@
     drawTextShadow(ctx, 'STAGE ' + (selected + 1) + ' - ' + STAGES[selected].name, W / 2, 100, open ? PAL.w : PAL.d, 1, 'center');
     drawButton(BTN.play, open, open ? 'PLAY' : 'LOCKED');
     drawButton(BTN.character);
-    if (xpPending()) {
-      // New XP to see: a blinking badge on the button's corner.
+    if (xpPending() || pointsFree(xp) > 0) {
+      // New XP to see or points to spend: a blinking badge on the button's corner.
       const b = BTN.character;
       const lit = blink();
       ctx.fillStyle = PAL.k;
@@ -2648,7 +2742,7 @@
     drawTextShadow(ctx, label, x, y, flash ? PAL.w : PAL.v);
     if (xpGainT > 0) drawTextShadow(ctx, '+' + xpGain + ' XP', x + textWidth(label) + 6, y, PAL.g);
     const bw = 74;
-    const len = Math.floor(((bw - 2) * s.into) / s.need);
+    const len = s.max ? bw - 2 : Math.floor(((bw - 2) * s.into) / s.need);
     ctx.fillStyle = PAL.k;
     ctx.fillRect(x, y + 7, bw, 6);
     ctx.fillStyle = PAL.D;
@@ -2657,7 +2751,7 @@
     ctx.fillRect(x + 1, y + 8, len, 4);
     ctx.fillStyle = flash ? PAL.w : PAL.B; // lower shade
     ctx.fillRect(x + 1, y + 11, len, 1);
-    drawTextShadow(ctx, s.into + '/' + s.need + ' XP', x, y + 15, PAL.l);
+    drawTextShadow(ctx, s.max ? 'MAX LEVEL' : s.into + '/' + s.need + ' XP', x, y + 15, s.max ? PAL.y : PAL.l);
     // On the XP-count line, right-aligned to the panel edge, clear of the rows below.
     if (lvFlash > 0) drawTextShadow(ctx, 'LEVEL UP!', x + 106, y + 15, flash ? PAL.y : PAL.o, 1, 'right');
   }
@@ -2888,7 +2982,28 @@
 
     // Right: the weapon slots, then the stats of the hovered (or equipped) weapon.
     drawPanel(132, 28, 180, 144, '#1e2236', PAL.D);
-    drawTextShadow(ctx, 'WEAPONS', 138, 34, PAL.y);
+    const free = pointsFree();
+    for (const k in CHAR_TABS) {
+      const t = CHAR_TABS[k];
+      const on = k === charTab;
+      drawPanel(t.x, t.y, t.w, t.h, on ? '#3b2d52' : hover(t) ? '#2a2f4c' : '#171a2a', on ? PAL.p : PAL.D);
+      drawTextShadow(ctx, t.label, t.x + t.w / 2, t.y + 3, on ? PAL.y : PAL.d, 1, 'center');
+    }
+    if (free > 0) {
+      // Unspent points: a blinking count on the STATS tab.
+      const t = CHAR_TABS.stats;
+      const label = String(free);
+      const bw = textWidth(label) + 4;
+      ctx.fillStyle = PAL.k;
+      ctx.fillRect(t.x + t.w - bw + 2, t.y - 3, bw + 2, 9);
+      ctx.fillStyle = blink() ? PAL.y : PAL.o;
+      ctx.fillRect(t.x + t.w - bw + 3, t.y - 2, bw, 7);
+      drawText(ctx, label, t.x + t.w - bw + 5, t.y - 1, PAL.k);
+    }
+    if (charTab === 'stats') {
+      drawStatsTab(free);
+      return;
+    }
     drawTextShadow(ctx, 'CLICK TO EQUIP', 306, 34, PAL.d, 1, 'right');
     let shown = w;
     WEAPON_ORDER.forEach((k, i) => {
@@ -2920,6 +3035,34 @@
     }
     drawTextShadow(ctx, shown.name + (shown === w ? ' - EQUIPPED' : ''), 138, 130, PAL.l);
     drawStats(shown, 138, 139);
+  }
+
+  // The STATS tab: a row per stat with its value, rank pips and a + to spend a point.
+  function drawStatsTab(free) {
+    drawTextShadow(ctx, free + (free === 1 ? ' POINT' : ' POINTS'), 306, 34, free > 0 ? PAL.y : PAL.d, 1, 'right');
+    STATS.forEach((st, i) => {
+      const r = statRow(i);
+      const rank = stats[st.key];
+      const full = rank >= STAT_MAX;
+      drawPanel(r.x, r.y, r.w, r.h, '#1e2236', PAL.D);
+      drawTextShadow(ctx, st.name, r.x + 5, r.y + 5, st.color);
+      const now = statText(st.key, rank);
+      drawTextShadow(ctx, now, r.x + 5, r.y + 15, PAL.l);
+      if (!full) drawTextShadow(ctx, '> ' + statText(st.key, rank + 1), r.x + 9 + textWidth(now), r.y + 15, free > 0 ? PAL.g : PAL.d);
+      for (let k = 0; k < STAT_MAX; k++) {
+        const px = r.x + 96 + k * 9;
+        ctx.fillStyle = PAL.k;
+        ctx.fillRect(px, r.y + 9, 8, 8);
+        ctx.fillStyle = k < rank ? st.color : PAL.D;
+        ctx.fillRect(px + 1, r.y + 10, 6, 6);
+      }
+      const b = statPlus(i);
+      if (full) drawTextShadow(ctx, 'MAX', b.x + b.w / 2, b.y + 5, PAL.y, 1, 'center');
+      else drawButton(b, free > 0);
+    });
+    const lv = xpLevel(Math.floor(xpShown));
+    const hint = free > 0 ? 'CLICK + TO SPEND A POINT' : lv.max ? 'MAX LEVEL REACHED' : 'LEVEL UP TO EARN POINTS';
+    drawTextShadow(ctx, hint, 222, 162, free > 0 ? PAL.y : PAL.d, 1, 'center');
   }
 
   // The run's earnings on one centred line: gold, gems (only if any) and XP.
