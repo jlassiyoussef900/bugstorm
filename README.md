@@ -51,7 +51,8 @@ The game also pauses when the window loses focus.
 - Bugs drop gold coins: Grunts and Runners sometimes, Brutes always (3 to 5). Get close and coins fly to you. Your gold is kept between runs and shown in the top-right corner, and the game-over screen shows what you earned that run. Spend it on weapons in the shop.
 - Every run earns experience (XP), and the further you get, the more you earn. Each wave you survive is worth more than the last, and later stages pay more per wave. Clearing a stage adds a bonus of 100 XP times the stage number, so clearing stage 2 is worth 200. You still keep the XP from a run you die in or leave from the pause menu.
 - Your level and XP bar are shown in the top-left corner of the lobby. When you come back from a run, the XP you earned fills into the bar, and **LEVEL UP!** flashes when you reach a new level. Level 2 takes 100 XP, and each level after that needs 50 more than the one before.
-- Your best score, gold, XP and weapons are saved in the browser.
+- Very rarely a bug drops a **gem** instead, with a chime and a cyan flash. Gems hover and twinkle on the floor and wait 20 s before vanishing. Grab them! They're a second, rare currency for rare items coming to the shop later. Each boss always drops a few. Your gems show under your gold, and the end-of-run screens show how many you found.
+- Your best score, gold, gems, XP and weapons are saved in the browser.
 - When you die, choose **PLAY AGAIN** or go back to the **LOBBY**.
 
 | Orb | Effect |
@@ -81,12 +82,12 @@ To change weapons, open **CHARACTER** from the lobby. It shows your hero holding
 | Rockets | 250 | 4 in a blast | slow | Explodes on the first bug it hits, or at the wall, hurting and throwing back everything nearby |
 | Railgun | 300 | 4 per bug | slow | An instant beam that pierces every bug in a line, up to the wall |
 
-| Bug | Toughness | Speed | Appears from | Points | Gold |
-|---|---|---|---|---|---|
-| Grunt | 2 hits | medium | wave 1 | 10 | 30% chance of 1 |
-| Runner | 1 hit | fast | wave 2 | 15 | 40% chance of 1 |
-| Brute | 6 hits | slow | wave 4 | 40 | 3 to 5 |
-| Spitter | 3 hits | medium | stage 2, wave 2 | 25 | 50% chance of 1 to 2 |
+| Bug | Toughness | Speed | Appears from | Points | Gold | Gem chance |
+|---|---|---|---|---|---|---|
+| Grunt | 2 hits | medium | wave 1 | 10 | 30% chance of 1 | 0.6% |
+| Runner | 1 hit | fast | wave 2 | 15 | 40% chance of 1 | 0.8% |
+| Brute | 6 hits | slow | wave 4 | 40 | 3 to 5 | 4% |
+| Spitter | 3 hits | medium | stage 2, wave 2 | 25 | 50% chance of 1 to 2 | 2.5% |
 
 The **Spitter** keeps its distance, circling you, and spits an aimed glob of acid every few seconds. It blinks just before it fires, so watch for the flash and sidestep.
 
@@ -105,7 +106,7 @@ Wave 10 of each stage brings its boss instead of a swarm, with a health bar at t
 - **Charge:** a red dotted line marks where she'll rush.
 - **Brood call:** she summons grunts and runners around her.
 
-She blinks before each ability. Below half health she turns red, gets faster and fires double rings. Beating her is worth 500 points, 20 to 25 gold and 3 orbs, and clears the stage.
+She blinks before each ability. Below half health she turns red, gets faster and fires double rings. Beating her is worth 500 points, 20 to 25 gold, 2 to 3 gems and 3 orbs, and clears the stage.
 
 ### Stage 2 boss: the Spore King
 
@@ -115,7 +116,7 @@ A giant toadstool beetle that rules the Toxic Mire. It's tougher than the Queen 
 - **Toxic lobs:** globs arc through the air toward you. Dotted green circles show where they'll land, and each leaves a **toxic pool** that hurts while you stand in it for a few seconds.
 - **Burrow:** it sinks underground, where bullets can't reach it, and an orange marker hunts you. When the marker turns red it has locked, so get out before the King erupts with a ring of spores.
 
-Below half health its cap turns orange and it gets faster, with a two-armed spiral and more globs. Beating it is worth 800 points, 30 to 35 gold and 3 orbs.
+Below half health its cap turns orange and it gets faster, with a two-armed spiral and more globs. Beating it is worth 800 points, 30 to 35 gold, 3 to 4 gems and 3 orbs.
 
 ## Project layout
 

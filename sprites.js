@@ -322,6 +322,14 @@ const ICON_ULT = [
   '.....k.....',
 ];
 
+// Gem: a cut cyan crystal whose glint slides down its face.
+const GEM = [
+  ['...k...', '..kwk..', '.kwvBk.', 'kvvvBBk', '.kvBBk.', '..kBk..', '...k...'],
+  ['...k...', '..kvk..', '.kvwBk.', 'kvvvBBk', '.kvBBk.', '..kBk..', '...k...'],
+  ['...k...', '..kvk..', '.kvvBk.', 'kvvwBBk', '.kvBBk.', '..kBk..', '...k...'],
+  ['...k...', '..kvk..', '.kvvBk.', 'kvvvBBk', '.kvwBk.', '..kBk..', '...k...'],
+];
+
 // Spinning coin: face-on, turning, edge-on, turning back.
 const COIN = [
   ['.kkk.', 'kywyk', 'kyyyk', 'kyyok', '.kkk.'],
@@ -332,6 +340,7 @@ const COIN = [
 
 const SPR = {
   coin: COIN.map((f) => makeSprite(f)),
+  gem: GEM.map((f) => makeSprite(f)),
   orbHeal: makeOrb('g', ICON_HEAL),
   orbRapid: makeOrb('y', ICON_RAPID),
   orbSpread: makeOrb('p', ICON_SPREAD),
