@@ -48,6 +48,16 @@ Power-ups stack. Collecting one you already have adds 8 more seconds, and its ti
 | Runner | 1 hit | fast | wave 2 | 15 | 40% chance of 1 |
 | Brute | 6 hits | slow | wave 4 | 40 | 3 to 5 |
 
+### Boss: the Hive Queen
+
+Every 10th wave brings the Hive Queen instead of a swarm, with a health bar at the top of the screen. She cycles between:
+
+- **Acid ring:** a ring of projectiles fired in all directions.
+- **Charge:** a red dotted line marks where she'll rush.
+- **Brood call:** she summons grunts and runners around her.
+
+She blinks before each ability. Below half health she turns red, gets faster and fires double rings. Beating her is worth 500 points, 20 to 25 gold and 3 orbs. She returns stronger every 10 waves.
+
 ## Project layout
 
 | File | Contents |

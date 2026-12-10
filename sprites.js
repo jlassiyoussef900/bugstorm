@@ -122,6 +122,35 @@ const BRUTE = [
   [...BRUTE_BODY, '.kDDk......kDDk.', '.kkkk......kkkk.'],
 ];
 
+// ------------------------------------------------------------------ boss
+// The Hive Queen is symmetric: each row is a left half mirrored onto itself.
+const mirror = (half) => half.map((h) => h + [...h].reverse().join(''));
+const QUEEN_BODY = [
+  '........y..y.',
+  '........yyyyy',
+  '.......kkkkkk',
+  '.....kkpppppp',
+  '....kpprrpppp',
+  '...kpprrrpppp',
+  '..kpppppppppp',
+  '..kppkkkppppp',
+  '.kpppkyykpppp',
+  '.kpppkyrkpppp',
+  '.kppppkkppppp',
+  '.kppppppppppp',
+  '.kpppkwkwkwkw',
+  '..kppkkkkkkkk',
+  '..kpppppppppp',
+  '...kkpppppppp',
+  '.....kkkkkkkk',
+];
+const QUEEN = [
+  mirror([...QUEEN_BODY, '....kDk..kDk.', '...kDk..kDk..', '...kk...kk...']),
+  mirror([...QUEEN_BODY, '...kDk..kDk..', '....kDk..kDk.', '....kk...kk..']),
+];
+// Enraged: purple shell turns red and the red markings turn orange.
+const QUEEN_RAGE = QUEEN.map((f) => f.map((row) => row.replace(/r/g, 'o').replace(/p/g, 'r')));
+
 // -------------------------------------------------------------------- ui
 const HEART = [
   '.kk.kk.',
@@ -211,6 +240,8 @@ const SPR = {
   grunt: makeEnemy(GRUNT),
   runner: makeEnemy(RUNNER),
   brute: makeEnemy(BRUTE),
+  queen: makeEnemy(QUEEN),
+  queenRage: makeEnemy(QUEEN_RAGE),
   heart: makeSprite(HEART),
   heartEmpty: makeSprite(HEART.map((r) => r.replace(/r/g, 'D'))),
 };
