@@ -585,21 +585,20 @@
   }
 
   // Leaving mid-run still counts the score toward the best, and banks the XP
-  // earned so far. Any XP not yet shown fills the lobby bar after a short pause.
+  // earned so far. The XP bar lives on the character screen, which fills it in.
   function toLobby() {
     recordBest();
     bankXp();
     selected = stageIdx;
     state = 'lobby';
-    xpGain = xp - Math.floor(xpShown);
-    if (xpGain > 0) {
-      xpDelay = 0.6;
-      xpRate = Math.max(40, xpGain / 1.6);
-      xpGainT = 2;
-    }
   }
 
-  // The lobby XP bar fills toward the banked total, ticking, and flashes on level up.
+  // XP banked but not yet shown, which the character screen will fill in.
+  function xpPending() {
+    return Math.floor(xpShown) < xp;
+  }
+
+  // The character screen's XP bar fills toward the banked total, ticking, and flashes on level up.
   function updateXpBar(dt) {
     lvFlash = Math.max(0, lvFlash - dt);
     if (xpShown >= xp) {
@@ -1761,7 +1760,6 @@
     shake = Math.max(0, shake - dt * 20);
 
     if (state === 'lobby') {
-      updateXpBar(dt);
       if (pressed(BTN.stagePrev) && selected > 0) pickStage(selected - 1);
       else if (pressed(BTN.stageNext) && selected < STAGES.length - 1) pickStage(selected + 1);
       else if (pressed(BTN.character)) openCharacter();
@@ -1898,10 +1896,17 @@
     return { x: CHAR_GRID.x + c * (CHAR_GRID.w + CHAR_GRID.gap), y: CHAR_GRID.y + r * (CHAR_GRID.h + CHAR_GRID.gap), w: CHAR_GRID.w, h: CHAR_GRID.h };
   }
 
+  // Opening the screen starts filling in any XP earned since it was last seen.
   function openCharacter() {
     charMsg = null;
     charFlash = 0;
     state = 'character';
+    xpGain = xp - Math.floor(xpShown);
+    if (xpGain > 0) {
+      xpDelay = 0.5;
+      xpRate = Math.max(40, xpGain / 1.6);
+      xpGainT = 2;
+    }
   }
 
   function updateCharacter(dt) {
@@ -2502,18 +2507,25 @@
     drawTextShadow(ctx, 'STAGE ' + (selected + 1) + ' - ' + STAGES[selected].name, W / 2, 100, open ? PAL.w : PAL.d, 1, 'center');
     drawButton(BTN.play, open, open ? 'PLAY' : 'LOCKED');
     drawButton(BTN.character);
+    if (xpPending()) {
+      // New XP to see: a blinking badge on the button's corner.
+      const b = BTN.character;
+      const lit = blink();
+      ctx.fillStyle = PAL.k;
+      ctx.fillRect(b.x + b.w - 5, b.y - 3, 8, 9);
+      ctx.fillStyle = lit ? PAL.y : PAL.o;
+      ctx.fillRect(b.x + b.w - 4, b.y - 2, 6, 7);
+      drawText(ctx, '!', b.x + b.w - 2, b.y - 1, PAL.k);
+    }
     drawButton(BTN.shop);
     if (!open) drawTextShadow(ctx, 'CLEAR STAGE ' + selected + ' TO UNLOCK', W / 2, 140, PAL.o, 1, 'center');
 
     drawTextShadow(ctx, 'WASD MOVE   MOUSE AIM + SHOOT   P PAUSE   M MUTE', W / 2, 148, PAL.l, 1, 'center');
     drawTextShadow(ctx, 'SPACE / RIGHT CLICK - DASH    Q - LOCK-ON', W / 2, 156, PAL.l, 1, 'center');
     if (best > 0) drawTextShadow(ctx, 'BEST ' + best, W / 2, 164, PAL.y, 1, 'center');
-    if (wallet > 0) drawWallet(W - 4, 4);
-    if (gems > 0) drawGems(W - 4, 13);
-    drawXpBar(4, 4);
   }
 
-  // Level, XP bar and XP count, top-left in the lobby. While a run's XP is
+  // Level, XP bar and XP count, at the top of the character screen's left panel. While a run's XP is
   // filling in, +N shows beside the level; crossing a level flashes LEVEL UP!.
   function drawXpBar(x, y) {
     const s = xpLevel(Math.floor(xpShown));
@@ -2532,7 +2544,8 @@
     ctx.fillStyle = flash ? PAL.w : PAL.B; // lower shade
     ctx.fillRect(x + 1, y + 11, len, 1);
     drawTextShadow(ctx, s.into + '/' + s.need + ' XP', x, y + 15, PAL.l);
-    if (lvFlash > 0) drawTextShadow(ctx, 'LEVEL UP!', x, y + 23, flash ? PAL.y : PAL.o);
+    // On the XP-count line, right-aligned to the panel edge, clear of the rows below.
+    if (lvFlash > 0) drawTextShadow(ctx, 'LEVEL UP!', x + 106, y + 15, flash ? PAL.y : PAL.o, 1, 'right');
   }
 
   // Shop backdrop, built once: a banded purple-to-navy gradient, plus a strip of
@@ -2591,7 +2604,8 @@
   const STAT_COLORS = [PAL.r, PAL.y, PAL.B, PAL.g];
 
   // Backdrop and header strip shared by the menu screens (shop, character).
-  function drawMenuBackdrop(title) {
+  // money: show gold and gems in the header (the shop does, the character screen doesn't).
+  function drawMenuBackdrop(title, money = false) {
     ctx.drawImage(shopBg, 0, 0);
     ctx.globalAlpha = 0.05;
     ctx.drawImage(shopStripes, -Math.floor((clock * 8) % SHOP_STRIPE) - H / 2, 0);
@@ -2611,8 +2625,10 @@
     drawText(ctx, title, W / 2 + 1, 7, PAL.r, 2, 'center');
     drawText(ctx, title, W / 2, 6, PAL.y, 2, 'center');
     drawButton(BTN.menuBack);
-    drawWallet(W - 6, 5);
-    drawGems(W - 6, 14);
+    if (money) {
+      drawWallet(W - 6, 5);
+      drawGems(W - 6, 14);
+    }
   }
 
   // A weapon's four ratings as rows of five pips, labels at x and pips 64px right of it.
@@ -2635,7 +2651,7 @@
   }
 
   function drawShop() {
-    drawMenuBackdrop('WEAPON SHOP');
+    drawMenuBackdrop('WEAPON SHOP', true);
 
     // Weapon rows.
     WEAPON_ORDER.forEach((k, i) => {
