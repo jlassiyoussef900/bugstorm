@@ -218,6 +218,12 @@
         [9, 10, 2, 2], [29, 10, 2, 2], [19, 2, 2, 2], [19, 18, 2, 2],
         [16, 10, 1, 1], [23, 11, 1, 1],
       ],
+      // Toxic hazards in world pixels: sludge pits [x, y, r] slow the hero; gas
+      // vents [x, y] erupt now and then and hurt everything in the cloud.
+      hazards: {
+        sludge: [[150, 120, 26], [490, 250, 24], [400, 302, 26], [250, 58, 22]],
+        vents: [[240, 214], [420, 136], [160, 300], [576, 124]],
+      },
     },
   ];
 
@@ -478,6 +484,13 @@
     },
     spit: () => tone('triangle', 620, 180, 0.18, 0.06),
     spitSmall: () => tone('triangle', 900, 300, 0.1, 0.035),
+    ventWarn: () => {
+      for (let i = 0; i < 4; i++) tone('sine', 300 + i * 60, 200 + i * 40, 0.08, 0.025, i * 0.25);
+    },
+    ventErupt: () => {
+      tone('sawtooth', 160, 40, 0.5, 0.07);
+      tone('square', 90, 50, 0.4, 0.04, 0.05);
+    },
     lob: () => tone('sine', 260, 640, 0.3, 0.07),
     splash: () => tone('sawtooth', 180, 60, 0.25, 0.05),
     burrow: () => tone('sawtooth', 220, 40, 0.5, 0.08),
@@ -639,6 +652,162 @@
   // visually hit its top face are stopped too.
   function solidAt(x, y, lift = 0) {
     return obstacles.some((o) => x >= o.x && x < o.x + o.w && y >= o.y - lift && y < o.y + o.h);
+  }
+
+  // ------------------------------------------------------- stage hazards
+  // Sludge slows the hero (SLUDGE_SLOW) while their feet are in it. A vent idles
+  // for VENT_IDLE seconds, warns for VENT_WARN (bubbles and a blinking ring), then
+  // erupts for VENT_ERUPT: the gas cloud hurts the hero, and deals VENT_DMG once to
+  // every bug inside it.
+  const SLUDGE_SLOW = 0.55;
+  const VENT_IDLE = [5, 9];
+  const VENT_WARN = 1.3;
+  const VENT_ERUPT = 0.9;
+  const VENT_R = 24;
+  const VENT_DMG = 2;
+  let sludge = [];
+  let vents = [];
+  const hazardLayer = offscreen(); // sludge, baked once per run
+
+  function discOn(c, x, y, rad) {
+    for (let dy = -rad; dy <= rad; dy++) {
+      const w = Math.round(Math.sqrt(rad * rad - dy * dy));
+      c.fillRect(Math.round(x) - w, Math.round(y) + dy, w * 2 + 1, 1);
+    }
+  }
+
+  function buildHazards(stage) {
+    const hz = stage.hazards || { sludge: [], vents: [] };
+    sludge = hz.sludge.map(([x, y, rad]) => ({ x, y, r: rad }));
+    vents = hz.vents.map(([x, y]) => ({ x, y, mode: 'idle', t: 2 + Math.random() * 6, hit: false }));
+    const c = hazardLayer.getContext('2d');
+    c.clearRect(0, 0, WORLD_W, WORLD_H);
+    for (const s of sludge) {
+      // A lumpy blob: a dark rim, the muck, and a few lighter swirls.
+      const lumps = [[0, 0, s.r], [s.r * 0.5, s.r * 0.25, s.r * 0.6], [-s.r * 0.5, -s.r * 0.2, s.r * 0.55], [s.r * 0.1, -s.r * 0.45, s.r * 0.5]];
+      c.fillStyle = '#0f241a';
+      for (const [dx, dy, lr] of lumps) discOn(c, s.x + dx, s.y + dy, Math.round(lr) + 2);
+      c.fillStyle = '#2b5a2e';
+      for (const [dx, dy, lr] of lumps) discOn(c, s.x + dx, s.y + dy, Math.round(lr));
+      c.fillStyle = '#3d7a3a';
+      for (const [dx, dy, lr] of lumps) discOn(c, s.x + dx - 2, s.y + dy - 2, Math.round(lr * 0.55));
+      c.fillStyle = PAL.g;
+      for (let i = 0; i < s.r / 2; i++) {
+        const a = Math.random() * Math.PI * 2;
+        const d = Math.random() * s.r * 0.8;
+        c.fillRect(Math.round(s.x + Math.cos(a) * d), Math.round(s.y + Math.sin(a) * d), 2, 1);
+      }
+    }
+  }
+
+  function inSludge(x, y) {
+    // The drawn blob is lumpy; r is close to its average reach.
+    return sludge.some((s) => Math.hypot(x - s.x, y - s.y) < s.r);
+  }
+
+  function updateStageHazards(dt) {
+    const p = player;
+    for (const v of vents) {
+      v.t -= dt;
+      if (v.mode === 'idle' && v.t <= 0) {
+        v.mode = 'warn';
+        v.t = VENT_WARN;
+        if (Math.hypot(v.x - p.x, v.y - p.y) < 200) sfx.ventWarn();
+      } else if (v.mode === 'warn') {
+        if (Math.random() < dt * 20) particles.push({ x: v.x + (Math.random() - 0.5) * 8, y: v.y, vx: (Math.random() - 0.5) * 10, vy: -20 - Math.random() * 20, life: 0.4, max: 0.4, color: PAL.g, size: 1 });
+        if (v.t <= 0) {
+          v.mode = 'erupt';
+          v.t = VENT_ERUPT;
+          v.hit = false;
+          burst(v.x, v.y, PAL.g, 18, 90);
+          if (Math.hypot(v.x - p.x, v.y - p.y) < 220) {
+            sfx.ventErupt();
+            shake = Math.max(shake, 3);
+          }
+        }
+      } else if (v.mode === 'erupt') {
+        if (!v.hit) {
+          // The burst hits every bug in the cloud once.
+          v.hit = true;
+          for (const e of enemies.slice()) {
+            if (e.hidden || !enemies.includes(e)) continue;
+            const d = Math.hypot(e.x - v.x, e.y - v.y);
+            if (d < VENT_R + e.type.r) hitEnemy(e, VENT_DMG, ((e.x - v.x) / (d || 1)) * 120, ((e.y - v.y) / (d || 1)) * 120);
+          }
+        }
+        if (canHurt() && Math.hypot(p.x - v.x, p.y + 3 - v.y) < VENT_R) {
+          hurtPlayer();
+          if (state !== 'play') return;
+        }
+        if (v.t <= 0) {
+          v.mode = 'idle';
+          v.t = VENT_IDLE[0] + Math.random() * (VENT_IDLE[1] - VENT_IDLE[0]);
+        }
+      }
+    }
+    // Muck splashes up round the hero's feet while wading.
+    if (p.moving && !p.dash && inSludge(p.x, p.y + 4) && Math.random() < dt * 14) {
+      particles.push({ x: p.x + (Math.random() - 0.5) * 6, y: p.y + 5, vx: (Math.random() - 0.5) * 20, vy: -15 - Math.random() * 15, life: 0.3, max: 0.3, color: PAL.g, size: 1 });
+    }
+  }
+
+  // On the floor: the sludge layer with popping bubbles, then each vent's crack,
+  // glowing brighter and ringed by the danger zone while it warns.
+  function drawFloorHazards() {
+    if (!sludge.length && !vents.length) return;
+    ctx.drawImage(hazardLayer, 0, 0);
+    ctx.fillStyle = PAL.v;
+    for (const s of sludge) {
+      for (let i = 0; i < 3; i++) {
+        const ph = (clock * 0.8 + i * 0.37 + s.x * 0.01) % 1;
+        if (ph > 0.5) continue;
+        const a = i * 2.1 + s.y;
+        const d = s.r * 0.25 * (i + 1) * 0.8;
+        const bx = Math.round(s.x + Math.cos(a) * d);
+        const by = Math.round(s.y + Math.sin(a) * d);
+        if (ph < 0.4) ctx.fillRect(bx, by, 1, 1);
+        else {
+          ctx.fillRect(bx - 1, by, 1, 1); // pop
+          ctx.fillRect(bx + 1, by, 1, 1);
+          ctx.fillRect(bx, by - 1, 1, 1);
+        }
+      }
+    }
+    for (const v of vents) {
+      const warn = v.mode === 'warn';
+      const lit = warn ? (Math.floor(v.t * 10) % 2 ? PAL.g : PAL.v) : v.mode === 'erupt' ? PAL.v : PAL.G;
+      ctx.fillStyle = PAL.k;
+      ctx.fillRect(v.x - 6, v.y - 2, 13, 5);
+      ctx.fillRect(v.x - 4, v.y - 3, 9, 7);
+      ctx.fillStyle = '#0f241a';
+      ctx.fillRect(v.x - 5, v.y - 1, 11, 3);
+      ctx.fillStyle = lit; // the glowing crack
+      ctx.fillRect(v.x - 3, v.y, 7, 1);
+      ctx.fillRect(v.x - 1, v.y - 1, 2, 3);
+      if (warn && Math.floor(v.t * 8) % 2 === 0) {
+        ctx.fillStyle = PAL.g;
+        dotRing(v.x, v.y, VENT_R, 20);
+      }
+    }
+  }
+
+  // Over everything: the gas cloud of an erupting vent, swelling then thinning.
+  function drawGas() {
+    for (const v of vents) {
+      if (v.mode !== 'erupt') continue;
+      const k = 1 - v.t / VENT_ERUPT; // 0 to 1 over the eruption
+      const rad = Math.round(VENT_R * Math.min(1, 0.5 + k * 1.5));
+      ctx.globalAlpha = 0.45 * (1 - k * 0.7);
+      ctx.fillStyle = PAL.g;
+      fillDisc(v.x, v.y - 2, rad);
+      ctx.globalAlpha = 0.5 * (1 - k * 0.7);
+      ctx.fillStyle = PAL.G;
+      for (let i = 0; i < 5; i++) {
+        const a = i * 1.3 + clock * 1.5;
+        fillDisc(v.x + Math.cos(a) * rad * 0.5, v.y - 2 + Math.sin(a) * rad * 0.4 - k * 6, Math.round(rad * 0.4));
+      }
+      ctx.globalAlpha = 1;
+    }
   }
 
   function drawObstacleShadows() {
@@ -938,6 +1107,7 @@
 
   function reset() {
     buildObstacles(STAGES[stageIdx]);
+    buildHazards(STAGES[stageIdx]);
     player = {
       x: WORLD_W / 2, y: WORLD_H / 2, hp: maxHp(), maxHp: maxHp(),
       t: 0, moving: false, aim: 0,
@@ -1505,6 +1675,7 @@
       if (Math.hypot(x - player.x, y - player.y) < 50) continue;
       if (barrels.some((b) => Math.hypot(b.x - x, b.y - y) < 24)) continue;
       if (obstacles.some((o) => pushOut(o, x, y, 16))) continue;
+      if (sludge.some((s) => Math.hypot(s.x - x, s.y - y) < s.r * 1.2 + 10) || vents.some((v) => Math.hypot(v.x - x, v.y - y) < VENT_R + 8)) continue;
       barrels.push({ x, y, hp: BARREL_HP, t: 0, flash: 0, shake: 0 });
       return;
     }
@@ -1749,7 +1920,7 @@
       p.y += p.dashY * HERO_DASH_SPEED * dt;
     } else if (p.moving) {
       const l = Math.hypot(dx, dy);
-      const speed = PLAYER_SPEED * (p.buffs.speed > 0 ? SPEED_FACTOR : 1);
+      const speed = PLAYER_SPEED * (p.buffs.speed > 0 ? SPEED_FACTOR : 1) * (inSludge(p.x, p.y + 4) ? SLUDGE_SLOW : 1);
       p.x += (dx / l) * speed * dt;
       p.y += (dy / l) * speed * dt;
     }
@@ -2459,6 +2630,7 @@
       updateCoins(dt);
       updateBarrels(dt);
       updatePet(dt);
+      updateStageHazards(dt);
       updateEnemies(dt);
       if (state === 'play') updateShots(dt);
       if (state === 'play') updateHazards(dt);
@@ -2981,6 +3153,7 @@
   function drawWorld() {
     ctx.drawImage(floor, 0, 0);
     ctx.drawImage(decals, 0, 0);
+    drawFloorHazards();
     drawCoins();
     drawPickups(); // on the floor, under everything that walks
     drawPools();
@@ -3001,6 +3174,7 @@
       else drawEnemy(t.e);
     }
     drawPet(); // it flies, so it goes over everything on the ground
+    drawGas();
 
     drawBullets();
     drawBeams();
