@@ -152,6 +152,15 @@
   const PET_ORDER = ['firefly', 'reaper'];
 
   const WEAPON_ORDER = Object.keys(WEAPONS);
+  // Every weapon starts weaker than its table numbers and is upgraded with gold in
+  // the shop. Upgrade n (1 to UPGRADE_COSTS.length) costs UPGRADE_COSTS[n - 1].
+  // In whole percent, so the sums stay exact.
+  const WEAPON_DMG_BASE = 80; // damage % at +0; +WEAPON_DMG_STEP per upgrade
+  const WEAPON_DMG_STEP = 6;
+  const WEAPON_CD_BASE = 120; // cooldown % at +0; -WEAPON_CD_STEP per upgrade
+  const WEAPON_CD_STEP = 5;
+  const UPGRADE_COSTS = [50, 80, 120, 180, 250];
+  const UPGRADE_MAX = UPGRADE_COSTS.length;
   const BEAM_TIME = 0.15; // seconds a railgun beam stays visible
   const BOOM_TIME = 0.25; // seconds a rocket blast stays visible
   const SWING_TIME = 0.14; // seconds a sword swing takes to draw
@@ -655,6 +664,39 @@
     return true;
   }
 
+  // Upgrade level of each weapon, saved.
+  const upgrades = {};
+  try {
+    const saved = JSON.parse(localStorage.getItem('bugstorm.upgrades') || '{}');
+    for (const k of WEAPON_ORDER) upgrades[k] = Math.max(0, Math.min(UPGRADE_MAX, Math.floor(Number(saved[k]) || 0)));
+  } catch (err) {
+    for (const k of WEAPON_ORDER) upgrades[k] = 0;
+  }
+
+  function weaponDmg(k, lv = upgrades[k]) {
+    return (WEAPON_DMG_BASE + WEAPON_DMG_STEP * lv) / 100;
+  }
+  function weaponCd(k, lv = upgrades[k]) {
+    return (WEAPON_CD_BASE - WEAPON_CD_STEP * lv) / 100;
+  }
+  // A weapon's name with its upgrade, like SHOTGUN +2.
+  function weaponLabel(k) {
+    return WEAPONS[k].name + (upgrades[k] > 0 ? ' +' + upgrades[k] : '');
+  }
+
+  // Spends gold on the next upgrade of an owned weapon. False if maxed or short.
+  function upgradeWeapon(k) {
+    const lv = upgrades[k];
+    if (!owned.has(k) || lv >= UPGRADE_MAX || wallet < UPGRADE_COSTS[lv]) return false;
+    wallet -= UPGRADE_COSTS[lv];
+    upgrades[k] = lv + 1;
+    try {
+      localStorage.setItem('bugstorm.gold', String(wallet));
+      localStorage.setItem('bugstorm.upgrades', JSON.stringify(upgrades));
+    } catch (err) { /* storage unavailable */ }
+    return true;
+  }
+
   // Spends gold on a weapon and equips it. Returns false if the wallet is short.
   function buy(k) {
     const w = WEAPONS[k];
@@ -791,7 +833,9 @@
       dashMax: HERO_DASH_COOLDOWN * cdMul(), // dash cooldown after the COOLDOWNS stat
       charge: 0, ult: 0, lock: null, // ultimate: charge (0..ultNeed), time left, locked target
       ultNeed: Math.round(ULT_CHARGE * cdMul()), // charge the ultimate needs
-      fireMul: fireMul(), dmg: dmgMul() * ((petKey && PETS[petKey].dmg) || 1), // FIRE RATE and DAMAGE stats, and a damage pet
+      // Attack cooldown and damage multipliers: hero stats, the weapon's upgrade level, and a damage pet.
+      fireMul: fireMul() * weaponCd(weaponKey),
+      dmg: Math.round(dmgMul() * weaponDmg(weaponKey) * ((petKey && PETS[petKey].dmg) || 1) * 1000) / 1000,
       swing: 0, swingDir: 1, slash: null, // sword: time left on the swing, its side, and the arc it covers
     };
     beams = [];
@@ -942,6 +986,8 @@
     resetKeys: { label: 'RESET KEYS', x: 222, y: 156, w: 84, h: 13, scale: 1 },
     menuBack: { label: '< BACK', x: 6, y: 5, w: 40, h: 13, scale: 1 },
     shopAction: { label: '', x: 172, y: 151, w: 100, h: 17, scale: 1 },
+    shopEquip: { label: '', x: 138, y: 151, w: 62, h: 17, scale: 1 },
+    shopUpgrade: { label: '', x: 204, y: 151, w: 102, h: 17, scale: 1 },
     next: { label: 'NEXT STAGE', x: W / 2 - 80, y: 136, w: 72, h: 15, scale: 1 },
     clearLobby: { label: 'LOBBY', x: W / 2 + 8, y: 136, w: 72, h: 15, scale: 1 },
     finalLobby: { label: 'LOBBY', x: W / 2 - 36, y: 136, w: 72, h: 15, scale: 1 },
@@ -1154,7 +1200,7 @@
     const kb = e.type.kb ?? 1;
     e.kx += kx * kb;
     e.ky += ky * kb;
-    if (e.hp <= 0) {
+    if (e.hp <= 1e-6) {
       enemies.splice(enemies.indexOf(e), 1);
       killEnemy(e);
     } else {
@@ -2263,15 +2309,30 @@
         sfx.xpTick();
       }
     });
-    if (!pressed(BTN.shopAction)) return;
     const k = WEAPON_ORDER[shopSel];
     const name = WEAPONS[k].name;
     if (owned.has(k)) {
-      if (weaponKey === k) return;
-      equip(k);
-      sfx.power();
-      shopMsg = { text: name + ' EQUIPPED', color: PAL.v, t: 1.5 };
-    } else if (buy(k)) {
+      // Owned: EQUIP on the left, UPGRADE on the right.
+      if (pressed(BTN.shopEquip) && weaponKey !== k) {
+        equip(k);
+        sfx.power();
+        shopMsg = { text: name + ' EQUIPPED', color: PAL.v, t: 1.5 };
+      } else if (pressed(BTN.shopUpgrade) && upgrades[k] < UPGRADE_MAX) {
+        if (upgradeWeapon(k)) {
+          sfx.buy();
+          sfx.levelUp();
+          shopMsg = { text: name + ' UPGRADED TO +' + upgrades[k] + '!', color: PAL.g, t: 2 };
+          shopBurst([PAL.g, PAL.w, PAL.y]);
+        } else {
+          sfx.deny();
+          shopShake = 0.25;
+          shopMsg = { text: 'NOT ENOUGH GOLD', color: PAL.r, t: 1.5 };
+        }
+      }
+      return;
+    }
+    if (!pressed(BTN.shopAction)) return;
+    if (buy(k)) {
       sfx.buy();
       shopMsg = { text: name + ' BOUGHT!', color: PAL.g, t: 2 };
       shopBurst([PAL.y, PAL.w, PAL.o]);
@@ -3192,7 +3253,7 @@
         ctx.fillRect(r.x + r.w, r.y + r.h / 2 - 2, 2, 4);
       }
       ctx.drawImage(w.spr, r.x + 5, r.y + 7, w.spr.width * 2, w.spr.height * 2);
-      drawTextShadow(ctx, w.name, r.x + 41, r.y + 5, sel ? PAL.y : PAL.w);
+      drawTextShadow(ctx, weaponLabel(k), r.x + 41, r.y + 5, sel ? PAL.y : PAL.w);
       if (k === weaponKey) {
         drawTextShadow(ctx, 'EQUIPPED', r.x + 41, r.y + 14, PAL.v);
       } else if (owned.has(k)) {
@@ -3229,7 +3290,17 @@
       drawTextShadow(ctx, tag, px + 180 - tw, 39, PAL.y);
     }
 
-    drawTextShadow(ctx, w.name, cx, 77, PAL.y, 2, 'center');
+    if (owned.has(k)) {
+      // Upgrade level in the showcase corner: a pip per upgrade.
+      const lv = upgrades[k];
+      drawPanel(px + 9, 36, 54, 11, '#3b2d52', PAL.p);
+      drawTextShadow(ctx, 'LV', px + 12, 39, PAL.g);
+      for (let j = 0; j < UPGRADE_MAX; j++) {
+        ctx.fillStyle = j < lv ? PAL.g : PAL.D;
+        ctx.fillRect(px + 23 + j * 7, 39, 5, 5);
+      }
+    }
+    drawTextShadow(ctx, weaponLabel(k), cx, 77, PAL.y, 2, 'center');
     drawTextShadow(ctx, w.desc[0], cx, 91, PAL.l, 1, 'center');
     drawTextShadow(ctx, w.desc[1], cx, 98, PAL.l, 1, 'center');
     drawStats(w, px + 10, 108);
@@ -3241,11 +3312,34 @@
       ctx.globalAlpha = 1;
     } else if (!owned.has(k) && wallet < w.price) {
       drawTextShadow(ctx, 'NEED ' + (w.price - wallet) + ' MORE GOLD', cx, 142, PAL.o, 1, 'center');
+    } else {
+      // What the upgrades do: damage and fire rate now, and after the next one.
+      const lv = upgrades[k];
+      const pct = (d, c) => 'DMG ' + Math.round(d * 100) + '%  RATE ' + Math.round(100 / c) + '%';
+      const now = pct(weaponDmg(k), weaponCd(k));
+      if (lv >= UPGRADE_MAX) {
+        drawTextShadow(ctx, now + '  MAXED', cx, 142, PAL.y, 1, 'center');
+      } else {
+        // DMG a > b   RATE c > d, with the next values in green.
+        const parts = [
+          ['DMG ' + Math.round(weaponDmg(k) * 100) + '%', PAL.l], [' > ' + Math.round(weaponDmg(k, lv + 1) * 100) + '%   ', PAL.g],
+          ['RATE ' + Math.round(100 / weaponCd(k)) + '%', PAL.l], [' > ' + Math.round(100 / weaponCd(k, lv + 1)) + '%', PAL.g],
+        ];
+        let x0 = Math.round(cx - textWidth(parts.map((p) => p[0]).join('')) / 2);
+        for (const [t, c] of parts) {
+          drawTextShadow(ctx, t, x0, 142, owned.has(k) || c === PAL.l ? c : PAL.d);
+          x0 += textWidth(t) + 1;
+        }
+      }
     }
-    const b = BTN.shopAction;
-    if (k === weaponKey) drawButton(b, false, 'EQUIPPED');
-    else if (owned.has(k)) drawButton(b, true, 'EQUIP');
-    else drawButton(b, true, 'BUY - ' + w.price + ' GOLD');
+    if (owned.has(k)) {
+      drawButton(BTN.shopEquip, k !== weaponKey, k === weaponKey ? 'EQUIPPED' : 'EQUIP');
+      const lv = upgrades[k];
+      if (lv >= UPGRADE_MAX) drawButton(BTN.shopUpgrade, false, 'FULLY UPGRADED');
+      else drawButton(BTN.shopUpgrade, wallet >= UPGRADE_COSTS[lv], 'UPGRADE - ' + UPGRADE_COSTS[lv] + ' GOLD');
+    } else {
+      drawButton(BTN.shopAction, true, 'BUY - ' + w.price + ' GOLD');
+    }
     drawShopSparks();
   }
 
@@ -3376,7 +3470,7 @@
       dotRing(cx, 106, Math.round(18 + (0.3 - charFlash) * 90), 24);
     }
     drawTextShadow(ctx, 'EQUIPPED WEAPON', cx, 142, PAL.d, 1, 'center');
-    drawTextShadow(ctx, w.name, cx, 150, PAL.y, 2, 'center');
+    drawTextShadow(ctx, weaponLabel(weaponKey), cx, 150, PAL.y, 2, 'center');
     if (charMsg) {
       ctx.globalAlpha = Math.min(1, charMsg.t * 3);
       drawTextShadow(ctx, charMsg.text, cx, 164, charMsg.color, 1, 'center');
@@ -3421,7 +3515,7 @@
       if (!has) ctx.globalAlpha = 0.3; // not owned yet: a faded silhouette
       ctx.drawImage(wk.spr, r.x + 4, r.y + 7, wk.spr.width * 2, wk.spr.height * 2);
       ctx.globalAlpha = 1;
-      drawTextShadow(ctx, wk.name, r.x + 37, r.y + 5, eq ? PAL.y : has ? PAL.w : PAL.d);
+      drawTextShadow(ctx, weaponLabel(k), r.x + 37, r.y + 5, eq ? PAL.y : has ? PAL.w : PAL.d);
       if (eq) {
         drawTextShadow(ctx, 'EQUIPPED', r.x + 37, r.y + 14, PAL.v);
       } else if (has) {
