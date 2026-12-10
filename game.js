@@ -92,6 +92,15 @@
     hopper: { spr: SPR.hopper, hp: 3, speed: 22, r: 5, score: 30, color: PAL.B, fps: 3, gold: [0.5, 1, 2], gem: [0.02, 1, 1], hopper: true },
     // burst: leaves a short-lived toxic pool where it dies.
     bloater: { spr: SPR.bloater, hp: 5, speed: 16, r: 7, score: 35, color: PAL.g, fps: 2, gold: [0.7, 1, 3], gem: [0.03, 1, 1], burst: true, mass: 2 },
+    // Deep Forest bugs. ai picks the update function (see updateEnemies).
+    // pack: spawns this many at once, side by side.
+    spiderling: { spr: SPR.spiderling, hp: 1, speed: 95, r: 4, score: 10, color: PAL.l, fps: 14, gold: [0.25, 1, 1], gem: [0.005, 1, 1], ai: 'skitter', pack: 3 },
+    // Charges in a line; a charge that ends against a block or wall stuns it, and a stunned beetle takes double damage.
+    beetle: { spr: SPR.beetle, hp: 8, speed: 18, r: 7, score: 45, color: PAL.v, fps: 4, gold: [0.8, 2, 4], gem: [0.035, 1, 1], ai: 'charge', mass: 2.5, kb: 0.5 },
+    // flying: ignores blocks, and is drawn with its shadow on the ground below it.
+    moth: { spr: SPR.moth, hp: 2, speed: 42, r: 5, score: 25, color: PAL.y, fps: 10, gold: [0.5, 1, 2], gem: [0.02, 1, 1], ai: 'swoop', flying: true },
+    // Nearly invisible until it is close, then strikes with a short lunge.
+    mantis: { spr: SPR.mantis, hp: 4, speed: 34, r: 5, score: 35, color: PAL.g, fps: 5, gold: [0.6, 1, 2], gem: [0.025, 1, 1], ai: 'mantis' },
     // A boss's hp comes from its stage (bossHp), not from here.
     queen: {
       spr: SPR.queen, rage: SPR.queenRage, hp: 150, speed: 18, r: 12, score: 500, color: PAL.p, fps: 4,
@@ -271,6 +280,16 @@
     {
       // The Spore King stands in until the forest gets its own boss.
       name: 'DEEP FOREST', boss: 'spore', bossHp: 320, diff: 12, ambient: 'forest',
+      // The forest's own bugs take over fast: by wave 9 almost none are from the Hive.
+      roster: {
+        old: [0.35, 0.05],
+        fresh: [
+          { type: 'spiderling', from: 1, w: 0.5 },
+          { type: 'moth', from: 2, w: 1 },
+          { type: 'beetle', from: 3, w: 0.7 },
+          { type: 'mantis', from: 4, w: 0.9 },
+        ],
+      },
       theme: { tiles: ['#2b3320', '#29311e', '#2e3722', '#2c301f'], line: '#262d1c', speck: '#4a5a2c', wall: '#121a0c', edge: '#6a8a3a',
         // Grass, flowers and fallen leaves scattered over the floor (buildFloor).
         tufts: { grass: ['#3e5a26', '#4f6e2c', '#38502a'], flower: ['#f4f4f4', '#ffcd75', '#ef7d57'], leaf: ['#7a4a24', '#a0622c', '#5d4020'] },
@@ -528,6 +547,15 @@
       tone('square', 1400, 300, 0.1, 0.04, 0.02);
     },
     hop: () => tone('square', 220, 520, 0.09, 0.04),
+    beetleWind: () => {
+      for (let i = 0; i < 3; i++) tone('sawtooth', 120, 80, 0.08, 0.04, i * 0.2);
+    },
+    thud: () => {
+      tone('sine', 120, 40, 0.25, 0.1);
+      tone('square', 200, 60, 0.1, 0.04);
+    },
+    mothDive: () => tone('triangle', 1200, 500, 0.2, 0.03),
+    mantisWind: () => tone('square', 1800, 2400, 0.08, 0.025),
     buy: () => {
       [988, 1319, 1568, 2093].forEach((f, i) => tone('square', f, f, i === 3 ? 0.25 : 0.07, 0.04, i * 0.07));
     },
@@ -1818,6 +1846,8 @@
     shake = 8;
   }
 
+  // Returns how many bugs it spawned: a pack type (spiderlings) brings up to
+  // `pack` at once, never more than the wave still has to spawn.
   function spawnEnemy() {
     // Spawn just outside the view, so bugs still pour in from the screen edges.
     const m = 12;
@@ -1828,7 +1858,15 @@
       case 2: x = -m; y = Math.random() * H; break;
       default: x = W + m; y = Math.random() * H;
     }
-    spawnEnemyAt(pickType(), x + cam.x, y + cam.y);
+    const name = pickType();
+    const n = Math.max(1, Math.min(TYPES[name].pack || 1, toSpawn));
+    for (let i = 0; i < n; i++) {
+      // A pack spreads along the screen edge it comes in from.
+      const s = (i - (n - 1) / 2) * 9;
+      const horiz = y === -m || y === H + m;
+      spawnEnemyAt(name, x + cam.x + (horiz ? s : 0), y + cam.y + (horiz ? 0 : s));
+    }
+    return n;
   }
 
   function burst(x, y, color, n, speed) {
@@ -1950,6 +1988,7 @@
 
   // Damages a bug and pushes it by (kx, ky), scaled by its kb. Kills it at 0 hp.
   function hitEnemy(e, dmg, kx, ky) {
+    if (e.mode === 'stun') dmg *= BEETLE_STUN_DMG; // a dazed beetle's shell is open
     e.hp -= dmg;
     const ex = pet && PETS[pet.key].execute;
     if (ex && e.hp > 0 && e.hp <= e.maxHp * ex) {
@@ -2574,6 +2613,10 @@
         updateHopper(e, dt);
         continue;
       }
+      if (e.type.ai) {
+        FOREST_AI[e.type.ai](e, dt);
+        continue;
+      }
       // Head for the player with a slight weave so they feel alive.
       // While detouring round a block, they veer off to one side for a moment.
       let a = Math.atan2(p.y - e.y, p.x - e.x) + Math.sin(e.t * 3) * 0.35;
@@ -2614,10 +2657,12 @@
 
     // Blocks are solid for every bug on the ground.
     for (const e of enemies) {
-      if (e.hidden) continue;
+      if (e.hidden || e.type.flying) continue; // moths flutter over the logs
       const o = collide(e, e.type.r * 0.8);
       if (!o) continue;
-      if (e.type.boss) {
+      if (e.mode === 'charge') {
+        beetleStun(e); // a beetle rams the block and is dazed
+      } else if (e.type.boss) {
         if (e.ai.mode === 'dash') {
           // The queen slams into a block like into a wall.
           e.ai.mode = 'recover';
@@ -3059,6 +3104,269 @@
     e.ky *= damp;
   }
 
+  // --------------------------------------------------------- forest bugs
+  // Each forest bug runs a small state machine in e.mode, timed by e.mt.
+  // Spiderling (skitter): darts in short bursts toward the player, a little off
+  // line each time, with a pause between them. Comes in packs (type.pack).
+  const SKITTER_DART = 0.3;
+  const SKITTER_PAUSE = [0.2, 0.45];
+  // Beetle (charge): plods in, then paws the ground (BEETLE_WIND, a dotted line
+  // shows the way it faces) and charges at BEETLE_SPEED for BEETLE_CHARGE. A charge
+  // that ends against a block or the wall stuns it for BEETLE_STUN, and a stunned
+  // beetle takes BEETLE_STUN_DMG times the damage.
+  const BEETLE_RANGE = 110;
+  const BEETLE_WIND = 0.75;
+  const BEETLE_SPEED = 165;
+  const BEETLE_CHARGE = 0.8;
+  const BEETLE_STUN = 1.6;
+  const BEETLE_STUN_DMG = 2;
+  const BEETLE_REST = [1.2, 2.2];
+  // Moth (swoop): flutters in, circles the player at MOTH_ORBIT, then blinks and
+  // dives through where the player is at MOTH_DIVE.
+  const MOTH_ORBIT = 62;
+  const MOTH_CIRCLE = [1.2, 2.4];
+  const MOTH_WIND = 0.35;
+  const MOTH_DIVE = 150;
+  const MOTH_DIVE_TIME = 0.6;
+  // Mantis: fades almost out of sight (MANTIS_HIDDEN alpha) until it is within
+  // MANTIS_REVEAL, then raises its scythes inside MANTIS_STRIKE and lunges.
+  const MANTIS_REVEAL = 64;
+  const MANTIS_HIDDEN = 0.14;
+  const MANTIS_STRIKE = 38;
+  const MANTIS_WIND = 0.4;
+  const MANTIS_LUNGE = 210;
+  const MANTIS_LUNGE_TIME = 0.18;
+  const MANTIS_REST = 0.8;
+
+  const between = ([a, b]) => a + Math.random() * (b - a);
+
+  // Moves a bug by its velocity plus its knockback, which decays.
+  function moveBug(e, vx, vy, dt) {
+    e.x += (vx + e.kx) * dt;
+    e.y += (vy + e.ky) * dt;
+    const damp = Math.exp(-10 * dt);
+    e.kx *= damp;
+    e.ky *= damp;
+  }
+
+  // Once a bug has walked into the arena, it stays inside the walls. Returns true
+  // when the wall stopped it this frame.
+  function keepInside(e) {
+    const r = e.type.r;
+    const cx = Math.min(WORLD_W - WALL - r, Math.max(WALL + r, e.x));
+    const cy = Math.min(WORLD_H - WALL - r, Math.max(WALL + r, e.y));
+    if (!e.inside) {
+      e.inside = cx === e.x && cy === e.y;
+      return false;
+    }
+    const hit = cx !== e.x || cy !== e.y;
+    e.x = cx;
+    e.y = cy;
+    return hit;
+  }
+
+  function onScreen(e) {
+    return e.x > cam.x && e.x < cam.x + W && e.y > cam.y && e.y < cam.y + H;
+  }
+
+  // The heading toward the player, bent to one side while detouring round a block.
+  function chaseAngle(e, dt, weave = 0) {
+    let a = Math.atan2(player.y - e.y, player.x - e.x) + weave;
+    if (e.detour > 0) {
+      e.detour -= dt;
+      a += e.dside * 1.3;
+    }
+    return a;
+  }
+
+  function updateSkitter(e, dt) {
+    if (!e.mode) {
+      e.mode = 'pause';
+      e.mt = Math.random() * 0.3;
+    }
+    e.mt -= dt;
+    let vx = 0;
+    let vy = 0;
+    if (e.mode === 'dart') {
+      if (e.detour > 0) e.dir = chaseAngle(e, dt);
+      vx = Math.cos(e.dir) * e.speed;
+      vy = Math.sin(e.dir) * e.speed;
+      if (e.mt <= 0) {
+        e.mode = 'pause';
+        e.mt = between(SKITTER_PAUSE);
+      }
+    } else if (e.mt <= 0) {
+      e.mode = 'dart';
+      e.mt = SKITTER_DART;
+      e.dir = chaseAngle(e, dt, (Math.random() - 0.5) * 1.4);
+    }
+    moveBug(e, vx, vy, dt);
+  }
+
+  function beetleStun(e) {
+    e.mode = 'stun';
+    e.mt = BEETLE_STUN;
+    e.kx = -Math.cos(e.dir) * 70; // bounce off
+    e.ky = -Math.sin(e.dir) * 70;
+    burst(e.x + Math.cos(e.dir) * 6, e.y + Math.sin(e.dir) * 6, PAL.l, 10, 80);
+    if (onScreen(e)) {
+      shake = Math.max(shake, 4);
+      sfx.thud();
+    }
+  }
+
+  function updateBeetle(e, dt) {
+    const p = player;
+    const d = Math.hypot(p.x - e.x, p.y - e.y);
+    if (!e.mode) {
+      e.mode = 'walk';
+      e.mt = between(BEETLE_REST);
+    }
+    e.mt -= dt;
+    let vx = 0;
+    let vy = 0;
+    if (e.mode === 'walk') {
+      const a = chaseAngle(e, dt, Math.sin(e.t * 2) * 0.2);
+      vx = Math.cos(a) * e.speed;
+      vy = Math.sin(a) * e.speed;
+      if (e.mt <= 0 && d < BEETLE_RANGE && e.inside && onScreen(e) && !(e.detour > 0)) {
+        e.mode = 'wind';
+        e.mt = BEETLE_WIND;
+        sfx.beetleWind();
+      }
+    } else if (e.mode === 'wind') {
+      // It turns to follow the player while pawing, and locks on when it goes.
+      e.dir = Math.atan2(p.y - e.y, p.x - e.x);
+      e.flash = Math.floor(e.mt * 12) % 2 ? 0.05 : 0;
+      if (Math.random() < dt * 18) burst(e.x - Math.cos(e.dir) * 6, e.y + 6, PAL.d, 1, 30);
+      if (e.mt <= 0) {
+        e.mode = 'charge';
+        e.mt = BEETLE_CHARGE;
+        sfx.dash();
+      }
+    } else if (e.mode === 'charge') {
+      vx = Math.cos(e.dir) * BEETLE_SPEED;
+      vy = Math.sin(e.dir) * BEETLE_SPEED;
+      if (Math.random() < 0.5) burst(e.x, e.y + 6, PAL.d, 1, 30);
+      if (e.mt <= 0) {
+        e.mode = 'walk';
+        e.mt = between(BEETLE_REST);
+      }
+    } else if (e.mode === 'stun') {
+      // Dazed: little stars circle its head.
+      if (Math.random() < dt * 8) {
+        const a = e.t * 6;
+        particles.push({ x: e.x + Math.cos(a) * 6, y: e.y - 8, vx: 0, vy: -8, life: 0.3, max: 0.3, color: PAL.y, size: 1 });
+      }
+      if (e.mt <= 0) {
+        e.mode = 'walk';
+        e.mt = between(BEETLE_REST);
+      }
+    }
+    moveBug(e, vx, vy, dt);
+    if (keepInside(e) && e.mode === 'charge') beetleStun(e);
+  }
+
+  function updateMoth(e, dt) {
+    const p = player;
+    const dx = p.x - e.x;
+    const dy = p.y - e.y;
+    const d = Math.hypot(dx, dy) || 1;
+    if (!e.mode) {
+      e.mode = 'fly';
+      e.side = Math.random() < 0.5 ? -1 : 1;
+    }
+    e.mt -= dt;
+    let vx = 0;
+    let vy = 0;
+    const flutter = Math.sin(e.t * 7) * 0.5;
+    if (e.mode === 'fly') {
+      const a = Math.atan2(dy, dx) + flutter;
+      vx = Math.cos(a) * e.speed;
+      vy = Math.sin(a) * e.speed;
+      if (d < MOTH_ORBIT + 10) {
+        e.mode = 'circle';
+        e.mt = between(MOTH_CIRCLE);
+      }
+    } else if (e.mode === 'circle') {
+      // Round the player, drifting in or out toward MOTH_ORBIT.
+      const pull = Math.max(-1, Math.min(1, (d - MOTH_ORBIT) / 25));
+      const tx = (-dy / d) * e.side + (dx / d) * pull;
+      const ty = (dx / d) * e.side + (dy / d) * pull;
+      const l = Math.hypot(tx, ty) || 1;
+      vx = (tx / l) * e.speed + Math.cos(e.t * 9) * 12;
+      vy = (ty / l) * e.speed + Math.sin(e.t * 11) * 12;
+      if (e.mt <= 0 && e.inside && onScreen(e)) {
+        e.mode = 'wind';
+        e.mt = MOTH_WIND;
+      }
+    } else if (e.mode === 'wind') {
+      e.flash = Math.floor(e.mt * 16) % 2 ? 0.05 : 0;
+      if (e.mt <= 0) {
+        e.mode = 'dive';
+        e.mt = MOTH_DIVE_TIME;
+        e.dir = Math.atan2(dy, dx);
+        sfx.mothDive();
+      }
+    } else if (e.mode === 'dive') {
+      vx = Math.cos(e.dir) * MOTH_DIVE;
+      vy = Math.sin(e.dir) * MOTH_DIVE;
+      if (Math.random() < 0.6) particles.push({ x: e.x, y: e.y, vx: 0, vy: 6, life: 0.35, max: 0.35, color: PAL.l, size: 1 });
+      if (e.mt <= 0) {
+        e.mode = 'circle';
+        e.mt = between(MOTH_CIRCLE);
+        e.side = -e.side;
+      }
+    }
+    moveBug(e, vx, vy, dt);
+    keepInside(e);
+  }
+
+  function updateMantis(e, dt) {
+    const p = player;
+    const d = Math.hypot(p.x - e.x, p.y - e.y);
+    if (!e.mode) {
+      e.mode = 'stalk';
+      e.seen = MANTIS_HIDDEN;
+    }
+    e.mt -= dt;
+    let vx = 0;
+    let vy = 0;
+    // Its camouflage fades in and out smoothly; it is fully visible while striking.
+    const want = e.mode !== 'stalk' || d < MANTIS_REVEAL ? 1 : MANTIS_HIDDEN;
+    e.seen += (want - e.seen) * Math.min(1, dt * 5);
+    if (e.mode === 'stalk') {
+      const a = chaseAngle(e, dt, Math.sin(e.t * 2.5) * 0.25);
+      vx = Math.cos(a) * e.speed;
+      vy = Math.sin(a) * e.speed;
+      if (d < MANTIS_STRIKE) {
+        e.mode = 'wind';
+        e.mt = MANTIS_WIND;
+        sfx.mantisWind();
+      }
+    } else if (e.mode === 'wind') {
+      e.flash = Math.floor(e.mt * 16) % 2 ? 0.05 : 0;
+      if (e.mt <= 0) {
+        e.mode = 'lunge';
+        e.mt = MANTIS_LUNGE_TIME;
+        e.dir = Math.atan2(p.y - e.y, p.x - e.x);
+        sfx.slice();
+      }
+    } else if (e.mode === 'lunge') {
+      vx = Math.cos(e.dir) * MANTIS_LUNGE;
+      vy = Math.sin(e.dir) * MANTIS_LUNGE;
+      if (e.mt <= 0) {
+        e.mode = 'rest';
+        e.mt = MANTIS_REST;
+      }
+    } else if (e.mt <= 0) {
+      e.mode = 'stalk';
+    }
+    moveBug(e, vx, vy, dt);
+  }
+
+  const FOREST_AI = { skitter: updateSkitter, charge: updateBeetle, swoop: updateMoth, mantis: updateMantis };
+
   function fireRing(e, n, offset) {
     const speed = SHOT_SPEED * (e.enraged ? 1.2 : 1);
     for (let i = 0; i < n; i++) {
@@ -3128,8 +3436,7 @@
     if (toSpawn > 0) {
       spawnT -= dt;
       if (spawnT <= 0 && enemies.length < MAX_ENEMIES) {
-        spawnEnemy();
-        toSpawn--;
+        toSpawn -= spawnEnemy();
         spawnT = spawnGap * (0.6 + Math.random() * 0.8);
       }
     } else if (enemies.length === 0) {
@@ -3518,8 +3825,27 @@
       ctx.globalAlpha = 1;
       return;
     }
-    drawShadow(e.x, e.y + img.height / 2 - 2, img.width - 2);
-    drawSprite(img, e.x - img.width / 2, e.y - img.height / 2, false);
+    // A mantis fades out of sight while it stalks (e.seen); a flash still shows it.
+    if (e.seen !== undefined && !(e.flash > 0)) ctx.globalAlpha = e.seen;
+    // Flyers bob in the air, with their shadow on the ground further down.
+    const fly = e.type.flying ? 6 : 0;
+    const bob = e.type.flying ? Math.round(Math.sin(e.t * 5) * 1.5) : 0;
+    drawShadow(e.x, e.y + img.height / 2 - 2 + fly, img.width - 2 - fly);
+    drawSprite(img, e.x - img.width / 2, e.y - img.height / 2 + bob, false);
+    ctx.globalAlpha = 1;
+  }
+
+  // A beetle pawing the ground: a short dotted line shows the way it will charge.
+  function drawBugWarnings() {
+    ctx.fillStyle = PAL.o;
+    for (const e of enemies) {
+      if (e.mode !== 'wind' || e.type.ai !== 'charge') continue;
+      ctx.globalAlpha = Math.floor(clock * 10) % 2 ? 0.9 : 0.5;
+      const c = Math.cos(e.dir);
+      const s = Math.sin(e.dir);
+      for (let k = 12; k < 60; k += 6) ctx.fillRect(Math.round(e.x + c * k) - 1, Math.round(e.y + s * k) - 1, 2, 2);
+    }
+    ctx.globalAlpha = 1;
   }
 
   function drawCoins() {
@@ -3778,6 +4104,7 @@
     drawPickups(); // on the floor, under everything that walks
     drawPools();
     drawChargeWarning();
+    drawBugWarnings();
     drawSporeWarnings();
     drawObstacleShadows();
 

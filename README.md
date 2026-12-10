@@ -138,6 +138,10 @@ To change weapons, open **CHARACTER** from the lobby. It shows your hero holding
 | Spitter | 3 | medium | stage 2, wave 1 | 25 | 50% chance of 1 to 2 | 2.5% |
 | Hopper | 3 | slow, then leaps | stage 2, wave 2 | 30 | 50% chance of 1 to 2 | 2% |
 | Bloater | 5 | very slow | stage 2, wave 3 | 35 | 70% chance of 1 to 3 | 3% |
+| Spiderling | 1 | very fast, in bursts | stage 3, wave 1 | 10 | 25% chance of 1 | 0.5% |
+| Moth | 2 | medium, then dives | stage 3, wave 2 | 25 | 50% chance of 1 to 2 | 2% |
+| Beetle | 8 | slow, then charges | stage 3, wave 3 | 45 | 80% chance of 2 to 4 | 3.5% |
+| Mantis | 4 | medium, then lunges | stage 3, wave 4 | 35 | 60% chance of 1 to 2 | 2.5% |
 
 The **Spitter** keeps its distance, circling you, and spits an aimed glob of acid every few seconds. It blinks just before it fires, so watch for the flash and sidestep.
 
@@ -146,6 +150,15 @@ The **Hopper** walks in until it's close, then crouches, blinks and leaps at the
 The **Bloater** is a slow, tough toxic sac. When it dies it bursts into a small toxic puddle that hurts if you stand in it, for 3.5 s. Don't finish one off right next to you.
 
 In the Toxic Mire the Hive's bugs slowly give way to the mire's own. On wave 1, three quarters of the bugs are grunts, runners and brutes. By wave 9 only one in ten is, and the rest are Spitters, Hoppers and Bloaters.
+
+The Deep Forest has four bugs of its own:
+
+- **Spiderlings** come in packs of three. They skitter in short, fast bursts, each a little off line, with a pause between them, so they're hard to lead.
+- The **Moth** flies, so it flutters straight over stumps and logs. It circles you for a moment, blinks, then dives through the spot where you're standing.
+- The **Beetle** is armoured and slow until it gets close. Then it paws the ground, blinking, while an orange dotted line shows which way it faces, and charges. If the charge ends against a stump, a log or the wall, the beetle is stunned for a moment and takes **double damage**, so lure it into the woodwork.
+- The **Mantis** is camouflaged: it's almost invisible until it's within about 60 pixels. Up close it raises its scythes, blinks and lunges a short way at you.
+
+Forest bugs take over fast. On wave 1 about a third of the bugs are grunts, runners and brutes, and by wave 9 almost none are.
 
 ### Pets
 
@@ -164,7 +177,7 @@ Each stage has its own atmosphere. In the Hive, golden pollen drifts down throug
 |---|---|---|
 | 1. The Hive | Dark blue tiles and 10 purple stone pillars and walls, with sticky honey pools and egg sacs that hatch runners | Hive Queen |
 | 2. Toxic Mire | Swampy green tiles crowded with 14 mossy blocks, with slowing sludge pits and erupting gas vents. Spitters, Hoppers and Bloaters take over from the Hive's bugs as the waves go on | Spore King |
-| 3. Deep Forest | A grassy woodland floor with flowers and fallen leaves, scattered with 20 tree stumps and fallen logs. The hardest stage yet: its first waves are almost as tough as the Mire's last ones | Spore King, for now (with 320 health); the forest's own boss is on the way |
+| 3. Deep Forest | A grassy woodland floor with flowers and fallen leaves, scattered with 20 tree stumps and fallen logs. Spiderlings, Moths, Beetles and Mantises live here. The hardest stage yet: its first waves are almost as tough as the Mire's last ones | Spore King, for now (with 320 health); the forest's own boss is on the way |
 
 ### Stage 1 boss: the Hive Queen
 
