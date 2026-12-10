@@ -2,14 +2,26 @@
 
 A top-down, wave-based arena shooter in pixel art. Bugs pour in from every edge of the screen, and you survive for as long as you can.
 
+### [▶ Play BUGSTORM in your browser](https://jlassiyoussef900.github.io/bugstorm/)
+
+No download or install needed. It runs on any desktop browser with a mouse and keyboard.
+
+![BUGSTORM gameplay: the player fights off a swarm of bugs](media/gameplay.gif)
+
+| The lobby | A stage 1 swarm |
+|---|---|
+| ![The lobby, with the hero running from the bugs and the stage picker](media/lobby.png) | ![Grunts, runners and brutes closing in on the player](media/gameplay.png) |
+| **Stage 1 boss: the Hive Queen** | **Stage 2 boss: the Spore King** |
+| ![The Hive Queen firing a ring of acid](media/hive-queen.png) | ![The Spore King erupting beside its toxic pools](media/spore-king.png) |
+
 It is plain browser JavaScript drawn on a 2D canvas, with no dependencies and no build step.
 
 ## Play
 
-1. Download or clone the repository.
-2. Open `index.html` in a browser, pick a stage in the lobby and press **PLAY**.
+- **Online:** [jlassiyoussef900.github.io/bugstorm/](https://jlassiyoussef900.github.io/bugstorm/). It always runs the latest version on `main`.
+- **Locally:** download or clone the repository and open `index.html` in a browser. It runs straight from the file system, so you don't need a server.
 
-It runs straight from the file system, so you don't need a server.
+Pick a stage in the lobby and press **PLAY**.
 
 ## Controls
 
@@ -86,6 +98,7 @@ Below half health its cap turns orange and it gets faster, with a two-armed spir
 | `index.html` | The page and canvas; loads the two scripts in order |
 | `sprites.js` | Colour palette, pixel-art sprites and the bitmap font |
 | `game.js` | Everything else: input, audio, update loop and rendering |
+| `media/` | Screenshots and the GIF used in this README |
 
 Sprites are drawn as text grids in `sprites.js`, one character per pixel, and sound effects are generated with WebAudio, so the repository has no image or audio files. [`CLAUDE.md`](CLAUDE.md) explains the architecture in more detail.
 
