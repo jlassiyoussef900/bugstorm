@@ -117,6 +117,12 @@
   const HERO_DASH_SPEED = 330; // pixels per second while dashing
   const HERO_DASH_TIME = 0.16; // seconds a dash lasts; the hero can't be hurt during it
   const HERO_DASH_COOLDOWN = 2.2;
+  // The ultimate (lock-on) charges with the score of each bug killed, then lasts
+  // ULT_TIME: the hero aims at the nearest bug on screen, fires on its own, and
+  // fires ULT_FIRE times as often (stacks with rapid fire).
+  const ULT_CHARGE = 300;
+  const ULT_TIME = 6;
+  const ULT_FIRE = 0.5; // cooldown multiplier
 
   // The stages, in order. theme colours the floor; diff is added to the wave
   // number for spawn count, pacing, speed and enemy mix (see level()).
@@ -147,12 +153,14 @@
   const keys = new Set();
   const mouse = { x: W / 2, y: H / 2, down: false, clicked: false };
   let dashQueued = false; // a dash key was pressed since the last update
+  let ultQueued = false; // the same for the ultimate
 
   window.addEventListener('keydown', (e) => {
     if (e.code.startsWith('Arrow') || e.code === 'Space') e.preventDefault();
     if (e.repeat) return;
     keys.add(e.code);
     if (e.code === 'Space' || e.code === 'ShiftLeft' || e.code === 'ShiftRight') dashQueued = true;
+    if (e.code === 'KeyQ' || e.code === 'KeyE') ultQueued = true;
     if (e.code === 'Escape' && state === 'shop') state = shopFrom;
     else if (e.code === 'Escape' && state === 'character') state = 'lobby';
     else if (e.code === 'KeyP' || e.code === 'Escape') togglePause();
@@ -162,6 +170,7 @@
   window.addEventListener('blur', () => {
     keys.clear();
     dashQueued = false;
+    ultQueued = false;
     mouse.down = false;
     if (state === 'play') state = 'pause';
   });
@@ -273,6 +282,15 @@
       tone('square', 1200, 400, 0.08, 0.02);
     },
     dashReady: () => tone('triangle', 1320, 1320, 0.05, 0.03),
+    ultReady: () => {
+      tone('triangle', 660, 660, 0.08, 0.05);
+      tone('triangle', 990, 990, 0.12, 0.05, 0.09);
+    },
+    ult: () => {
+      tone('sawtooth', 200, 1200, 0.35, 0.07);
+      tone('square', 1600, 1600, 0.06, 0.03, 0.3);
+      tone('square', 2000, 2000, 0.1, 0.03, 0.38);
+    },
     summon: () => {
       tone('square', 260, 520, 0.15, 0.05);
       tone('square', 390, 780, 0.15, 0.05, 0.12);
@@ -486,11 +504,13 @@
       buffs: { rapid: 0, spread: 0, speed: 0 }, // seconds left on each
       weapon: weaponKey,
       dash: 0, dashCd: 0, dashX: 0, dashY: 0, ghostT: 0, // dash: time left, cooldown, direction
+      charge: 0, ult: 0, lock: null, // ultimate: charge (0..ULT_CHARGE), time left, locked target
       swing: 0, swingDir: 1, slash: null, // sword: time left on the swing, its side, and the arc it covers
     };
     beams = [];
     ghosts = [];
     dashQueued = false;
+    ultQueued = false;
     booms = [];
     bullets = [];
     enemies = [];
@@ -737,7 +757,7 @@
     const spread = p.buffs.spread > 0;
     if (w.kind === 'melee') {
       swingSword(w, spread);
-      p.cd = w.cd * (p.buffs.rapid > 0 ? RAPID_FACTOR : 1);
+      p.cd = w.cd * (p.buffs.rapid > 0 ? RAPID_FACTOR : 1) * (p.ult > 0 ? ULT_FIRE : 1);
       shake = Math.max(shake, w.shake);
       sfx[w.sfx]();
       return;
@@ -765,7 +785,7 @@
         rocket: w.kind === 'rocket', blast: w.blast,
       });
     }
-    p.cd = w.cd * (p.buffs.rapid > 0 ? RAPID_FACTOR : 1);
+    p.cd = w.cd * (p.buffs.rapid > 0 ? RAPID_FACTOR : 1) * (p.ult > 0 ? ULT_FIRE : 1);
     p.recoil = 1;
     p.flash = 0.05;
     shake = Math.max(shake, w.shake);
@@ -878,6 +898,7 @@
 
   function killEnemy(e) {
     score += e.type.score;
+    chargeUlt(e.type.score);
     burst(e.x, e.y, e.type.color, 8 + e.type.r, 90);
     burst(e.x, e.y, PAL.w, 3, 60);
     splat(e.x, e.y, e.type.color, e.type.r);
@@ -1059,6 +1080,55 @@
     }
   }
 
+  // Kills fill the ultimate's meter, except while it is running.
+  function chargeUlt(n) {
+    const p = player;
+    if (p.ult > 0 || p.charge >= ULT_CHARGE) return;
+    p.charge = Math.min(ULT_CHARGE, p.charge + n);
+    if (p.charge >= ULT_CHARGE) sfx.ultReady();
+  }
+
+  // The nearest visible bug on screen, or null.
+  function nearestTarget() {
+    const p = player;
+    let best = null;
+    let bd = Infinity;
+    for (const e of enemies) {
+      if (e.hidden || e.x < cam.x || e.x > cam.x + W || e.y < cam.y || e.y > cam.y + H) continue;
+      const d = Math.hypot(e.x - p.x, e.y - p.y);
+      if (d < bd) {
+        bd = d;
+        best = e;
+      }
+    }
+    return best;
+  }
+
+  // Lock-on: starts on Q/E when charged; while it runs, the hero aims at the
+  // nearest bug and fires by itself. Returns true when it is firing for the player.
+  function updateUlt(p, dt) {
+    if (ultQueued && p.charge >= ULT_CHARGE && p.ult <= 0) {
+      p.ult = ULT_TIME;
+      p.charge = 0;
+      shake = Math.max(shake, 4);
+      burst(p.x, p.y, PAL.y, 24, 120);
+      burst(p.x, p.y, PAL.w, 10, 80);
+      sfx.ult();
+    }
+    ultQueued = false;
+    p.lock = null;
+    if (p.ult <= 0) return false;
+    p.ult = Math.max(0, p.ult - dt);
+    const e = nearestTarget();
+    if (!e) return false;
+    p.lock = e;
+    const piv = gunPivot();
+    p.aim = Math.atan2(e.y - piv.y, e.x - piv.x);
+    // The sword only swings once the target is within reach.
+    const w = WEAPONS[p.weapon];
+    return w.kind !== 'melee' || Math.hypot(e.x - piv.x, e.y - piv.y) < w.reach + e.type.r + 6;
+  }
+
   function updatePlayer(dt) {
     const p = player;
     const dx = (keys.has('ArrowRight') || keys.has('KeyD') ? 1 : 0) - (keys.has('ArrowLeft') || keys.has('KeyA') ? 1 : 0);
@@ -1069,6 +1139,7 @@
     const piv = gunPivot();
     p.aim = Math.atan2(mouse.y + cam.y - piv.y, mouse.x + cam.x - piv.x);
     updateDash(p, dx, dy, dt);
+    const autoFire = updateUlt(p, dt);
     if (p.dash > 0) {
       p.x += p.dashX * HERO_DASH_SPEED * dt;
       p.y += p.dashY * HERO_DASH_SPEED * dt;
@@ -1088,7 +1159,7 @@
     p.flash -= dt;
     p.swing = Math.max(0, p.swing - dt);
     p.recoil = Math.max(0, p.recoil - dt * 12);
-    if (mouse.down && p.cd <= 0) fire();
+    if ((mouse.down || autoFire) && p.cd <= 0) fire();
   }
 
   function updateBullets(dt) {
@@ -1689,7 +1760,7 @@
       }
     }
     mouse.clicked = false;
-    if (state !== 'play') dashQueued = false; // a press in a menu or the pause screen doesn't carry over
+    if (state !== 'play') dashQueued = ultQueued = false; // a press in a menu or the pause screen doesn't carry over
   }
 
   // Lobby stage picker: the floor behind the menu shows the picked stage's theme.
@@ -1937,6 +2008,11 @@
       bob = Math.floor(p.t * 2) % 2;
     }
 
+    if (p.ult > 0) {
+      // Lock-on aura: a pulsing dotted ring.
+      ctx.fillStyle = Math.floor(clock * 10) % 2 ? PAL.y : PAL.o;
+      dotRing(p.x, p.y + 1, 11 + Math.round(Math.sin(clock * 12)), 14);
+    }
     for (const gh of ghosts) {
       ctx.globalAlpha = 0.5 * (1 - gh.t / 0.25);
       drawSprite(SPR.ghostLegs[gh.legs], gh.x - 6, gh.y + 3, gh.flip);
@@ -2032,6 +2108,24 @@
     drawShots();
     drawLobs();
     drawParticles();
+    drawLock();
+  }
+
+  // Lock-on brackets that close in and spin round the hero's target.
+  function drawLock() {
+    const e = player.lock;
+    if (!e || player.ult <= 0) return;
+    const r = e.type.r + 4 + Math.round(Math.sin(clock * 10) * 1.5);
+    ctx.fillStyle = PAL.r;
+    for (let i = 0; i < 4; i++) {
+      const a = clock * 3 + (i * Math.PI) / 2;
+      const x = Math.round(e.x + Math.cos(a) * r);
+      const y = Math.round(e.y + Math.sin(a) * r);
+      ctx.fillRect(x - 1, y - 1, 3, 3);
+      ctx.fillStyle = PAL.y;
+      ctx.fillRect(x, y, 1, 1);
+      ctx.fillStyle = PAL.r;
+    }
   }
 
   // Railgun beams: a light-blue glow with a white core, both fading out.
@@ -2197,25 +2291,27 @@
 
   // An ability slot: icon in a box, darkened from the top while it recharges
   // (left: share still to go, 0 = ready), with its key underneath.
-  function drawAbility(x, y, icon, left, key, color) {
-    const ready = left <= 0;
+  // active: the ability is running; left is then the share already used, and the frame blinks.
+  function drawAbility(x, y, icon, left, key, color, active = false) {
+    const ready = left <= 0 && !active;
     ctx.fillStyle = PAL.k;
     ctx.fillRect(x, y, 19, 17);
-    ctx.fillStyle = ready ? '#2a2f4c' : '#1a1c2c';
+    ctx.fillStyle = ready || active ? '#2a2f4c' : '#1a1c2c';
     ctx.fillRect(x + 1, y + 1, 17, 15);
     ctx.drawImage(icon, x + 4, y + 4);
-    if (!ready) {
+    if (left > 0) {
       ctx.fillStyle = 'rgba(11,12,20,0.7)';
       ctx.fillRect(x + 1, y + 1, 17, Math.ceil(15 * left));
-    } else {
-      // Ready: a lit frame.
+    }
+    if (ready || (active && blink())) {
+      // Ready (or running): a lit frame.
       ctx.fillStyle = color;
       ctx.fillRect(x + 1, y + 1, 17, 1);
       ctx.fillRect(x + 1, y + 15, 17, 1);
       ctx.fillRect(x + 1, y + 1, 1, 15);
       ctx.fillRect(x + 17, y + 1, 1, 15);
     }
-    drawTextShadow(ctx, key, x + 9, y + 19, ready ? PAL.l : PAL.d, 1, 'center');
+    drawTextShadow(ctx, key, x + 9, y + 19, ready || active ? PAL.l : PAL.d, 1, 'center');
   }
 
   function drawHud() {
@@ -2253,6 +2349,17 @@
     }
     drawBossBar();
     drawAbility(4, H - 26, SPR.iconDash, player.dashCd / HERO_DASH_COOLDOWN, 'SPACE', PAL.v);
+    const p = player;
+    if (p.ult > 0) {
+      drawAbility(27, H - 26, SPR.iconUlt, 1 - p.ult / ULT_TIME, 'Q', PAL.o, true);
+      // A thin pulsing frame round the screen while lock-on runs.
+      ctx.globalAlpha = 0.35 + 0.25 * Math.sin(clock * 10);
+      drawFrame(0, 0, W, H, PAL.y);
+      ctx.globalAlpha = 1;
+    } else {
+      drawAbility(27, H - 26, SPR.iconUlt, 1 - p.charge / ULT_CHARGE, 'Q', PAL.y);
+      if (p.charge >= ULT_CHARGE && blink()) drawTextShadow(ctx, 'READY', 49, H - 15, PAL.y);
+    }
     if (muted) drawTextShadow(ctx, 'MUTED', W - 4, H - 9, PAL.d, 1, 'right');
   }
 
@@ -2329,7 +2436,7 @@
     if (!open) drawTextShadow(ctx, 'CLEAR STAGE ' + selected + ' TO UNLOCK', W / 2, 140, PAL.o, 1, 'center');
 
     drawTextShadow(ctx, 'WASD MOVE   MOUSE AIM + SHOOT   P PAUSE   M MUTE', W / 2, 148, PAL.l, 1, 'center');
-    drawTextShadow(ctx, 'SPACE / RIGHT CLICK - DASH', W / 2, 156, PAL.l, 1, 'center');
+    drawTextShadow(ctx, 'SPACE / RIGHT CLICK - DASH    Q - LOCK-ON', W / 2, 156, PAL.l, 1, 'center');
     if (best > 0) drawTextShadow(ctx, 'BEST ' + best, W / 2, 164, PAL.y, 1, 'center');
     if (wallet > 0) drawWallet(W - 4, 4);
     drawXpBar(4, 4);
@@ -2541,6 +2648,13 @@
     // Left: level and XP, then the hero at 4x on a spotlit stand, holding the equipped weapon.
     drawPanel(8, 28, 118, 144, '#1e2236', PAL.D);
     drawXpBar(14, 33);
+    // Abilities, with their keys.
+    ctx.drawImage(SPR.iconDash, 14, 60);
+    drawTextShadow(ctx, 'DASH', 28, 62, PAL.v);
+    drawTextShadow(ctx, 'SPACE', 120, 62, PAL.d, 1, 'right');
+    ctx.drawImage(SPR.iconUlt, 14, 70);
+    drawTextShadow(ctx, 'LOCK-ON', 28, 72, PAL.y);
+    drawTextShadow(ctx, 'Q', 120, 72, PAL.d, 1, 'right');
     const cx = 67;
     const ground = 132;
     ctx.fillStyle = '#20243a';

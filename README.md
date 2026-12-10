@@ -33,6 +33,7 @@ Pick a stage in the lobby and press **PLAY**. **CHARACTER** is where you equip y
 | Mouse | Aim |
 | Left click (hold) | Shoot |
 | Space / Shift / Right click | Dash |
+| Q / E | Lock-on (ultimate) |
 | P / Esc | Pause (resume or return to the lobby) |
 | M | Mute |
 
@@ -43,6 +44,7 @@ The game also pauses when the window loses focus.
 - The arena is bigger than the screen. The camera follows you and stops at the walls.
 - You have 3 hearts. Touching a bug costs one, gives you a moment of invulnerability and knocks nearby bugs back.
 - **Dash:** a quick burst of speed (about 55 pixels) toward the way you're moving, or toward the mouse if you're standing still. Nothing can hurt you mid-dash, so you can dash through bugs, acid and spores. It recharges in 2.2 s. The slot in the bottom-left corner shows the cooldown and lights up when it's ready.
+- **Lock-on (ultimate):** every bug you kill charges the meter beside the dash slot by its point value, so 300 points' worth fills it. When it flashes **READY**, press Q. For 6 seconds your hero locks onto the nearest bug on screen, aims and fires by himself, twice as fast as normal (on top of rapid fire), while you focus on moving and dashing. Red brackets mark the target and a yellow ring pulses around you. Kills during lock-on don't charge the next one, and the charge resets each run.
 - The game is played stage by stage. Each stage has 10 waves, and the 10th is the stage boss. Beat it to clear the stage and unlock the next one, then choose **NEXT STAGE** or go back to the lobby. In the lobby, use the arrows to pick any unlocked stage. Each stage starts with full hearts.
 - Each wave is bigger than the last, bugs spawn faster and move a little quicker. A wave ends when every bug is dead. Later stages start harder.
 - Killed bugs sometimes drop an orb. Brutes drop one far more often. Walk over an orb to collect it before it blinks out.
@@ -65,7 +67,7 @@ Power-ups stack. Collecting one you already have adds 8 more seconds, and its ti
 
 You start with the Blaster. Spend your gold on more weapons in the **SHOP**, which you open from the lobby. Click a weapon to see its description and its damage, fire rate, range and crowd-control ratings, then press **BUY** (it's equipped straight away) or **EQUIP** for one you already own. Press **BACK** or Esc to leave.
 
-To change weapons, open **CHARACTER** from the lobby. It shows your hero holding the equipped weapon, along with your level and XP. Next to the hero is a grid of every weapon: click one you own to equip it, or click a locked one to jump to it in the shop. Hover over a weapon to compare its ratings. Your weapons and your choice are saved.
+To change weapons, open **CHARACTER** from the lobby. It shows your hero holding the equipped weapon, along with your level, XP and abilities. Next to the hero is a grid of every weapon: click one you own to equip it, or click a locked one to jump to it in the shop. Hover over a weapon to compare its ratings. Your weapons and your choice are saved.
 
 | The weapon shop | The character screen |
 |---|---|
