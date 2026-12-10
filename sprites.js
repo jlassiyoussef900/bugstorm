@@ -122,6 +122,19 @@ const BRUTE = [
   [...BRUTE_BODY, '.kDDk......kDDk.', '.kkkk......kkkk.'],
 ];
 
+// Spitter (stage 2): a toxic bug with a glowing acid sac; mirrored like the queen.
+const SPITTER_BODY = [
+  '...kk',
+  '..kgg',
+  '.kgGg',
+  'kgwkg',
+  'kgggg',
+  'kggok',
+  'kgggo',
+  '.kggg',
+  '..kkk',
+];
+
 // ------------------------------------------------------------------ boss
 // The Hive Queen is symmetric: each row is a left half mirrored onto itself.
 const mirror = (half) => half.map((h) => h + [...h].reverse().join(''));
@@ -147,6 +160,10 @@ const QUEEN_BODY = [
 const QUEEN = [
   mirror([...QUEEN_BODY, '....kDk..kDk.', '...kDk..kDk..', '...kk...kk...']),
   mirror([...QUEEN_BODY, '...kDk..kDk..', '....kDk..kDk.', '....kk...kk..']),
+];
+const SPITTER = [
+  mirror([...SPITTER_BODY, '..kDk', '.k..k']),
+  mirror([...SPITTER_BODY, '.kDk.', 'k...k']),
 ];
 // Enraged: purple shell turns red and the red markings turn orange.
 const QUEEN_RAGE = QUEEN.map((f) => f.map((row) => row.replace(/r/g, 'o').replace(/p/g, 'r')));
@@ -240,6 +257,7 @@ const SPR = {
   grunt: makeEnemy(GRUNT),
   runner: makeEnemy(RUNNER),
   brute: makeEnemy(BRUTE),
+  spitter: makeEnemy(SPITTER),
   queen: makeEnemy(QUEEN),
   queenRage: makeEnemy(QUEEN_RAGE),
   heart: makeSprite(HEART),
