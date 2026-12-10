@@ -50,9 +50,9 @@ The game also pauses when the window loses focus.
 - **Barrels** drop into the arena at random spots during a run, one every 5 to 9 seconds, up to 4 at a time. You can't walk through them, but any weapon breaks them (3 hits with the blaster). A broken barrel drops a power-up orb (40%), a heal (25%, only while you're hurt; otherwise you get a power-up instead) or nothing (35%). Walk over an orb to collect it before it blinks out. Bugs don't drop orbs.
 - Bugs drop gold coins: Grunts and Runners sometimes, Brutes always (3 to 5). Get close and coins fly to you. Your gold is kept between runs. It's shown in the top-right corner during a run and in the shop, where you spend it on weapons, and the game-over screen shows what you earned that run.
 - Every run earns experience (XP), and the further you get, the more you earn. Each wave you survive is worth more than the last, and later stages pay more per wave. Clearing a stage adds a bonus of 100 XP times the stage number, so clearing stage 2 is worth 200. You still keep the XP from a run you die in or leave from the pause menu.
-- Your level and XP bar are on the **CHARACTER** screen. After a run, a blinking **!** on the lobby's CHARACTER button means you have new XP or unspent stat points. Open it and the XP you earned fills into the bar, and **LEVEL UP!** flashes when you reach a new level. Level 2 takes 100 XP, and each level after that needs 50 more than the one before. The level cap is 10: once you reach it, XP stops counting.
+- Your level and XP bar are on the **CHARACTER** screen. After a run, a blinking **!** on the lobby's CHARACTER button means you have new XP or unspent stat points. Open it and the XP you earned fills into the bar, and **LEVEL UP!** flashes when you reach a new level. Level 2 takes 100 XP, and each level after that needs 50 more than the one before. The level cap starts at 10: once you reach it, XP stops counting until you promote your hero (see Leveling up).
 - Very rarely a bug drops a **gem** instead, with a chime and a cyan flash. Gems hover and twinkle on the floor and wait 20 s before vanishing. Grab them! They're a second, rare currency for rare items coming to the shop later. Each boss always drops a few. Your gems show under your gold during a run and in the shop, and the end-of-run screens show how many you found.
-- Your best score, gold, gems, XP, stat points and weapons are saved in the browser.
+- Your best score, gold, gems, XP, stat points, promotions and weapons are saved in the browser.
 - When you die, choose **PLAY AGAIN** or go back to the **LOBBY**.
 
 | Orb | Effect |
@@ -75,7 +75,16 @@ Your hero starts out weak. Every level after the first gives you a stat point. S
 | Cooldowns | 2.9 s dash, 390 charge for lock-on | -10% | 1.8 s dash, 240 charge |
 | Damage | 100% | +10% | 150%, for every weapon |
 
-Reaching the level cap of 10 gives you 9 points, not enough to max out all four stats, so choose where they go.
+### Promotion
+
+At the level cap, XP stops counting. To keep leveling, promote your hero with gold, using the **PROMOTE** button at the bottom of the STATS tab:
+
+| Promotion | Cost | New level cap |
+|---|---|---|
+| First | 500 gold | 15 |
+| Second | 1,200 gold | 20 |
+
+Level 20 is the highest. It gives 19 points, one short of maxing all four stats, so you still have to choose.
 
 ### Weapons
 

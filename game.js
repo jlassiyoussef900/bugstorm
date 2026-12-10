@@ -42,7 +42,12 @@
   const XP_CLEAR = 100;
   const XP_LEVEL_BASE = 100; // XP from level 1 to 2; each level after needs XP_LEVEL_STEP more
   const XP_LEVEL_STEP = 50;
-  const LEVEL_CAP = 10; // XP stops counting here
+  const LEVEL_CAP = 10; // XP stops counting here, until the hero is promoted
+  // Each promotion costs gold and raises the level cap to its cap, in order.
+  const PROMOTIONS = [
+    { cap: 15, cost: 500 },
+    { cap: 20, cost: 1200 },
+  ];
 
   // Hero stats. Each level after the first gives a point to spend on one of these.
   // The hero starts weak (rank 0) and each rank improves the stat, up to STAT_MAX.
@@ -508,6 +513,12 @@
     return true;
   }
 
+  // Promotions bought, saved. Each raises the level cap.
+  let promo = 0;
+  try {
+    promo = Math.max(0, Math.min(PROMOTIONS.length, Math.floor(Number(localStorage.getItem('bugstorm.promo')) || 0)));
+  } catch (err) { /* storage unavailable */ }
+
   // Experience persists like the wallet. A run's XP (runXp) is banked once, when
   // the run ends; the lobby bar (xpShown) then fills up to the banked total.
   let xp = 0;
@@ -531,18 +542,44 @@
   function xpLevel(total) {
     let lv = 1;
     let need = XP_LEVEL_BASE;
-    while (lv < LEVEL_CAP && total >= need) {
+    const cap = levelCap();
+    while (lv < cap && total >= need) {
       total -= need;
       lv++;
       need = XP_LEVEL_BASE + XP_LEVEL_STEP * (lv - 1);
     }
-    return { lv, into: Math.min(total, need), need, max: lv >= LEVEL_CAP };
+    return { lv, into: Math.min(total, need), need, max: lv >= cap };
+  }
+
+  function levelCap() {
+    return promo > 0 ? PROMOTIONS[promo - 1].cap : LEVEL_CAP;
+  }
+
+  // The next promotion, or null once all are bought.
+  function nextPromo() {
+    return PROMOTIONS[promo] || null;
+  }
+
+  // Spends gold on the next promotion. Only at the level cap; false if not allowed or short.
+  function promote() {
+    const p = nextPromo();
+    if (!p || !xpLevel(xp).max || wallet < p.cost) return false;
+    wallet -= p.cost;
+    promo++;
+    try {
+      localStorage.setItem('bugstorm.gold', String(wallet));
+      localStorage.setItem('bugstorm.promo', String(promo));
+      // XP is clamped to the old cap in memory; save that, so XP stored past the cap
+      // (from before the cap existed) doesn't all come back with the new one.
+      localStorage.setItem('bugstorm.xp', String(xp));
+    } catch (err) { /* storage unavailable */ }
+    return true;
   }
 
   // Total XP that reaches the level cap; banked XP stops there.
   function xpCapTotal() {
     let t = 0;
-    for (let lv = 1; lv < LEVEL_CAP; lv++) t += XP_LEVEL_BASE + XP_LEVEL_STEP * (lv - 1);
+    for (let lv = 1; lv < levelCap(); lv++) t += XP_LEVEL_BASE + XP_LEVEL_STEP * (lv - 1);
     return t;
   }
 
@@ -2050,13 +2087,14 @@
   const CHAR_GRID = { x: 138, y: 44, w: 82, h: 24, gap: 4, cols: 2 };
   let charMsg = null; // { text, color, t }: feedback after equipping or spending a point
   let charTab = 'weapons'; // right panel: 'weapons' or 'stats'
+  const PROMO_BTN = { label: '', x: 214, y: 157, w: 92, h: 13, scale: 1 };
   const CHAR_TABS = {
     weapons: { label: 'WEAPONS', x: 136, y: 31, w: 46, h: 11 },
     stats: { label: 'STATS', x: 184, y: 31, w: 46, h: 11 },
   };
   // One row per stat on the STATS tab, each with a + button on the right.
   function statRow(i) {
-    return { x: 138, y: 45 + i * 29, w: 168, h: 26 };
+    return { x: 138, y: 45 + i * 28, w: 168, h: 26 };
   }
   function statPlus(i) {
     const r = statRow(i);
@@ -2082,7 +2120,8 @@
     charMsg = null;
     charFlash = 0;
     state = 'character';
-    charTab = pointsFree(xp) > 0 ? 'stats' : 'weapons'; // points to spend: open on them
+    // Points to spend or a promotion to buy: open on them.
+    charTab = pointsFree(xp) > 0 || (xpLevel(xp).max && nextPromo()) ? 'stats' : 'weapons';
     xpGain = xp - Math.floor(xpShown);
     if (xpGain > 0) {
       xpDelay = 0.5;
@@ -2104,6 +2143,18 @@
       sfx.xpTick();
     }
     if (charTab === 'stats') {
+      const p = nextPromo();
+      if (p && xpLevel(Math.floor(xpShown)).max && pressed(PROMO_BTN)) {
+        if (promote()) {
+          sfx.levelUp();
+          lvFlash = 2;
+          charFlash = 0.3;
+          charMsg = { text: 'PROMOTED! LEVEL CAP ' + p.cap, color: PAL.y, t: 2 };
+        } else {
+          sfx.deny();
+          charMsg = { text: 'NEED ' + p.cost + ' GOLD, HAVE ' + wallet, color: PAL.o, t: 1.5 };
+        }
+      }
       STATS.forEach((st, i) => {
         if (!pressed(statPlus(i)) || pointsFree() <= 0 || stats[st.key] >= STAT_MAX) return;
         stats[st.key]++;
@@ -3061,8 +3112,15 @@
       else drawButton(b, free > 0);
     });
     const lv = xpLevel(Math.floor(xpShown));
+    const p = nextPromo();
+    if (lv.max && p) {
+      // At the cap: promote for gold to keep leveling.
+      drawTextShadow(ctx, 'LEVEL CAP ' + levelCap(), 140, 160, PAL.y);
+      drawButton(PROMO_BTN, wallet >= p.cost, 'PROMOTE: ' + p.cost + ' GOLD');
+      return;
+    }
     const hint = free > 0 ? 'CLICK + TO SPEND A POINT' : lv.max ? 'MAX LEVEL REACHED' : 'LEVEL UP TO EARN POINTS';
-    drawTextShadow(ctx, hint, 222, 162, free > 0 ? PAL.y : PAL.d, 1, 'center');
+    drawTextShadow(ctx, hint, 222, 160, free > 0 ? PAL.y : PAL.d, 1, 'center');
   }
 
   // The run's earnings on one centred line: gold, gems (only if any) and XP.
