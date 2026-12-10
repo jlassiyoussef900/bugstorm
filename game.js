@@ -29,7 +29,6 @@
   const PICKUP_LIFE = 10; // seconds an orb stays on the floor
   const PICKUP_RADIUS = 5;
   const BUFF_TIME = 8; // seconds a power-up lasts; collecting again adds more
-  const HEAL_CHANCE = 0.4; // share of drops that heal, when the player is hurt
   const RAPID_FACTOR = 0.5; // fire cooldown multiplier
   const SPREAD_ANGLE = 0.18; // radians between triple-shot bullets
   const SPEED_FACTOR = 1.4;
@@ -47,29 +46,35 @@
 
   // Each stage is WAVES_PER_STAGE waves; the last one is the stage's boss alone.
   const WAVES_PER_STAGE = 10;
-  const BOSS_DROPS = 3; // pickups left when a boss dies
   const SHOT_SPEED = 70; // her acid projectiles
   const SHOT_LIFE = 5;
+
+  // Barrels are where power-ups and heals come from. They appear at random spots
+  // on a timer, take a few hits from any weapon, and break into loot or nothing.
+  const BARREL_HP = 3;
+  const BARREL_R = 5; // collision radius
+  const BARREL_MAX = 4; // most on the map at once
+  const BARREL_GAP = [5, 9]; // seconds between spawns, picked at random in this range
+  const BARREL_LOOT = { heal: 0.25, buff: 0.4 }; // chances; the rest of the time it's empty
   const DASH_SPEED = 230;
 
-  // drop: chance that a kill leaves a pickup.
   // gold: [chance, min coins, max coins] dropped on death. gem: the same for gems,
   // which are far rarer; bosses always drop a few.
   // mass: weight when bugs push apart (default 1). kb: knockback taken (default 1).
   const TYPES = {
-    grunt: { spr: SPR.grunt, hp: 2, speed: 32, r: 5, score: 10, color: PAL.r, fps: 6, drop: 0.06, gold: [0.3, 1, 1], gem: [0.006, 1, 1] },
-    runner: { spr: SPR.runner, hp: 1, speed: 62, r: 4, score: 15, color: PAL.o, fps: 12, drop: 0.08, gold: [0.4, 1, 1], gem: [0.008, 1, 1] },
-    brute: { spr: SPR.brute, hp: 6, speed: 20, r: 8, score: 40, color: PAL.b, fps: 4, drop: 0.4, gold: [1, 3, 5], gem: [0.04, 1, 1] },
+    grunt: { spr: SPR.grunt, hp: 2, speed: 32, r: 5, score: 10, color: PAL.r, fps: 6, gold: [0.3, 1, 1], gem: [0.006, 1, 1] },
+    runner: { spr: SPR.runner, hp: 1, speed: 62, r: 4, score: 15, color: PAL.o, fps: 12, gold: [0.4, 1, 1], gem: [0.008, 1, 1] },
+    brute: { spr: SPR.brute, hp: 6, speed: 20, r: 8, score: 40, color: PAL.b, fps: 4, gold: [1, 3, 5], gem: [0.04, 1, 1] },
     // ranged: keeps its distance and spits aimed acid (updateSpitter) instead of charging in.
-    spitter: { spr: SPR.spitter, hp: 3, speed: 30, r: 5, score: 25, color: PAL.g, fps: 5, drop: 0.1, gold: [0.5, 1, 2], gem: [0.025, 1, 1], ranged: true },
+    spitter: { spr: SPR.spitter, hp: 3, speed: 30, r: 5, score: 25, color: PAL.g, fps: 5, gold: [0.5, 1, 2], gem: [0.025, 1, 1], ranged: true },
     // A boss's hp comes from its stage (bossHp), not from here.
     queen: {
       spr: SPR.queen, rage: SPR.queenRage, hp: 150, speed: 18, r: 12, score: 500, color: PAL.p, fps: 4,
-      drop: 0, gold: [1, 20, 25], gem: [1, 2, 3], boss: true, name: 'HIVE QUEEN', mass: 20, kb: 0.08, ai: 'queen',
+      gold: [1, 20, 25], gem: [1, 2, 3], boss: true, name: 'HIVE QUEEN', mass: 20, kb: 0.08, ai: 'queen',
     },
     spore: {
       spr: SPR.spore, rage: SPR.sporeRage, hp: 230, speed: 16, r: 12, score: 800, color: PAL.r, fps: 4,
-      drop: 0, gold: [1, 30, 35], gem: [1, 3, 4], boss: true, name: 'SPORE KING', mass: 20, kb: 0.08, ai: 'spore',
+      gold: [1, 30, 35], gem: [1, 3, 4], boss: true, name: 'SPORE KING', mass: 20, kb: 0.08, ai: 'spore',
     },
   };
 
@@ -243,6 +248,12 @@
     },
     power: () => tone('square', 330, 990, 0.18, 0.05),
     coin: () => tone('square', 1320, 1760, 0.06, 0.03),
+    barrelHit: () => tone('square', 180, 120, 0.05, 0.05),
+    barrelBreak: () => {
+      tone('sawtooth', 300, 60, 0.18, 0.08);
+      tone('square', 140, 70, 0.12, 0.05, 0.03);
+    },
+    barrelLand: () => tone('sine', 140, 60, 0.1, 0.06),
     gemDrop: () => {
       tone('triangle', 1568, 1568, 0.08, 0.05);
       tone('triangle', 2637, 2637, 0.2, 0.04, 0.08);
@@ -398,6 +409,8 @@
   let beams; // railgun beams fading out: { x, y, x2, y2, t }
   let booms; // rocket blasts fading out: { x, y, r, t }
   let ghosts; // dash afterimages: { x, y, legs, flip, t }
+  let barrels; // { x, y, hp, t, flash, shake }
+  let barrelT = 0; // seconds to the next barrel
   let runGold = 0; // coins collected this run
   let runGems = 0; // gems collected this run
   let score, wave, toSpawn, spawnT, spawnGap, restT, bannerT;
@@ -531,6 +544,8 @@
       swing: 0, swingDir: 1, slash: null, // sword: time left on the swing, its side, and the arc it covers
     };
     beams = [];
+    barrels = [];
+    barrelT = 2;
     ghosts = [];
     dashQueued = false;
     ultQueued = false;
@@ -847,6 +862,7 @@
       burst(e.x, e.y, PAL.w, 4, 70);
       hitEnemy(e, w.dmg, Math.cos(a) * w.kb, Math.sin(a) * w.kb);
     }
+    for (const b of barrels.slice().reverse()) if (inArc(b.x, b.y, BARREL_R)) hitBarrel(b, w.dmg);
     let cut = 0;
     for (let i = shots.length - 1; i >= 0; i--) {
       const s = shots[i];
@@ -901,6 +917,10 @@
       burst(x + dx * t, y + dy * t, PAL.v, 4, 60);
       hitEnemy(e, w.dmg, dx * w.kb, dy * w.kb);
     }
+    for (const b of barrels.slice().reverse()) {
+      const t = Math.max(0, Math.min(len, (b.x - x) * dx + (b.y - y) * dy));
+      if (Math.hypot(b.x - x - dx * t, b.y - y - dy * t) < BARREL_R + 2) hitBarrel(b, w.dmg);
+    }
     beams.push({ x, y, x2: x + dx * len, y2: y + dy * len, t: 0 });
     burst(x + dx * len, y + dy * len, PAL.B, 4, 50);
   }
@@ -916,6 +936,7 @@
       if (d > r + e.type.r) continue;
       hitEnemy(e, dmg, (dx / d) * kb, (dy / d) * kb);
     }
+    for (const b of barrelsNear(x, y, r)) hitBarrel(b, dmg);
     booms.push({ x, y, r, t: 0 });
     burst(x, y, PAL.o, 16, 140);
     burst(x, y, PAL.y, 10, 100);
@@ -933,9 +954,7 @@
     splat(e.x, e.y, e.type.color, e.type.r);
     shake = Math.max(shake, e.type.r > 6 ? 4 : 2);
     sfx.kill();
-    if (Math.random() < e.type.drop) dropPickup(e.x, e.y);
     if (e.type.boss) {
-      for (let i = 0; i < BOSS_DROPS; i++) dropPickup(e.x + (i - 1) * 14, e.y + 6);
       for (let i = 0; i < 3; i++) burst(e.x, e.y, [PAL.p, PAL.r, PAL.y][i], 24, 160);
       // A boss's acid, globs and pools dissolve with it.
       shots.length = 0;
@@ -1013,10 +1032,11 @@
     }
   }
 
-  function dropPickup(x, y) {
-    let kind;
-    if (player.hp < MAX_HP && Math.random() < HEAL_CHANCE) kind = 'heal';
-    else kind = BUFFS[Math.floor(Math.random() * BUFFS.length)];
+  function randomBuff() {
+    return BUFFS[Math.floor(Math.random() * BUFFS.length)];
+  }
+
+  function dropPickup(x, y, kind) {
     pickups.push({
       kind,
       // Keep orbs inside the walls so they can always be reached.
@@ -1024,6 +1044,78 @@
       y: Math.min(WORLD_H - WALL - 8, Math.max(WALL + 8, y)),
       t: 0,
     });
+  }
+
+  // A barrel at a random free spot: inside the walls, away from the hero and other barrels.
+  function spawnBarrel() {
+    for (let tries = 0; tries < 20; tries++) {
+      const x = WALL + 16 + Math.random() * (WORLD_W - 2 * WALL - 32);
+      const y = WALL + 20 + Math.random() * (WORLD_H - 2 * WALL - 36);
+      if (Math.hypot(x - player.x, y - player.y) < 50) continue;
+      if (barrels.some((b) => Math.hypot(b.x - x, b.y - y) < 24)) continue;
+      barrels.push({ x, y, hp: BARREL_HP, t: 0, flash: 0, shake: 0 });
+      return;
+    }
+  }
+
+  function updateBarrels(dt) {
+    barrelT -= dt;
+    if (barrelT <= 0) {
+      barrelT = BARREL_GAP[0] + Math.random() * (BARREL_GAP[1] - BARREL_GAP[0]);
+      if (barrels.length < BARREL_MAX) spawnBarrel();
+    }
+    const p = player;
+    for (const b of barrels) {
+      const landed = b.t >= 0.3;
+      b.t += dt;
+      if (!landed && b.t >= 0.3) {
+        burst(b.x, b.y + 5, PAL.l, 6, 40); // thump of landing
+        sfx.barrelLand();
+      }
+      b.flash -= dt;
+      b.shake = Math.max(0, b.shake - dt * 8);
+      // The hero can't walk through a barrel.
+      const dx = p.x - b.x;
+      const dy = p.y + 3 - b.y;
+      const d = Math.hypot(dx, dy) || 1;
+      const min = BARREL_R + PLAYER_RADIUS;
+      if (d < min) {
+        p.x += (dx / d) * (min - d);
+        p.y += (dy / d) * (min - d);
+      }
+    }
+  }
+
+  // Any weapon damages barrels the same way it damages bugs.
+  function hitBarrel(b, dmg) {
+    b.hp -= dmg;
+    b.flash = 0.08;
+    b.shake = 1;
+    if (b.hp > 0) {
+      sfx.barrelHit();
+      return;
+    }
+    barrels.splice(barrels.indexOf(b), 1);
+    burst(b.x, b.y, PAL.o, 14, 90);
+    burst(b.x, b.y, PAL.d, 6, 70);
+    burst(b.x, b.y, PAL.y, 4, 50);
+    splat(b.x, b.y + 3, PAL.o, 4);
+    shake = Math.max(shake, 2);
+    sfx.barrelBreak();
+    const roll = Math.random();
+    if (roll < BARREL_LOOT.heal) {
+      // A heal only while hurt; at full health it becomes a power-up.
+      dropPickup(b.x, b.y, player.hp < MAX_HP ? 'heal' : randomBuff());
+    } else if (roll < BARREL_LOOT.heal + BARREL_LOOT.buff) {
+      dropPickup(b.x, b.y, randomBuff());
+    } else {
+      burst(b.x, b.y - 4, PAL.D, 5, 20); // empty: just a puff of dust
+    }
+  }
+
+  // Barrels touching a circle at (x, y) with radius r, newest first (safe to hit while iterating).
+  function barrelsNear(x, y, r) {
+    return barrels.filter((b) => Math.hypot(b.x - x, b.y - y) < r + BARREL_R).reverse();
   }
 
   function collectPickup(k) {
@@ -1233,6 +1325,16 @@
           }
           dead = true;
           break;
+        }
+        if (dead) break;
+        const bar = barrelsNear(b.x, b.y, 1.5)[0];
+        if (bar) {
+          if (b.rocket) explode(b.x, b.y, b.dmg, b.blast, b.kb);
+          else {
+            burst(b.x, b.y, PAL.o, 3, 50);
+            hitBarrel(bar, b.dmg);
+          }
+          dead = true;
         }
       }
       if (!dead && b.rocket) {
@@ -1778,6 +1880,7 @@
       updateBullets(dt);
       updatePickups(dt);
       updateCoins(dt);
+      updateBarrels(dt);
       updateEnemies(dt);
       if (state === 'play') updateShots(dt);
       if (state === 'play') updateHazards(dt);
@@ -2006,6 +2109,15 @@
     ctx.drawImage(SPR.coin[0], x - textWidth(text) - 7, y);
   }
 
+  // A barrel drops in from above when it appears, wobbles when hit and flashes white.
+  function drawBarrel(b) {
+    const k = Math.min(1, b.t / 0.3);
+    const lift = Math.round((1 - k * k) * 40);
+    drawShadow(b.x, b.y + 5, Math.round(6 * (0.4 + 0.6 * k)));
+    const wob = Math.round(Math.sin(clock * 70) * b.shake);
+    drawSprite(b.flash > 0 ? SPR.barrelHit : SPR.barrel, b.x - 5 + wob, b.y - 6 - lift, false);
+  }
+
   function drawPickups() {
     for (const k of pickups) {
       const left = PICKUP_LIFE - k.t;
@@ -2168,10 +2280,12 @@
 
     // Depth-sort so things lower on screen overlap things higher up.
     const things = enemies.map((e) => ({ y: e.y + e.type.r, e }));
+    for (const b of barrels) things.push({ y: b.y + 5, b });
     if (state !== 'over') things.push({ y: player.y + 5, p: player });
     things.sort((a, b) => a.y - b.y);
     for (const t of things) {
       if (t.p) drawPlayer(t.p);
+      else if (t.b) drawBarrel(t.b);
       else drawEnemy(t.e);
     }
 

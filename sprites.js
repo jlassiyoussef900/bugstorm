@@ -330,6 +330,21 @@ const GEM = [
   ['...k...', '..kvk..', '.kvvBk.', 'kvvvBBk', '.kvwBk.', '..kBk..', '...k...'],
 ];
 
+// A wooden barrel with metal bands, 10x11.
+const BARREL = [
+  '..kkkkkk..',
+  '.kdllllddk',
+  'koyoooorrk',
+  'kdldddddDk',
+  'koyoooorrk',
+  'koyoooorrk',
+  'koyoooorrk',
+  'kdldddddDk',
+  'koyoooorrk',
+  '.kdddddDk.',
+  '..kkkkkk..',
+];
+
 // Spinning coin: face-on, turning, edge-on, turning back.
 const COIN = [
   ['.kkk.', 'kywyk', 'kyyyk', 'kyyok', '.kkk.'],
@@ -340,6 +355,8 @@ const COIN = [
 
 const SPR = {
   coin: COIN.map((f) => makeSprite(f)),
+  barrel: makeSprite(BARREL),
+  barrelHit: makeSprite(BARREL, PAL.w),
   gem: GEM.map((f) => makeSprite(f)),
   orbHeal: makeOrb('g', ICON_HEAL),
   orbRapid: makeOrb('y', ICON_RAPID),
