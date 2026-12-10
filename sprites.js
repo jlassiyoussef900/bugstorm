@@ -215,6 +215,17 @@ const BLOATER = [
   ],
 ];
 
+// The Hive's egg sac, built after mirror() below: a cluster of pale eggs on a purple
+// base, and the broken husk left after it hatches or is shot.
+const EGGS_HALF = [
+  '.....kkk', '....kwww', '....kwwl', '.kkkkwll', 'kwwlkwll', 'kwylkwll',
+  'kwllkwyl', 'kwllkwll', 'kwllkwll', 'kpllpkll', '.kpppppp', '..kkkkkk',
+];
+const HUSK_HALF = [
+  '........', '........', '........', '........', '........', '........',
+  '....k...', '.k.kwk..', 'kwkkwlk.', 'kpllpkkk', '.kpppppp', '..kkkkkk',
+];
+
 // ------------------------------------------------------------------ boss
 // The Hive Queen is symmetric: each row is a left half mirrored onto itself.
 const mirror = (half) => half.map((h) => h + [...h].reverse().join(''));
@@ -414,6 +425,9 @@ const COIN = [
 const SPR = {
   coin: COIN.map((f) => makeSprite(f)),
   barrel: makeSprite(BARREL),
+  eggs: makeSprite(mirror(EGGS_HALF)),
+  eggsHit: makeSprite(mirror(EGGS_HALF), PAL.w),
+  husk: makeSprite(mirror(HUSK_HALF)),
   firefly: FIREFLY.map((f) => makeSprite(f)),
   reaper: REAPER.map((f) => makeSprite(f)),
   barrelHit: makeSprite(BARREL, PAL.w),
