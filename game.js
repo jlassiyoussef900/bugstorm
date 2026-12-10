@@ -88,6 +88,10 @@
     brute: { spr: SPR.brute, hp: 6, speed: 20, r: 8, score: 40, color: PAL.b, fps: 4, gold: [1, 3, 5], gem: [0.04, 1, 1] },
     // ranged: keeps its distance and spits aimed acid (updateSpitter) instead of charging in.
     spitter: { spr: SPR.spitter, hp: 3, speed: 30, r: 5, score: 25, color: PAL.g, fps: 5, gold: [0.5, 1, 2], gem: [0.025, 1, 1], ranged: true },
+    // hopper: sits, blinks, then leaps at where the player was (updateHopper).
+    hopper: { spr: SPR.hopper, hp: 3, speed: 22, r: 5, score: 30, color: PAL.B, fps: 3, gold: [0.5, 1, 2], gem: [0.02, 1, 1], hopper: true },
+    // burst: leaves a short-lived toxic pool where it dies.
+    bloater: { spr: SPR.bloater, hp: 5, speed: 16, r: 7, score: 35, color: PAL.g, fps: 2, gold: [0.7, 1, 3], gem: [0.03, 1, 1], burst: true, mass: 2 },
     // A boss's hp comes from its stage (bossHp), not from here.
     queen: {
       spr: SPR.queen, rage: SPR.queenRage, hp: 150, speed: 18, r: 12, score: 500, color: PAL.p, fps: 4,
@@ -178,8 +182,10 @@
 
   // The stages, in order. theme colours the floor; diff is added to the wave
   // number for spawn count, pacing, speed and enemy mix (see level()).
-  // extra (optional) mixes a stage-only enemy in from wave `from`, at `rate`
-  // per wave after that, capped at `max` of spawns.
+  // roster (optional) brings in the stage's own bugs: old is the share of spawns
+  // that still come from the usual grunt/runner/brute mix, sliding from old[0] on
+  // wave 1 to old[1] on the last wave before the boss; the rest is drawn from
+  // fresh by weight w, each type once its wave `from` is reached.
   const STAGES = [
     {
       name: 'THE HIVE', boss: 'queen', bossHp: 150, diff: 0,
@@ -195,7 +201,14 @@
     },
     {
       name: 'TOXIC MIRE', boss: 'spore', bossHp: 230, diff: 6,
-      extra: { type: 'spitter', from: 2, rate: 0.05, max: 0.3 },
+      roster: {
+        old: [0.75, 0.1],
+        fresh: [
+          { type: 'spitter', from: 1, w: 1 },
+          { type: 'hopper', from: 2, w: 1.2 },
+          { type: 'bloater', from: 3, w: 0.9 },
+        ],
+      },
       theme: { tiles: ['#1d3532', '#1b312e', '#203a36', '#1d3532'], line: '#152724', speck: '#2c5249', wall: '#0e1a18', edge: '#38b764',
         rock: { top: '#46684f', side: '#2d4a37', hi: '#6a9a6e', dark: '#1b2e22', speck: '#38b764' } },
       // The mire is more cluttered than the hive.
@@ -442,6 +455,7 @@
       tone('sawtooth', 900, 80, 0.22, 0.07);
       tone('square', 1400, 300, 0.1, 0.04, 0.02);
     },
+    hop: () => tone('square', 220, 520, 0.09, 0.04),
     buy: () => {
       [988, 1319, 1568, 2093].forEach((f, i) => tone('square', f, f, i === 3 ? 0.25 : 0.07, 0.04, i * 0.07));
     },
@@ -1113,9 +1127,18 @@
 
   // ----------------------------------------------------------- spawning
   function pickType() {
-    const extra = STAGES[stageIdx].extra;
-    if (extra && wave >= extra.from && Math.random() < Math.min(extra.max, extra.rate * (wave - extra.from + 2))) {
-      return extra.type;
+    const ro = STAGES[stageIdx].roster;
+    if (ro) {
+      const k = Math.min(1, (wave - 1) / (WAVES_PER_STAGE - 2));
+      const oldShare = ro.old[0] + (ro.old[1] - ro.old[0]) * k;
+      const fresh = ro.fresh.filter((f) => wave >= f.from);
+      if (fresh.length && Math.random() >= oldShare) {
+        let roll = Math.random() * fresh.reduce((n, f) => n + f.w, 0);
+        for (const f of fresh) {
+          if ((roll -= f.w) < 0) return f.type;
+        }
+        return fresh[fresh.length - 1].type;
+      }
     }
     const d = level();
     const brute = d >= 4 ? Math.min(0.25, 0.05 * (d - 2)) : 0;
@@ -1375,6 +1398,12 @@
     splat(e.x, e.y, e.type.color, e.type.r);
     shake = Math.max(shake, e.type.r > 6 ? 4 : 2);
     sfx.kill();
+    if (e.type.burst) {
+      // The bloater pops into a small toxic puddle.
+      pools.push({ x: e.x, y: e.y + 2, r: BLOAT_POOL_R, t: 0, life: BLOAT_POOL_LIFE });
+      burst(e.x, e.y, PAL.g, 14, 100);
+      sfx.splash();
+    }
     if (e.type.boss) {
       for (let i = 0; i < 3; i++) burst(e.x, e.y, [PAL.p, PAL.r, PAL.y][i], 24, 160);
       // A boss's acid, globs and pools dissolve with it.
@@ -1820,6 +1849,10 @@
         updateSpitter(e, dt);
         continue;
       }
+      if (e.type.hopper) {
+        updateHopper(e, dt);
+        continue;
+      }
       // Head for the player with a slight weave so they feel alive.
       // While detouring round a block, they veer off to one side for a moment.
       let a = Math.atan2(p.y - e.y, p.x - e.x) + Math.sin(e.t * 3) * 0.35;
@@ -2028,6 +2061,8 @@
   const SPORE_WINDUP = { spiral: 0.6, lob: 0.6, burrow: 0.5 };
   const POOL_R = 14; // toxic pool radius
   const POOL_LIFE = 6;
+  const BLOAT_POOL_R = 11; // a bloater's death puddle: smaller and shorter-lived than the boss's
+  const BLOAT_POOL_LIFE = 3.5;
   const LOB_TIME = 0.9; // seconds a glob is in the air
   const SPIRAL_GAP = 0.1; // seconds between spiral spores
   const SPIRAL_TURN = 0.45; // radians the spiral turns per spore
@@ -2158,7 +2193,7 @@
     for (let i = pools.length - 1; i >= 0; i--) {
       const q = pools[i];
       q.t += dt;
-      if (q.t >= POOL_LIFE) {
+      if (q.t >= (q.life || POOL_LIFE)) {
         pools.splice(i, 1);
         continue;
       }
@@ -2235,6 +2270,72 @@
       e.cd -= dt;
       if (e.cd <= 0 && onScreen) e.wind = SPIT_WINDUP;
     }
+  }
+
+  // ------------------------------------------------------------- hopper
+  // Walks in until near, then sits (HOP_SIT), blinks (HOP_WIND) and leaps
+  // (HOP_LEAP at HOP_SPEED) toward where the player was when it took off.
+  const HOP_RANGE = 150; // starts hopping inside this distance
+  const HOP_SIT = [0.7, 1.3];
+  const HOP_WIND = 0.35;
+  const HOP_LEAP = 0.4;
+  const HOP_SPEED = 175;
+
+  function updateHopper(e, dt) {
+    const p = player;
+    const dx = p.x - e.x;
+    const dy = p.y - e.y;
+    const d = Math.hypot(dx, dy) || 1;
+    if (!e.hop) {
+      e.hop = 'walk';
+      e.ht = 0;
+    }
+    let vx = 0;
+    let vy = 0;
+    e.ht -= dt;
+    if (e.hop === 'walk') {
+      // Walk in, steering round a block it has bumped (see the detour in updateEnemies).
+      let a = Math.atan2(dy, dx);
+      if (e.detour > 0) {
+        e.detour -= dt;
+        a += e.dside * 1.3;
+      }
+      vx = Math.cos(a) * e.speed;
+      vy = Math.sin(a) * e.speed;
+      if (d < HOP_RANGE && !(e.detour > 0)) {
+        e.hop = 'sit';
+        e.ht = HOP_SIT[0] + Math.random() * (HOP_SIT[1] - HOP_SIT[0]);
+      }
+    } else if (e.hop === 'sit') {
+      if (e.ht <= 0) {
+        e.hop = 'wind';
+        e.ht = HOP_WIND;
+      }
+    } else if (e.hop === 'wind') {
+      e.flash = Math.floor(e.ht * 16) % 2 ? 0.05 : 0; // blink before the leap
+      if (e.ht <= 0) {
+        e.hop = 'leap';
+        e.ht = HOP_LEAP;
+        e.lx = dx / d;
+        e.ly = dy / d;
+        burst(e.x, e.y + 4, PAL.l, 5, 50);
+        sfx.hop();
+      }
+    } else if (e.hop === 'leap') {
+      vx = e.lx * HOP_SPEED;
+      vy = e.ly * HOP_SPEED;
+      if (e.ht <= 0) {
+        burst(e.x, e.y + 4, PAL.l, 4, 40);
+        // Landed against a block: walk round it before leaping again.
+        e.hop = d < HOP_RANGE * 1.3 && !(e.detour > 0) ? 'sit' : 'walk';
+        e.ht = HOP_SIT[0] + Math.random() * (HOP_SIT[1] - HOP_SIT[0]);
+      }
+    }
+    e.x += (vx + e.kx) * dt;
+    e.y += (vy + e.ky) * dt;
+    const damp = Math.exp(-10 * dt);
+    e.kx *= damp;
+    e.ky *= damp;
   }
 
   function fireRing(e, n, offset) {
@@ -2978,7 +3079,7 @@
 
   function drawPools() {
     for (const q of pools) {
-      const fade = Math.min(1, POOL_LIFE - q.t, q.t / 0.2);
+      const fade = Math.min(1, (q.life || POOL_LIFE) - q.t, q.t / 0.2);
       ctx.globalAlpha = 0.45 * fade;
       ctx.fillStyle = PAL.g;
       fillDisc(q.x, q.y, q.r);
