@@ -237,6 +237,8 @@
   const STAGES = [
     {
       name: 'THE HIVE', boss: 'queen', bossHp: 150, diff: 0, ambient: 'hive',
+      // The bugs chasing the hero in the lobby while this stage is picked: [type, x, lift].
+      cast: [['brute', 88, 0], ['grunt', 128, 0], ['runner', 160, 0]],
       theme: { tiles: ['#262b44', '#242840', '#282d48', '#262b44'], line: '#1e2238', speck: '#333c57', wall: '#14162a', edge: '#566c86',
         rock: { top: '#5a4a6e', side: '#3d3150', hi: '#7f6c98', dark: '#2a2238', speck: '#ffcd75' } },
       // Obstacles as [x, y, w, h] in 16px tiles. The arena is 40 x 22 tiles; the
@@ -256,6 +258,7 @@
     },
     {
       name: 'TOXIC MIRE', boss: 'spore', bossHp: 230, diff: 6, ambient: 'mire',
+      cast: [['bloater', 86, 0], ['hopper', 126, 0], ['spitter', 160, 0]],
       roster: {
         old: [0.75, 0.1],
         fresh: [
@@ -284,6 +287,7 @@
     {
       // The Spider Matriarch rules the forest.
       name: 'DEEP FOREST', boss: 'matriarch', bossHp: 320, diff: 12, ambient: 'forest',
+      cast: [['beetle', 86, 0], ['mantis', 126, 0], ['spiderling', 162, 0], ['moth', 112, 26]],
       // The forest's own bugs take over fast: by wave 9 almost none are from the Hive.
       roster: {
         old: [0.35, 0.05],
@@ -4745,14 +4749,16 @@
     drawText(ctx, 'BUGSTORM', W / 2 + 2, 14, PAL.r, 4, 'center');
     drawText(ctx, 'BUGSTORM', W / 2, 12, PAL.y, 4, 'center');
 
-    // The bugs give chase at 2x...
-    const f = Math.floor(clock * 6) % 2;
-    const chasers = [[SPR.brute, 88], [SPR.grunt, 128], [SPR.runner, 160]];
-    for (const [set, x] of chasers) {
-      const img = set.frames[(f + x) % 2];
+    // The picked stage's bugs give chase at 2x, each at its own pace. A flyer
+    // (lift) bobs above the others, with a smaller shadow on the ground.
+    for (const [name, x, lift] of STAGES[selected].cast) {
+      const type = TYPES[name];
+      const img = type.spr.frames[Math.floor(clock * Math.max(6, type.fps) + x) % 2];
+      const y = LOBBY_GROUND - lift - (lift ? Math.round(Math.sin(clock * 5) * 2) : 0);
+      const sw = lift ? img.width : img.width * 2 - 4;
       ctx.fillStyle = 'rgba(0,0,0,0.28)';
-      ctx.fillRect(x - img.width + 2, LOBBY_GROUND - 2, img.width * 2 - 4, 3);
-      drawScaled(img, x, LOBBY_GROUND, 2);
+      ctx.fillRect(Math.round(x - sw / 2), LOBBY_GROUND - 2, sw, 3);
+      drawScaled(img, x, y, 2);
     }
 
     // ...and the hero runs in place at 3x.
