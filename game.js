@@ -162,18 +162,27 @@
   };
   // Pets are bought with gems in the shop. One can be equipped; it follows the hero
   // and gives its effect: dmg multiplies damage, execute kills a bug whose hp drops
-  // to that share of its max (bosses included).
+  // to that share of its max (bosses included), ult multiplies the ultimate's charge
+  // from each kill, and heal restores that many hearts each time a wave is cleared.
   const PETS = {
     firefly: {
       name: 'FIREFLY', spr: SPR.firefly, gems: 5, color: PAL.y, dmg: 1.25,
       desc: ['A GLOWING LITTLE BUDDY', 'THAT FIRES YOU UP'], effect: 'DAMAGE +25%', note: 'STACKS WITH YOUR DAMAGE STAT',
     },
+    wasp: {
+      name: 'SPARK WASP', spr: SPR.wasp, gems: 10, color: PAL.v, ult: 1.5,
+      desc: ['IT HUMS WITH EVERY KILL', 'AND PASSES THE SPARK ON'], effect: 'ULT CHARGE +50%', note: 'YOUR ULTIMATE IS READY SOONER',
+    },
     reaper: {
       name: 'REAPER MOTH', spr: SPR.reaper, gems: 15, color: PAL.r, execute: 0.1,
       desc: ['IT SMELLS WEAKNESS', 'AND FINISHES THE JOB'], effect: 'EXECUTE < 10% HP', note: 'WORKS ON BOSSES TOO',
     },
+    ladybug: {
+      name: 'MEDIC LADYBUG', spr: SPR.ladybug, gems: 20, color: PAL.g, heal: 1,
+      desc: ['A TINY FIELD MEDIC', 'THAT PATCHES YOU UP'], effect: '+1 HEART A WAVE', note: 'EACH TIME YOU CLEAR A WAVE',
+    },
   };
-  const PET_ORDER = ['firefly', 'reaper'];
+  const PET_ORDER = ['firefly', 'wasp', 'reaper', 'ladybug'];
 
   const WEAPON_ORDER = Object.keys(WEAPONS);
   // Every weapon starts weaker than its table numbers and is upgraded with gold in
@@ -1489,6 +1498,7 @@
   let runGold = 0; // coins collected this run
   let runGems = 0; // gems collected this run
   let score, wave, toSpawn, spawnT, spawnGap, restT, bannerT;
+  let waveHealed = false; // the medic ladybug has healed for this wave
   let shake = 0;
   let clock = 0; // free-running, drives UI blinking
   let overT = 0;
@@ -1839,6 +1849,7 @@
 
   function startWave(n) {
     wave = n;
+    waveHealed = false;
     const d = level();
     toSpawn = 4 + d * 3;
     spawnGap = Math.max(0.28, 1.05 - d * 0.07);
@@ -2622,7 +2633,8 @@
   function chargeUlt(n) {
     const p = player;
     if (p.ult > 0 || p.charge >= p.ultNeed) return;
-    p.charge = Math.min(p.ultNeed, p.charge + n);
+    const boost = (pet && PETS[pet.key].ult) || 1; // the spark wasp
+    p.charge = Math.min(p.ultNeed, p.charge + n * boost);
     if (p.charge >= p.ultNeed) sfx.ultReady();
   }
 
@@ -3737,6 +3749,7 @@
         spawnT = spawnGap * (0.6 + Math.random() * 0.8);
       }
     } else if (enemies.length === 0) {
+      if (!waveHealed) petHeal();
       restT -= dt;
       if (restT <= 0) {
         runXp += XP_WAVE + XP_WAVE_STEP * level(); // wave survived
@@ -3744,6 +3757,18 @@
         else startWave(wave + 1);
       }
     }
+  }
+
+  // The medic ladybug patches the hero up once per cleared wave, if they are hurt.
+  function petHeal() {
+    waveHealed = true;
+    const n = pet && PETS[pet.key].heal;
+    const p = player;
+    if (!n || p.hp >= p.maxHp) return;
+    p.hp = Math.min(p.maxHp, p.hp + n);
+    burst(p.x, p.y, PAL.g, 12, 70);
+    burst(pet.x, pet.y, PAL.w, 6, 50);
+    sfx.heal();
   }
 
   function updateDecals(dt) {

@@ -529,6 +529,17 @@ const REAPER = [
   ['.........', '.........', 'kkkkwkkkk', 'prpwkwprp', 'pppkwkppp', 'kp.ddd.pk', '...kdk...'],
 ];
 
+// Spark wasp: a striped wasp with cyan wings and a crackling stinger.
+const WASP = [
+  ['v.....v', 'wv...vw', '.vkkkv.', '.kykyk.', '.kkykk.', '..yky..', '...w...'],
+  ['.......', '.......', 'vvkkkvv', 'wvkykvw', '.kkykk.', '..yky..', '...v...'],
+];
+// Medic ladybug: a red shell with a white cross, its wings flicking out.
+const LADYBUG = [
+  ['..k.k..', '..kkk..', '.krwrk.', 'krwwwrk', 'krkwkrk', '.krrrk.', '..kkk..'],
+  ['..k.k..', 'l.kkk.l', 'lkrwrkl', 'krwwwrk', 'krkwkrk', '.krrrk.', '..kkk..'],
+];
+
 // A wooden barrel with metal bands, 10x11.
 const BARREL = [
   '..kkkkkk..',
@@ -561,6 +572,8 @@ const SPR = {
   husk: makeSprite(mirror(HUSK_HALF)),
   firefly: FIREFLY.map((f) => makeSprite(f)),
   reaper: REAPER.map((f) => makeSprite(f)),
+  wasp: WASP.map((f) => makeSprite(f)),
+  ladybug: LADYBUG.map((f) => makeSprite(f)),
   barrelHit: makeSprite(BARREL, PAL.w),
   gem: GEM.map((f) => makeSprite(f)),
   orbHeal: makeOrb('g', ICON_HEAL),
