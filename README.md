@@ -124,6 +124,7 @@ To change weapons, open **CHARACTER** from the lobby. It shows your hero holding
 | Weapon | Price | Damage (at 100%) | Fire rate | How it works |
 |---|---|---|---|---|
 | Blaster | free | 1 per shot | very fast | The starting gun: a steady stream of bullets |
+| SMG | 100 | 0.5 per shot | fastest | More than twice the blaster's fire rate at half the damage, with a looser spread and a shorter range. Melts swarms of small bugs |
 | Shotgun | 120 | 1 per pellet, 6 pellets | slow | Fans 6 pellets that only reach a short way. Brutal up close |
 | Sword | 150 | 2 per bug | fast | A melee swing that hits every bug in an arc in front of you and knocks them back hard. It also slices enemy acid and spores out of the air |
 | Rockets | 250 | 4 in a blast | slow | Explodes on the first bug it hits, or at the wall, hurting and throwing back everything nearby |
