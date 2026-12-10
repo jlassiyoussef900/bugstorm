@@ -183,19 +183,99 @@
   let dashQueued = false; // a dash key was pressed since the last update
   let ultQueued = false; // the same for the ultimate
 
+  // Rebindable keys. Each action has two slots, each a KeyboardEvent.code or null.
+  // Escape (back, pause, cancel) and the mouse buttons are fixed.
+  const ACTIONS = [
+    { key: 'up', name: 'MOVE UP', def: ['KeyW', 'ArrowUp'] },
+    { key: 'down', name: 'MOVE DOWN', def: ['KeyS', 'ArrowDown'] },
+    { key: 'left', name: 'MOVE LEFT', def: ['KeyA', 'ArrowLeft'] },
+    { key: 'right', name: 'MOVE RIGHT', def: ['KeyD', 'ArrowRight'] },
+    { key: 'dash', name: 'DASH', def: ['Space', 'ShiftLeft'] },
+    { key: 'ult', name: 'LOCK-ON', def: ['KeyQ', 'KeyE'] },
+    { key: 'pause', name: 'PAUSE', def: ['KeyP', null] },
+    { key: 'mute', name: 'MUTE', def: ['KeyM', null] },
+  ];
+  const binds = {};
+  function defaultBinds() {
+    for (const a of ACTIONS) binds[a.key] = a.def.slice();
+  }
+  defaultBinds();
+  try {
+    const saved = JSON.parse(localStorage.getItem('bugstorm.keys') || '{}');
+    for (const a of ACTIONS) {
+      const s = saved[a.key];
+      if (Array.isArray(s) && s.length === 2 && s.every((k) => k === null || typeof k === 'string')) binds[a.key] = s.slice();
+    }
+  } catch (err) { /* storage unavailable or bad JSON: defaults */ }
+
+  function saveBinds() {
+    try {
+      localStorage.setItem('bugstorm.keys', JSON.stringify(binds));
+    } catch (err) { /* storage unavailable */ }
+  }
+
+  function bound(action, code) {
+    return binds[action].includes(code);
+  }
+  function held(action) {
+    return binds[action].some((k) => k && keys.has(k));
+  }
+
+  // A key's label in the 3x5 font, short enough for a settings slot.
+  const KEY_NAMES = {
+    Space: 'SPACE', ArrowUp: 'UP', ArrowDown: 'DOWN', ArrowLeft: 'LEFT', ArrowRight: 'RIGHT',
+    ShiftLeft: 'L-SHIFT', ShiftRight: 'R-SHIFT', ControlLeft: 'L-CTRL', ControlRight: 'R-CTRL',
+    AltLeft: 'L-ALT', AltRight: 'R-ALT', Enter: 'ENTER', Tab: 'TAB', CapsLock: 'CAPS',
+    Comma: 'COMMA', Period: '.', Slash: '/', Minus: '-', Equal: 'EQUAL', Semicolon: 'SEMI', Quote: 'QUOTE',
+    BracketLeft: 'L-BRKT', BracketRight: 'R-BRKT', Backquote: 'TILDE', Backslash: 'BSLASH',
+  };
+  function keyName(code) {
+    if (!code) return '-';
+    if (KEY_NAMES[code]) return KEY_NAMES[code];
+    const s = code.replace(/^Key|^Digit/, '').replace(/^Numpad/, 'NUM').toUpperCase();
+    return [...s].filter((ch) => FONT[ch]).join('').slice(0, 8) || '?';
+  }
+  // The first key bound to an action, for HUD hints.
+  function actionKey(action) {
+    return keyName(binds[action][0] || binds[action][1]);
+  }
+
+  // Settings screen: the slot waiting for a key, as { action, slot }, or null.
+  let rebind = null;
+  function setBind(code) {
+    const { action, slot } = rebind;
+    rebind = null;
+    if (code === 'Escape') return; // cancel
+    if (code === 'Backspace' || code === 'Delete') {
+      binds[action][slot] = null;
+    } else {
+      // A key does one thing: take it off any other slot first.
+      for (const a of ACTIONS) binds[a.key] = binds[a.key].map((k) => (k === code ? null : k));
+      binds[action][slot] = code;
+    }
+    saveBinds();
+    sfx.power();
+  }
+
   window.addEventListener('keydown', (e) => {
-    if (e.code.startsWith('Arrow') || e.code === 'Space') e.preventDefault();
+    if (e.code.startsWith('Arrow') || e.code === 'Space' || e.code === 'Tab') e.preventDefault();
+    if (rebind) {
+      e.preventDefault();
+      if (!e.repeat) setBind(e.code);
+      return;
+    }
     if (e.repeat) return;
     keys.add(e.code);
-    if (e.code === 'Space' || e.code === 'ShiftLeft' || e.code === 'ShiftRight') dashQueued = true;
-    if (e.code === 'KeyQ' || e.code === 'KeyE') ultQueued = true;
+    if (bound('dash', e.code)) dashQueued = true;
+    if (bound('ult', e.code)) ultQueued = true;
     if (e.code === 'Escape' && state === 'shop') state = shopFrom;
-    else if (e.code === 'Escape' && state === 'character') state = 'lobby';
-    else if (e.code === 'KeyP' || e.code === 'Escape') togglePause();
-    if (e.code === 'KeyM') muted = !muted;
+    else if (e.code === 'Escape' && (state === 'character' || state === 'settings')) state = 'lobby';
+    else if (bound('pause', e.code) || e.code === 'Escape') togglePause();
+    if (bound('mute', e.code)) setMuted(!muted);
   });
   window.addEventListener('keyup', (e) => keys.delete(e.code));
   window.addEventListener('blur', () => {
+    rebind = null;
     keys.clear();
     dashQueued = false;
     ultQueued = false;
@@ -222,7 +302,30 @@
 
   // -------------------------------------------------------------- audio
   let actx = null;
+  let master = null; // gain node every sound goes through, set by the volume
   let muted = false;
+  let volume = 10; // 0 to 10
+  try {
+    muted = localStorage.getItem('bugstorm.muted') === '1';
+    const v = localStorage.getItem('bugstorm.volume');
+    if (v !== null) volume = Math.max(0, Math.min(10, Math.round(Number(v)) || 0));
+  } catch (err) { /* storage unavailable */ }
+
+  function saveAudio() {
+    try {
+      localStorage.setItem('bugstorm.muted', muted ? '1' : '0');
+      localStorage.setItem('bugstorm.volume', String(volume));
+    } catch (err) { /* storage unavailable */ }
+  }
+  function setMuted(m) {
+    muted = m;
+    saveAudio();
+  }
+  function setVolume(v) {
+    volume = Math.max(0, Math.min(10, v));
+    if (master) master.gain.value = volume / 10;
+    saveAudio();
+  }
 
   function initAudio() {
     if (actx) {
@@ -233,13 +336,16 @@
     if (!AC) return;
     try {
       actx = new AC();
+      master = actx.createGain();
+      master.gain.value = volume / 10;
+      master.connect(actx.destination);
     } catch (err) {
       actx = null;
     }
   }
 
   function tone(type, f0, f1, dur, vol, delay = 0) {
-    if (!actx || muted) return;
+    if (!actx || !master || muted || volume === 0) return;
     const t = actx.currentTime + delay;
     const osc = actx.createOscillator();
     const gain = actx.createGain();
@@ -249,7 +355,7 @@
     gain.gain.setValueAtTime(vol, t);
     gain.gain.exponentialRampToValueAtTime(0.001, t + dur);
     osc.connect(gain);
-    gain.connect(actx.destination);
+    gain.connect(master);
     osc.start(t);
     osc.stop(t + dur);
   }
@@ -777,6 +883,11 @@
     stageNext: { label: '>', x: W / 2 + 68, y: 96, w: 14, h: 13, scale: 1 },
     character: { label: 'CHARACTER', x: W / 2 - 102, y: 117, w: 54, h: 16, scale: 1 },
     shop: { label: 'SHOP', x: W / 2 + 48, y: 117, w: 54, h: 16, scale: 1 },
+    settings: { label: 'SETTINGS', x: W / 2 - 36, y: 150, w: 72, h: 15, scale: 1 },
+    volDown: { label: '-', x: 14, y: 54, w: 13, h: 13, scale: 1 },
+    volUp: { label: '+', x: 107, y: 54, w: 13, h: 13, scale: 1 },
+    mute: { label: '', x: 14, y: 73, w: 106, h: 13, scale: 1 },
+    resetKeys: { label: 'RESET KEYS', x: 222, y: 156, w: 84, h: 13, scale: 1 },
     menuBack: { label: '< BACK', x: 6, y: 5, w: 40, h: 13, scale: 1 },
     shopAction: { label: '', x: 172, y: 151, w: 100, h: 17, scale: 1 },
     next: { label: 'NEXT STAGE', x: W / 2 - 80, y: 136, w: 72, h: 15, scale: 1 },
@@ -1364,8 +1475,8 @@
 
   function updatePlayer(dt) {
     const p = player;
-    const dx = (keys.has('ArrowRight') || keys.has('KeyD') ? 1 : 0) - (keys.has('ArrowLeft') || keys.has('KeyA') ? 1 : 0);
-    const dy = (keys.has('ArrowDown') || keys.has('KeyS') ? 1 : 0) - (keys.has('ArrowUp') || keys.has('KeyW') ? 1 : 0);
+    const dx = (held('right') ? 1 : 0) - (held('left') ? 1 : 0);
+    const dy = (held('down') ? 1 : 0) - (held('up') ? 1 : 0);
     p.moving = dx !== 0 || dy !== 0;
     // The mouse is in screen pixels; aim at the world point under it. Aim first,
     // so a dash from standing still goes where the mouse is now.
@@ -1961,11 +2072,14 @@
       else if (pressed(BTN.stageNext) && selected < STAGES.length - 1) pickStage(selected + 1);
       else if (pressed(BTN.character)) openCharacter();
       else if (pressed(BTN.shop)) openShop('lobby');
+      else if (pressed(BTN.settings)) state = 'settings';
       else if (pressed(BTN.play) && selected < unlocked) startRun(selected);
     } else if (state === 'shop') {
       updateShop(dt);
     } else if (state === 'character') {
       updateCharacter(dt);
+    } else if (state === 'settings') {
+      updateSettings();
     } else if (state === 'pause') {
       if (pressed(BTN.resume)) state = 'play';
       else if (pressed(BTN.pauseLobby)) toLobby();
@@ -2682,16 +2796,16 @@
       ctx.globalAlpha = 1;
     }
     drawBossBar();
-    drawAbility(4, H - 26, SPR.iconDash, player.dashCd / player.dashMax, 'SPACE', PAL.v);
+    drawAbility(4, H - 26, SPR.iconDash, player.dashCd / player.dashMax, actionKey('dash'), PAL.v);
     const p = player;
     if (p.ult > 0) {
-      drawAbility(27, H - 26, SPR.iconUlt, 1 - p.ult / ULT_TIME, 'Q', PAL.o, true);
+      drawAbility(27, H - 26, SPR.iconUlt, 1 - p.ult / ULT_TIME, actionKey('ult'), PAL.o, true);
       // A thin pulsing frame round the screen while lock-on runs.
       ctx.globalAlpha = 0.35 + 0.25 * Math.sin(clock * 10);
       drawFrame(0, 0, W, H, PAL.y);
       ctx.globalAlpha = 1;
     } else {
-      drawAbility(27, H - 26, SPR.iconUlt, 1 - p.charge / p.ultNeed, 'Q', PAL.y);
+      drawAbility(27, H - 26, SPR.iconUlt, 1 - p.charge / p.ultNeed, actionKey('ult'), PAL.y);
       if (p.charge >= p.ultNeed && blink()) drawTextShadow(ctx, 'READY', 49, H - 15, PAL.y);
     }
     if (muted) drawTextShadow(ctx, 'MUTED', W - 4, H - 9, PAL.d, 1, 'right');
@@ -2779,9 +2893,7 @@
     drawButton(BTN.shop);
     if (!open) drawTextShadow(ctx, 'CLEAR STAGE ' + selected + ' TO UNLOCK', W / 2, 140, PAL.o, 1, 'center');
 
-    drawTextShadow(ctx, 'WASD MOVE   MOUSE AIM + SHOOT   P PAUSE   M MUTE', W / 2, 148, PAL.l, 1, 'center');
-    drawTextShadow(ctx, 'SPACE / RIGHT CLICK - DASH    Q - LOCK-ON', W / 2, 156, PAL.l, 1, 'center');
-    if (best > 0) drawTextShadow(ctx, 'BEST ' + best, W / 2, 164, PAL.y, 1, 'center');
+    drawButton(BTN.settings);
   }
 
   // Level, XP bar and XP count, at the top of the character screen's left panel. While a run's XP is
@@ -2998,10 +3110,10 @@
     // Abilities, with their keys.
     ctx.drawImage(SPR.iconDash, 14, 60);
     drawTextShadow(ctx, 'DASH', 28, 62, PAL.v);
-    drawTextShadow(ctx, 'SPACE', 120, 62, PAL.d, 1, 'right');
+    drawTextShadow(ctx, actionKey('dash'), 120, 62, PAL.d, 1, 'right');
     ctx.drawImage(SPR.iconUlt, 14, 70);
     drawTextShadow(ctx, 'LOCK-ON', 28, 72, PAL.y);
-    drawTextShadow(ctx, 'Q', 120, 72, PAL.d, 1, 'right');
+    drawTextShadow(ctx, actionKey('ult'), 120, 72, PAL.d, 1, 'right');
     const cx = 67;
     const ground = 132;
     ctx.fillStyle = '#20243a';
@@ -3088,6 +3200,87 @@
     drawStats(shown, 138, 139);
   }
 
+  // Settings: a key slot on the controls list (slot 0 or 1 of action i).
+  function keySlot(i, slot) {
+    return { x: 206 + slot * 52, y: 43 + i * 13, w: 48, h: 11 };
+  }
+
+  function updateSettings() {
+    if (pressed(BTN.menuBack)) {
+      rebind = null;
+      state = 'lobby';
+      return;
+    }
+    if (!mouse.clicked) return;
+    rebind = null; // a click anywhere cancels a pending rebind...
+    ACTIONS.forEach((a, i) => {
+      for (const slot of [0, 1]) if (pressed(keySlot(i, slot))) rebind = { action: a.key, slot }; // ...or picks a new slot
+    });
+    if (rebind) {
+      sfx.xpTick();
+    } else if (pressed(BTN.volDown) || pressed(BTN.volUp)) {
+      setVolume(volume + (pressed(BTN.volUp) ? 1 : -1));
+      if (muted) setMuted(false);
+      sfx.coin(); // a sample at the new volume
+    } else if (pressed(BTN.mute)) {
+      setMuted(!muted);
+      sfx.coin();
+    } else if (pressed(BTN.resetKeys)) {
+      defaultBinds();
+      saveBinds();
+      sfx.power();
+    }
+  }
+
+  function drawSettings() {
+    drawMenuBackdrop('SETTINGS');
+    // Left: audio, then the fixed mouse and Esc controls.
+    drawPanel(8, 28, 118, 144, '#1e2236', PAL.D);
+    drawTextShadow(ctx, 'AUDIO', 14, 34, PAL.y);
+    drawTextShadow(ctx, 'VOLUME', 14, 45, PAL.l);
+    drawTextShadow(ctx, muted ? 'MUTED' : volume * 10 + '%', 120, 45, muted ? PAL.o : PAL.w, 1, 'right');
+    drawButton(BTN.volDown, volume > 0);
+    drawButton(BTN.volUp, volume < 10);
+    for (let k = 0; k < 10; k++) {
+      const x = 31 + k * 7;
+      ctx.fillStyle = PAL.k;
+      ctx.fillRect(x, 55, 6, 11);
+      ctx.fillStyle = k < volume ? (muted ? PAL.d : k < 7 ? PAL.g : k < 9 ? PAL.y : PAL.o) : PAL.D;
+      ctx.fillRect(x + 1, 56, 4, 9);
+    }
+    drawButton(BTN.mute, true, muted ? 'SOUND: OFF' : 'SOUND: ON');
+    drawTextShadow(ctx, 'MOUSE', 14, 96, PAL.y);
+    const fixed = [['AIM', 'MOVE MOUSE'], ['SHOOT', 'LEFT CLICK'], ['DASH', 'RIGHT CLICK'], ['BACK/PAUSE', 'ESC']];
+    fixed.forEach(([what, how], i) => {
+      drawTextShadow(ctx, what, 14, 107 + i * 10, PAL.l);
+      drawTextShadow(ctx, how, 120, 107 + i * 10, PAL.d, 1, 'right');
+    });
+
+    // Right: the rebindable keys, two slots per action.
+    drawPanel(132, 28, 180, 144, '#1e2236', PAL.D);
+    drawTextShadow(ctx, 'CONTROLS', 138, 34, PAL.y);
+    drawTextShadow(ctx, 'KEY 1', 230, 34, PAL.d, 1, 'center');
+    drawTextShadow(ctx, 'KEY 2', 282, 34, PAL.d, 1, 'center');
+    ACTIONS.forEach((a, i) => {
+      const y = 43 + i * 13;
+      drawTextShadow(ctx, a.name, 138, y + 3, PAL.l);
+      for (const slot of [0, 1]) {
+        const b = keySlot(i, slot);
+        const wait = rebind && rebind.action === a.key && rebind.slot === slot;
+        const code = binds[a.key][slot];
+        drawPanel(b.x, b.y, b.w, b.h, wait ? '#3b2d52' : hover(b) ? '#2a2f4c' : '#171a2a', wait ? PAL.y : PAL.D);
+        if (wait) {
+          if (blink()) drawTextShadow(ctx, 'PRESS', b.x + b.w / 2, b.y + 3, PAL.y, 1, 'center');
+        } else {
+          drawTextShadow(ctx, keyName(code), b.x + b.w / 2, b.y + 3, code ? PAL.w : PAL.D, 1, 'center');
+        }
+      }
+    });
+    const hint = rebind ? 'PRESS A KEY - ESC CANCELS - DEL CLEARS' : 'CLICK A KEY TO CHANGE IT';
+    drawTextShadow(ctx, hint, 222, 148, rebind ? PAL.y : PAL.d, 1, 'center');
+    drawButton(BTN.resetKeys);
+  }
+
   // The STATS tab: a row per stat with its value, rank pips and a + to spend a point.
   function drawStatsTab(free) {
     drawTextShadow(ctx, free + (free === 1 ? ' POINT' : ' POINTS'), 306, 34, free > 0 ? PAL.y : PAL.d, 1, 'right');
@@ -3166,7 +3359,7 @@
     drawTextShadow(ctx, 'PAUSED', W / 2, 54, PAL.w, 3, 'center');
     drawButton(BTN.resume);
     drawButton(BTN.pauseLobby);
-    drawTextShadow(ctx, 'P / ESC TO RESUME', W / 2, 126, PAL.d, 1, 'center');
+    drawTextShadow(ctx, (binds.pause.some((k) => k) ? actionKey('pause') + ' / ' : '') + 'ESC TO RESUME', W / 2, 126, PAL.d, 1, 'center');
   }
 
   function drawOver() {
@@ -3197,6 +3390,8 @@
       drawShop();
     } else if (state === 'character') {
       drawCharacter();
+    } else if (state === 'settings') {
+      drawSettings();
     } else {
       ctx.save();
       // World coordinates from here on; round so the art stays on whole pixels.
