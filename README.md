@@ -56,7 +56,7 @@ The game also pauses when the window loses focus.
 - Every run earns experience (XP), and the further you get, the more you earn. Each wave you survive is worth more than the last, and later stages pay more per wave. Clearing a stage adds a bonus of 100 XP times the stage number, so clearing stage 2 is worth 200. You still keep the XP from a run you die in or leave from the pause menu.
 - Your level and XP bar are on the **CHARACTER** screen. After a run, a blinking **!** on the lobby's CHARACTER button means you have new XP or unspent stat points. Open it and the XP you earned fills into the bar, and **LEVEL UP!** flashes when you reach a new level. Level 2 takes 100 XP, and each level after that needs 50 more than the one before. The level cap starts at 10: once you reach it, XP stops counting until you promote your hero (see Leveling up).
 - Very rarely a bug drops a **gem** instead, with a chime and a cyan flash. Gems hover and twinkle on the floor and wait 20 s before vanishing. Grab them! They're a second, rare currency that buys **pets** in the shop. Each boss always drops a few. Your gems show under your gold during a run and in the shop, and the end-of-run screens show how many you found.
-- Your best score (shown when a run ends), gold, gems, XP, stat points, promotions, weapons, pets, keys and audio settings are saved in the browser.
+- Your best score (shown when a run ends), gold, gems, XP, stat points, promotions, weapons and their upgrades, pets, keys and audio settings are saved in the browser.
 - When you die, choose **PLAY AGAIN** or go back to the **LOBBY**.
 
 | Orb | Effect |
@@ -94,13 +94,15 @@ Level 20 is the highest. It gives 19 points, one short of maxing all four stats,
 
 You start with the Blaster. Spend your gold on more weapons in the **SHOP**, which you open from the lobby. Click a weapon to see its description and its damage, fire rate, range and crowd-control ratings, then press **BUY** (it's equipped straight away) or **EQUIP** for one you already own. Press **BACK** or Esc to leave.
 
+Weapons start out weak, at 80% of the damage below and 83% of their fire rate. Each weapon you own can be **UPGRADED** 5 times with gold in the shop, for 50, 80, 120, 180 and 250 gold. Each upgrade adds 6% damage and makes it fire a little faster. A fully upgraded weapon (shown as **+5**) does 110% damage at 105% fire rate. Your hero's stats and pet stack on top. The shop shows a weapon's current damage and fire rate next to what the next upgrade gives, and its upgrades are saved.
+
 To change weapons, open **CHARACTER** from the lobby. It shows your hero holding the equipped weapon, along with your level, XP and abilities. Next to the hero, the **WEAPONS** tab is a grid of every weapon: click one you own to equip it, or click a locked one to jump to it in the shop. Hover over a weapon to compare its ratings. Your weapons and your choice are saved.
 
 | The weapon shop | The character screen |
 |---|---|
-| ![The weapon shop, with the rockets picked and their stats shown](media/shop.png) | ![The character screen, with the hero holding the sword and the STATS tab open](media/character.png) |
+| ![The weapon shop, with the shotgun +2 picked and its upgrade shown](media/shop.png) | ![The character screen, with the hero holding the sword and the STATS tab open](media/character.png) |
 
-| Weapon | Price | Damage | Fire rate | How it works |
+| Weapon | Price | Damage (at 100%) | Fire rate | How it works |
 |---|---|---|---|---|
 | Blaster | free | 1 per shot | very fast | The starting gun: a steady stream of bullets |
 | Shotgun | 120 | 1 per pellet, 6 pellets | slow | Fans 6 pellets that only reach a short way. Brutal up close |
@@ -108,12 +110,12 @@ To change weapons, open **CHARACTER** from the lobby. It shows your hero holding
 | Rockets | 250 | 4 in a blast | slow | Explodes on the first bug it hits, or at the wall, hurting and throwing back everything nearby |
 | Railgun | 300 | 4 per bug | slow | An instant beam that pierces every bug in a line, up to the wall |
 
-| Bug | Toughness | Speed | Appears from | Points | Gold | Gem chance |
+| Bug | Health | Speed | Appears from | Points | Gold | Gem chance |
 |---|---|---|---|---|---|---|
-| Grunt | 2 hits | medium | wave 1 | 10 | 30% chance of 1 | 0.6% |
-| Runner | 1 hit | fast | wave 2 | 15 | 40% chance of 1 | 0.8% |
-| Brute | 6 hits | slow | wave 4 | 40 | 3 to 5 | 4% |
-| Spitter | 3 hits | medium | stage 2, wave 2 | 25 | 50% chance of 1 to 2 | 2.5% |
+| Grunt | 2 | medium | wave 1 | 10 | 30% chance of 1 | 0.6% |
+| Runner | 1 | fast | wave 2 | 15 | 40% chance of 1 | 0.8% |
+| Brute | 6 | slow | wave 4 | 40 | 3 to 5 | 4% |
+| Spitter | 3 | medium | stage 2, wave 2 | 25 | 50% chance of 1 to 2 | 2.5% |
 
 The **Spitter** keeps its distance, circling you, and spits an aimed glob of acid every few seconds. It blinks just before it fires, so watch for the flash and sidestep.
 
