@@ -355,6 +355,34 @@ const SPITTER = [
   mirror([...SPITTER_BODY, '..kDk', '.k..k']),
   mirror([...SPITTER_BODY, '.kDk.', 'k...k']),
 ];
+// Spider Matriarch (stage 3 boss): a huge purple spider with a red hourglass on
+// her back, eight legs, a row of orange eyes and white fangs.
+const MATRIARCH_HALF = [
+  '..k......kkkk',
+  '.kDk...kkpppp',
+  'kD.kk.kpppppp',
+  'k...kkpppprrr',
+  '...kDkppppppr',
+  '..kD.kpppprrr',
+  '.kD..kppppppp',
+  'kD...kkpppppp',
+  'k..kkDkkppppp',
+  '..kD..kkkkkkk',
+  '.kD..kDDDDDDD',
+  'kD..kDDoDoDDD',
+  'k..kDkDDDDDDD',
+  '..kD.kDDDDkwk',
+  '.kD...kkkkkwk',
+  '.k.........kk',
+];
+// The second frame shifts the legs (the outer five columns) down a row, so they scuttle.
+const MATRIARCH = [
+  mirror(MATRIARCH_HALF),
+  mirror(MATRIARCH_HALF.map((row, i) => (i ? MATRIARCH_HALF[i - 1] : '.....').slice(0, 5) + row.slice(5))),
+];
+// Enraged: the hourglass glows yellow and her body turns blood red.
+const MATRIARCH_RAGE = MATRIARCH.map((f) => f.map((row) => row.replace(/r/g, 'y').replace(/p/g, 'r')));
+
 const MOTH = MOTH_HALF.map(mirror);
 const MANTIS = [
   mirror([...MANTIS_HALF, '..kD.k', '.kk..k']),
@@ -570,6 +598,8 @@ const SPR = {
   queenRage: makeEnemy(QUEEN_RAGE),
   spore: makeEnemy(SPORE),
   sporeRage: makeEnemy(SPORE_RAGE),
+  matriarch: makeEnemy(MATRIARCH),
+  matriarchRage: makeEnemy(MATRIARCH_RAGE),
   heart: makeSprite(HEART),
   heartEmpty: makeSprite(HEART.map((r) => r.replace(/r/g, 'D'))),
 };

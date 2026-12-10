@@ -52,7 +52,7 @@ The game also pauses when the window loses focus.
 - **Lock-on** (Ranger's ultimate): every bug you kill charges the meter beside the dash slot by its point value, so 300 points' worth fills it. When it flashes **READY**, press Q. For 6 seconds your hero locks onto the nearest bug on screen, aims and fires by himself, twice as fast as normal (on top of rapid fire), while you focus on moving and dashing. Red brackets mark the target and a yellow ring pulses around you. Kills during lock-on don't charge the next one, and the charge resets each run.
 - The game is played stage by stage. Each stage has 10 waves, and the 10th is the stage boss. Beat it to clear the stage and unlock the next one, then choose **NEXT STAGE** or go back to the lobby. In the lobby, use the arrows to pick any unlocked stage. Each stage starts with full hearts.
 - Each wave is bigger than the last, bugs spawn faster and move a little quicker. A wave ends when every bug is dead. Later stages start harder.
-- **Obstacles:** each arena has solid stone blocks in a fixed layout. Neither you nor the bugs can walk through them, so they break up your escape routes. They also block bullets, railgun beams and enemy acid, so you can take cover behind them, but so can the bugs. Bugs steer round a block when they bump into it, and a charging Hive Queen that slams into one is stunned as if she hit the wall. The Spore King's lobbed globs fly over them.
+- **Obstacles:** each arena has solid stone blocks in a fixed layout. Neither you nor the bugs can walk through them, so they break up your escape routes. They also block bullets, railgun beams and enemy acid, so you can take cover behind them, but so can the bugs. Bugs steer round a block when they bump into it, and a charging Hive Queen that slams into one is stunned as if she hit the wall. The Spore King's lobbed globs, the Spider Matriarch's web balls and her leap all go over them, and so do Moths.
 - **Hive hazards** (The Hive):
   - **Honey pools** are four sticky amber puddles that slow you to about half speed, like the Mire's sludge. A dash crosses at full speed.
   - **Egg sacs** are four clusters of pale eggs. While a wave is still pouring in, each sac now and then swells, wobbles and flashes white for about a second and a half, then hatches 2 runners. Shoot or slash a sac (4 health) to destroy it first, for 5 points. A hatched or destroyed sac leaves a broken husk that grows back after 14 s. Sacs never hatch between waves or during the boss fight, and you can't walk through them.
@@ -180,7 +180,7 @@ Each stage has its own atmosphere. In the Hive, golden pollen drifts down throug
 |---|---|---|
 | 1. The Hive | Dark blue tiles and 10 purple stone pillars and walls, with sticky honey pools and egg sacs that hatch runners | Hive Queen |
 | 2. Toxic Mire | Swampy green tiles crowded with 14 mossy blocks, with slowing sludge pits and erupting gas vents. Spitters, Hoppers and Bloaters take over from the Hive's bugs as the waves go on | Spore King |
-| 3. Deep Forest | A grassy woodland floor with flowers and fallen leaves, scattered with 20 tree stumps and fallen logs, with slowing spider webs and branches that crash down from the canopy. Spiderlings, Moths, Beetles and Mantises live here. The hardest stage yet: its first waves are almost as tough as the Mire's last ones | Spore King, for now (with 320 health); the forest's own boss is on the way |
+| 3. Deep Forest | A grassy woodland floor with flowers and fallen leaves, scattered with 20 tree stumps and fallen logs, with slowing spider webs and branches that crash down from the canopy. Spiderlings, Moths, Beetles and Mantises live here. The hardest stage yet: its first waves are almost as tough as the Mire's last ones | Spider Matriarch |
 
 ### Stage 1 boss: the Hive Queen
 
@@ -201,6 +201,17 @@ A giant toadstool beetle that rules the Toxic Mire. It's tougher than the Queen 
 - **Burrow:** it sinks underground, where bullets can't reach it, and an orange marker hunts you. When the marker turns red it has locked, so get out before the King erupts with a ring of spores.
 
 Below half health its cap turns orange and it gets faster, with a two-armed spiral and more globs. Beating it is worth 800 points, 30 to 35 gold and 3 to 4 gems.
+
+### Stage 3 boss: the Spider Matriarch
+
+A huge spider with a red hourglass on her back rules the Deep Forest. She has 320 health and four attacks:
+
+- **Web balls:** she lobs balls of silk at you. Dotted white circles show where they'll land: one right on you and the rest around you. Each spreads into a sticky web that slows you like the forest's own webs, for 7 seconds.
+- **Venom volley:** three quick fans of venom aimed at you. Slip out sideways, or slash them with the sword.
+- **Brood:** she calls a swarm of spiderlings around her.
+- **Leap:** she springs into the canopy, out of reach of your shots, and comes down where you were standing. A red dotted ring marks the spot and blinks faster as she falls. The landing costs you a heart if you're still in the ring, and throws out a ring of venom.
+
+Below half health she turns blood red, her hourglass glows yellow, and she gets faster, with more web balls, wider volleys, bigger broods and a denser venom ring. Beating her is worth 1,200 points, 40 to 48 gold and 4 to 5 gems, and clears the forest. Her webs dissolve with her.
 
 ## Project layout
 
