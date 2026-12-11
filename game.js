@@ -325,6 +325,39 @@
         branches: true,
       },
     },
+    {
+      name: 'CORAL BEACH', boss: 'matriarch', bossHp: 420, diff: 18, ambient: 'beach',
+      cast: [['beetle', 86, 0], ['spitter', 126, 0], ['spiderling', 162, 0], ['moth', 112, 26]],
+      roster: {
+        old: [0.3, 0.05],
+        fresh: [
+          { type: 'spiderling', from: 1, w: 0.5 },
+          { type: 'spitter', from: 1, w: 0.8 },
+          { type: 'moth', from: 2, w: 0.8 },
+          { type: 'hopper', from: 3, w: 0.8 },
+          { type: 'beetle', from: 4, w: 0.6 },
+        ],
+      },
+      theme: { tiles: ['#e3c387', '#e1c184', '#e5c68a', '#e2c286'], line: '#d6b475', seamless: true, speck: '#c49e62', wall: '#6b4a2c', edge: '#f4e4b0',
+        // Shells, pebbles, starfish and washed-up seaweed scattered over the sand (buildFloor).
+        shore: { shell: ['#f4f4f4', '#f2c6c2', '#ffe2b0'], pebble: ['#a08a6a', '#8a7a64', '#b8a080'], star: ['#ef7d57', '#e05a6a'], weed: ['#4a6a2e', '#3a5a2a'] },
+        // sand: long blocks are sand walls; the rest are rocks in the stone colours.
+        rock: { sand: true, top: '#d8b070', side: '#b08850', hi: '#f0d090', dark: '#8a6838', speck: '#c49a5a',
+          stone: { top: '#5a6670', side: '#3a444e', hi: '#7a8a94', dark: '#262e36', speck: '#f4f4f4' } } },
+      // Sand walls and rocks; the sea covers the top of the arena and the centre stays clear.
+      obstacles: [
+        [4, 6, 4, 1], [31, 6, 4, 1], [9, 10, 1, 3], [30, 10, 1, 3], [5, 16, 2, 2], [33, 16, 2, 2],
+        [14, 6, 1, 1], [25, 6, 1, 1], [12, 18, 4, 1], [24, 18, 4, 1], [18, 15, 1, 1], [2, 11, 1, 1], [37, 11, 1, 1],
+      ],
+      // The sea along the top (shallow surf slows the hero down to its shore line,
+      // sea.y in world pixels) sends a rogue wave up the beach now and then; tide
+      // pools (sludge in sea colours) slow the hero too.
+      hazards: {
+        goo: { rim: '#a08050', base: '#2f8ab8', light: '#5cc4e4', speck: PAL.w, bubble: PAL.w },
+        sludge: [[190, 232, 20], [450, 124, 20], [330, 300, 18], [60, 322, 16], [590, 236, 18]],
+        sea: { y: 54 },
+      },
+    },
   ];
 
   // heal restores a heart; the others are timed power-ups kept in player.buffs.
@@ -587,6 +620,16 @@
       tone('square', 900, 200, 0.12, 0.04, 0.02);
     },
     mantisWind: () => tone('square', 1800, 2400, 0.08, 0.025),
+    // A rogue wave: a long swelling rumble, then the crash of the water.
+    surgeWarn: () => {
+      tone('triangle', 60, 110, 1.2, 0.07);
+      tone('sine', 220, 320, 1.1, 0.02, 0.3);
+    },
+    surge: () => {
+      tone('sawtooth', 240, 40, 0.7, 0.07);
+      tone('square', 1200, 300, 0.25, 0.025);
+      tone('triangle', 500, 120, 0.9, 0.04, 0.1);
+    },
     buy: () => {
       [988, 1319, 1568, 2093].forEach((f, i) => tone('square', f, f, i === 3 ? 0.25 : 0.07, 0.04, i * 0.07));
     },
@@ -678,9 +721,11 @@
       for (let tx = 0; tx < WORLD_W; tx += 16) {
         g.fillStyle = tiles[Math.floor(Math.random() * tiles.length)];
         g.fillRect(tx, ty, 16, 16);
-        g.fillStyle = theme.line;
-        g.fillRect(tx, ty, 16, 1);
-        g.fillRect(tx, ty, 1, 16);
+        if (!theme.seamless) {
+          g.fillStyle = theme.line; // tile seams
+          g.fillRect(tx, ty, 16, 1);
+          g.fillRect(tx, ty, 1, 16);
+        }
         if (Math.random() < 0.3) {
           g.fillStyle = theme.speck;
           g.fillRect(tx + 2 + Math.floor(Math.random() * 12), ty + 2 + Math.floor(Math.random() * 12), 1, 1);
@@ -695,6 +740,7 @@
       }
     }
     if (theme.tufts) scatterTufts(g, theme.tufts);
+    if (theme.shore) scatterShore(g, theme.shore);
     // Wall around the arena, with a lit inner edge so the border reads clearly.
     g.fillStyle = theme.wall;
     g.fillRect(0, 0, WORLD_W, WALL);
@@ -736,6 +782,63 @@
       g.fillRect(x, y + 1, 1, 1);
       g.fillStyle = PAL.y;
       g.fillRect(x, y, 1, 1);
+    }
+  }
+
+  // Beach dressing: wind ripples in the sand, pebbles, shells, starfish and
+  // strands of washed-up seaweed, painted into the floor canvas.
+  function scatterShore(g, s) {
+    const pick = (a) => a[Math.floor(Math.random() * a.length)];
+    const rx = () => WALL + 3 + Math.floor(Math.random() * (WORLD_W - WALL * 2 - 8));
+    const ry = () => WALL + 4 + Math.floor(Math.random() * (WORLD_H - WALL * 2 - 8));
+    // Ripples: short wavy dashes, all running the same way, as the wind leaves them.
+    g.fillStyle = '#cfa96c';
+    for (let i = 0; i < 170; i++) {
+      const x = rx();
+      const y = ry();
+      const n = 4 + Math.floor(Math.random() * 5);
+      for (let k = 0; k < n; k++) g.fillRect(x + k, y + (k % 4 === 1 ? 1 : 0), 1, 1);
+    }
+    g.fillStyle = '#f0d8a2'; // the lit side of a few ripples
+    for (let i = 0; i < 60; i++) g.fillRect(rx(), ry(), 2 + Math.floor(Math.random() * 3), 1);
+    for (let i = 0; i < 70; i++) {
+      g.fillStyle = pick(s.pebble);
+      g.fillRect(rx(), ry(), Math.random() < 0.4 ? 2 : 1, 1);
+    }
+    for (let i = 0; i < 40; i++) {
+      // A shell: a little fan with a dark hinge.
+      const x = rx();
+      const y = ry();
+      g.fillStyle = pick(s.shell);
+      g.fillRect(x, y, 3, 1);
+      g.fillRect(x - 1, y + 1, 5, 1);
+      g.fillStyle = '#b08a6a';
+      g.fillRect(x + 1, y + 2, 1, 1);
+    }
+    for (let i = 0; i < 10; i++) {
+      // A starfish: five short arms round a lighter middle.
+      const x = rx();
+      const y = ry();
+      g.fillStyle = pick(s.star);
+      g.fillRect(x - 1, y, 3, 1);
+      g.fillRect(x, y - 2, 1, 2);
+      g.fillRect(x - 2, y + 1, 1, 1);
+      g.fillRect(x + 2, y + 1, 1, 1);
+      g.fillRect(x - 3, y - 1, 1, 1);
+      g.fillRect(x + 3, y - 1, 1, 1);
+      g.fillStyle = PAL.y;
+      g.fillRect(x, y, 1, 1);
+    }
+    for (let i = 0; i < 26; i++) {
+      // Seaweed: a dark strand curling along the sand.
+      let x = rx();
+      let y = ry();
+      g.fillStyle = pick(s.weed);
+      for (let k = 0; k < 6 + Math.floor(Math.random() * 6); k++) {
+        g.fillRect(x, y, 1, 1);
+        x += 1;
+        y += Math.random() < 0.5 ? 0 : Math.random() < 0.5 ? 1 : -1;
+      }
     }
   }
 
@@ -809,6 +912,63 @@
     }
   }
 
+  // A beach's sand wall, built like a sandcastle's: a rim of merlons with gaps
+  // between them round a lower walkway on top, and packed layers down the front.
+  function drawSandWall(g, w, top, rock) {
+    g.fillStyle = rock.dark; // the walkway, lower than the rim
+    g.fillRect(1, 1, w - 2, top - 1);
+    g.fillStyle = rock.side;
+    g.fillRect(4, 4, w - 8, top - 7);
+    // Merlons round the rim: 3px blocks, lit on top, with 2px gaps between.
+    for (let x = 1; x < w - 1; x += 5) {
+      const mw = Math.min(3, w - 1 - x);
+      g.fillStyle = rock.top;
+      g.fillRect(x, 1, mw, 3);
+      g.fillRect(x, top - 3, mw, 3);
+      g.fillStyle = rock.hi;
+      g.fillRect(x, 1, mw, 1);
+      g.fillRect(x, top - 3, mw, 1);
+    }
+    for (let y = 1; y < top - 1; y += 5) {
+      const mh = Math.min(3, top - 1 - y);
+      g.fillStyle = rock.top;
+      g.fillRect(1, y, 3, mh);
+      g.fillRect(w - 4, y, 3, mh);
+      g.fillStyle = rock.hi;
+      g.fillRect(1, y, 3, 1);
+      g.fillRect(w - 4, y, 3, 1);
+    }
+    // Front face: packed sand in layers, a little wetter (darker) toward the bottom.
+    g.fillStyle = rock.top;
+    g.fillRect(1, top, w - 2, OBSTACLE_RISE - 1);
+    g.fillStyle = rock.side;
+    g.fillRect(1, top + 4, w - 2, OBSTACLE_RISE - 5);
+    g.fillStyle = rock.dark;
+    g.fillRect(1, top, w - 2, 1);
+    g.fillRect(1, top + 3, w - 2, 1);
+    // Pressed-in shells and grains.
+    for (let i = 0; i < w / 8; i++) {
+      g.fillStyle = Math.random() < 0.5 ? PAL.w : rock.speck;
+      g.fillRect(2 + Math.floor(Math.random() * (w - 4)), top + 1 + Math.floor(Math.random() * (OBSTACLE_RISE - 3)), 1, 1);
+    }
+  }
+
+  // Barnacles and a fringe of seaweed on a beach rock.
+  function barnacles(g, w, top, pal) {
+    for (let i = 0; i < Math.max(3, (w * top) / 60); i++) {
+      const x = 2 + Math.floor(Math.random() * (w - 5));
+      const y = 2 + Math.floor(Math.random() * (top + OBSTACLE_RISE - 6));
+      g.fillStyle = pal.speck;
+      g.fillRect(x, y, 2, 2);
+      g.fillStyle = pal.dark;
+      g.fillRect(x + 1, y + 1, 1, 1);
+    }
+    g.fillStyle = '#3e6a32';
+    for (let x = 2; x < w - 2; x += 2 + Math.floor(Math.random() * 3)) {
+      g.fillRect(x, top + OBSTACLE_RISE - 2 - Math.floor(Math.random() * 3), 1, 3);
+    }
+  }
+
   function buildObstacles(stage) {
     const rock = stage.theme.rock;
     obstacles = stage.obstacles.map(([tx, ty, tw, th]) => {
@@ -825,23 +985,30 @@
         o.img = c;
         return o;
       }
-      g.fillStyle = rock.top;
+      if (rock.sand && (o.w >= o.h * 2 || o.h >= o.w * 2)) {
+        drawSandWall(g, o.w, top, rock);
+        o.img = c;
+        return o;
+      }
+      const pal = rock.sand ? rock.stone : rock; // a beach's rocks use its stone colours
+      g.fillStyle = pal.top;
       g.fillRect(1, 1, o.w - 2, top - 1);
-      g.fillStyle = rock.hi; // lit back and left edges
+      g.fillStyle = pal.hi; // lit back and left edges
       g.fillRect(1, 1, o.w - 2, 1);
       g.fillRect(1, 1, 1, top - 1);
-      g.fillStyle = rock.side;
+      g.fillStyle = pal.side;
       g.fillRect(1, top, o.w - 2, OBSTACLE_RISE - 1);
-      g.fillStyle = rock.dark; // the crease where top meets front
+      g.fillStyle = pal.dark; // the crease where top meets front
       g.fillRect(1, top, o.w - 2, 1);
       // Cracks down the front and chips on top.
       for (let x = 3 + Math.floor(Math.random() * 4); x < o.w - 2; x += 4 + Math.floor(Math.random() * 6)) {
         g.fillRect(x, top + 2, 1, 2 + Math.floor(Math.random() * 3));
       }
       for (let i = 0; i < (o.w * top) / 40; i++) {
-        g.fillStyle = Math.random() < 0.2 ? rock.speck : Math.random() < 0.5 ? rock.dark : rock.hi;
+        g.fillStyle = Math.random() < 0.2 ? pal.speck : Math.random() < 0.5 ? pal.dark : pal.hi;
         g.fillRect(3 + Math.floor(Math.random() * (o.w - 6)), 3 + Math.floor(Math.random() * (top - 5)), Math.random() < 0.5 ? 2 : 1, 1);
       }
+      if (rock.sand) barnacles(g, o.w, top, pal);
       o.img = c;
       return o;
     });
@@ -925,6 +1092,22 @@
   let webs = [];
   let branches = []; // falling: { x, y, t }
   let branchT = 0; // seconds to the next branch, or Infinity on a stage without them
+  // The sea (the Beach) covers the top of the arena down to a wavy shore line near
+  // sea.y, and the hero wades through it at WATER_SLOW. While a wave is on, a rogue
+  // wave builds every SURGE_GAP seconds: the swell rises and the line it will reach
+  // blinks for SURGE_WARN, then the water rushes up the beach for SURGE_RUSH and
+  // drains back over SURGE_BACK. The rush hurts the hero and deals SURGE_DMG to
+  // every bug on the ground it washes over, shoving them down the beach.
+  const WATER_SLOW = 0.7;
+  const SURGE_GAP = [9, 14];
+  const SURGE_WARN = 1.8;
+  const SURGE_RUSH = 0.55;
+  const SURGE_BACK = 1.1;
+  const SURGE_REACH = [120, 185]; // world y the water reaches, picked at random
+  const SURGE_DMG = 3;
+  let sea = null; // { y, shore: the shore line's y for each world x }
+  let surge = null; // the rogue wave under way: { mode, t, reach, hitHero, hit }
+  let surgeT = Infinity; // seconds to the next one, or Infinity without a sea
   const hazardLayer = offscreen(); // sludge and webs, baked once per run
 
   function discOn(c, x, y, rad) {
@@ -1002,6 +1185,53 @@
       }
     }
     for (const w of webs) webOn(c, w.x, w.y, w.r, w.spokes);
+    buildSea(hz.sea, c);
+  }
+
+  // The sea's water, deeper and bluer toward the horizon, with a band of wet sand
+  // below the shore line. The moving foam and the rogue wave are drawn live.
+  function buildSea(def, c) {
+    surge = null;
+    sea = null;
+    surgeT = Infinity;
+    if (!def) return;
+    const shore = [];
+    const ph = Math.random() * 6;
+    for (let x = 0; x < WORLD_W; x++) shore.push(Math.round(def.y + Math.sin(x * 0.045 + ph) * 3 + Math.sin(x * 0.13 + ph * 2) * 1.5));
+    sea = { y: def.y, shore };
+    surgeT = 6 + Math.random() * 3;
+    for (let x = WALL; x < WORLD_W - WALL; x++) {
+      const s = shore[x];
+      c.fillStyle = '#1d5a86';
+      c.fillRect(x, WALL, 1, s - WALL);
+      c.fillStyle = '#26709e';
+      c.fillRect(x, WALL + 12, 1, s - WALL - 12);
+      c.fillStyle = '#3089b8';
+      c.fillRect(x, WALL + 26, 1, s - WALL - 26);
+      c.fillStyle = '#4aa8d0'; // the shallows, where the sand shows through
+      c.fillRect(x, s - 6, 1, 6);
+      c.fillStyle = 'rgba(120,80,30,0.22)'; // wet sand
+      c.fillRect(x, s, 1, 7 + ((x * 7) % 3));
+    }
+  }
+
+  // The shore line's y at world x.
+  function shoreAt(x) {
+    return sea.shore[Math.max(0, Math.min(WORLD_W - 1, Math.round(x)))];
+  }
+
+  function inSea(x, y) {
+    return !!sea && y < shoreAt(x);
+  }
+
+  // How far down the beach the rogue wave's water reaches now (world y), or null.
+  function surgeFront() {
+    if (!surge || surge.mode === 'warn') return null;
+    if (surge.mode === 'rush') {
+      const k = 1 - surge.t / SURGE_RUSH;
+      return sea.y + (surge.reach - sea.y) * (1 - (1 - k) * (1 - k)); // fast, then easing
+    }
+    return sea.y + (surge.reach - sea.y) * (surge.t / SURGE_BACK);
   }
 
   function inSludge(x, y) {
@@ -1143,6 +1373,15 @@
       particles.push({ x: p.x + (Math.random() - 0.5) * 8, y: p.y + 3, vx: (Math.random() - 0.5) * 12, vy: -6, life: 0.4, max: 0.4, color: PAL.w, size: 1 });
     }
 
+    // Water splashes round the hero's feet while wading in the sea.
+    if (p.moving && !p.dash && inSea(p.x, p.y + 4) && Math.random() < dt * 16) {
+      particles.push({ x: p.x + (Math.random() - 0.5) * 8, y: p.y + 5, vx: (Math.random() - 0.5) * 24, vy: -18 - Math.random() * 14, life: 0.3, max: 0.3, color: Math.random() < 0.5 ? PAL.w : PAL.v, size: 1 });
+    }
+    if (sea) {
+      updateSurge(dt);
+      if (state !== 'play') return;
+    }
+
     // Branches only fall while a wave is on, so the rest between waves is safe.
     if ((toSpawn > 0 || enemies.length > 0) && (branchT -= dt) <= 0) {
       branchT = BRANCH_GAP[0] + Math.random() * (BRANCH_GAP[1] - BRANCH_GAP[0]);
@@ -1157,10 +1396,66 @@
     }
   }
 
+  // A rogue wave: only while a wave is on, so the rest between waves is safe.
+  function updateSurge(dt) {
+    const p = player;
+    if (!surge) {
+      if ((toSpawn > 0 || enemies.length > 0) && (surgeT -= dt) <= 0) {
+        surgeT = between(SURGE_GAP);
+        surge = { mode: 'warn', t: SURGE_WARN, reach: Math.round(between(SURGE_REACH)), hitHero: false, hit: new Set() };
+        if (cam.y < surge.reach) sfx.surgeWarn();
+      }
+      return;
+    }
+    surge.t -= dt;
+    if (surge.mode === 'warn') {
+      if (surge.t <= 0) {
+        surge.mode = 'rush';
+        surge.t = SURGE_RUSH;
+        if (cam.y < surge.reach + 40) {
+          sfx.surge();
+          shake = Math.max(shake, 4);
+        }
+      }
+      return;
+    }
+    const front = surgeFront();
+    if (surge.mode === 'rush') {
+      // Everything on the ground between the sea and the front is washed over once.
+      for (const e of enemies.slice()) {
+        if (e.hidden || e.type.flying || surge.hit.has(e) || !enemies.includes(e)) continue;
+        if (e.y + e.type.r < front) {
+          surge.hit.add(e);
+          burst(e.x, e.y, PAL.w, 5, 60);
+          hitEnemy(e, SURGE_DMG, (Math.random() - 0.5) * 60, 200);
+        }
+      }
+      // Foam sprays off the front as it climbs the beach.
+      for (let i = 0; i < 3; i++) {
+        const x = cam.x + Math.random() * W;
+        particles.push({ x, y: front, vx: (Math.random() - 0.5) * 30, vy: -20 - Math.random() * 30, life: 0.35, max: 0.35, color: Math.random() < 0.6 ? PAL.w : PAL.v, size: Math.random() < 0.3 ? 2 : 1 });
+      }
+      if (p.y + 4 < front) {
+        p.y += 70 * dt; // the water shoves the hero up the beach
+        if (!surge.hitHero && canHurt()) {
+          surge.hitHero = true;
+          hurtPlayer();
+          if (state !== 'play') return;
+        }
+      }
+      if (surge.t <= 0) {
+        surge.mode = 'back';
+        surge.t = SURGE_BACK;
+      }
+    } else if (surge.t <= 0) {
+      surge = null;
+    }
+  }
+
   // On the floor: the sludge layer with popping bubbles, then each vent's crack,
   // glowing brighter and ringed by the danger zone while it warns.
   function drawFloorHazards() {
-    if (!sludge.length && !vents.length && !webs.length) return;
+    if (!sludge.length && !vents.length && !webs.length && !sea) return;
     ctx.drawImage(hazardLayer, 0, 0);
     // The Matriarch's webs (with a life) are drawn live, fading in and out.
     for (const w of webs) {
@@ -1202,6 +1497,89 @@
         dotRing(v.x, v.y, VENT_R, 20);
       }
     }
+    drawSea();
+  }
+
+  // The live part of the sea, over its baked water: swells rolling in, glints of
+  // sun, the foam lapping up and down the sand, and the rogue wave.
+  function drawSea() {
+    if (!sea) return;
+    const x0 = Math.max(WALL, Math.floor(cam.x) - 2);
+    const x1 = Math.min(WORLD_W - WALL, Math.ceil(cam.x) + W + 2);
+    const depth = sea.y - WALL;
+    if (cam.y < sea.y + 10) {
+      ctx.fillStyle = '#7fd0ee';
+      ctx.globalAlpha = 0.55;
+      for (let k = 0; k < 3; k++) {
+        const y = Math.round(WALL + 3 + ((clock * 6 + k * (depth / 3)) % (depth - 12)));
+        for (let x = x0 - (x0 % 14) + (k * 5) % 14; x < x1; x += 14) ctx.fillRect(x + Math.round(Math.sin(x * 0.7 + k) * 2), y, 5 + (x % 3), 1);
+      }
+      ctx.globalAlpha = 1;
+      ctx.fillStyle = PAL.w;
+      for (let i = 0; i < 70; i++) {
+        const gx = WALL + ((i * 97) % (WORLD_W - 2 * WALL));
+        if (gx < x0 || gx > x1) continue;
+        const gy = WALL + 2 + ((i * 53) % (depth - 10));
+        const s = Math.sin(clock * 2.6 + i * 1.7);
+        if (s < 0.82) continue;
+        ctx.fillRect(gx, gy, 1, 1);
+        if (s > 0.96) ctx.fillRect(gx - 1, gy, 3, 1); // a brighter glint
+      }
+      // The swash: water laps a few pixels up the sand and back, edged with foam.
+      for (let x = x0; x < x1; x++) {
+        const s = sea.shore[x];
+        const e = s + Math.round(1 + 3 * Math.sin(clock * 1.3 + x * 0.012));
+        if (e > s) {
+          ctx.fillStyle = '#4aa8d0';
+          ctx.fillRect(x, s, 1, e - s);
+        }
+        if ((x + Math.floor(clock * 5)) % 6 !== 0) {
+          ctx.fillStyle = PAL.w;
+          ctx.fillRect(x, e, 1, 1);
+        }
+      }
+    }
+    if (!surge) return;
+    if (surge.mode === 'warn') {
+      // The swell rises out at sea, and the line the water will reach blinks.
+      const k = 1 - surge.t / SURGE_WARN;
+      ctx.fillStyle = '#164a70';
+      ctx.fillRect(x0, WALL, x1 - x0, Math.round(2 + k * 8));
+      ctx.fillStyle = PAL.w;
+      for (let x = x0; x < x1; x++) {
+        if ((x + Math.floor(clock * 12)) % 4) ctx.fillRect(x, WALL + Math.round(2 + k * 8 + Math.sin(x * 0.3) * 1.5), 1, 1);
+      }
+      const late = surge.t < SURGE_WARN * 0.4;
+      if (Math.floor(clock * (late ? 14 : 7)) % 2 === 0) {
+        ctx.fillStyle = late ? PAL.r : PAL.B;
+        for (let x = x0 - (x0 % 6); x < x1; x += 6) ctx.fillRect(x, surge.reach, 3, 1);
+        // Little arrows down from the sea show the way it will come.
+        for (let x = x0 - (x0 % 48) + 24; x < x1; x += 48) {
+          ctx.fillRect(x - 2, surge.reach - 5, 5, 1);
+          ctx.fillRect(x - 1, surge.reach - 4, 3, 1);
+          ctx.fillRect(x, surge.reach - 3, 1, 1);
+        }
+      }
+      return;
+    }
+    // The water climbing the beach (rush) or draining back (back), foam at its front.
+    const front = surgeFront();
+    const fade = surge.mode === 'back' ? surge.t / SURGE_BACK : 1;
+    for (let x = x0; x < x1; x++) {
+      const s = sea.shore[x];
+      const f = Math.round(front + Math.sin(x * 0.21 + clock * 7) * 2 + Math.sin(x * 0.05) * 3);
+      if (f <= s) continue;
+      ctx.globalAlpha = 0.6 * fade + 0.15;
+      ctx.fillStyle = '#3592c4';
+      ctx.fillRect(x, s, 1, f - s);
+      ctx.globalAlpha = 0.5 * fade;
+      ctx.fillStyle = '#7fd0ee';
+      ctx.fillRect(x, f - 6, 1, 3);
+      ctx.globalAlpha = 0.9 * fade + 0.1;
+      ctx.fillStyle = PAL.w;
+      ctx.fillRect(x, f - 2, 1, (x * 13) % 5 ? 2 : 3);
+    }
+    ctx.globalAlpha = 1;
   }
 
   // Over everything: the gas cloud of an erupting vent, swelling then thinning.
@@ -1286,7 +1664,14 @@
     mire: { motes: 46, vignette: [8, 40, 18], fog: 6 },
     // Motes are falling leaves (the big ones are fireflies); fog is canopy shade.
     forest: { motes: 30, vignette: [6, 20, 4], fog: 8 },
+    // Motes are blowing sand and sea spray; fog is the shadows of passing gulls.
+    beach: { motes: 44, vignette: [168, 120, 60], fog: 3 },
   };
+  // A gull's shadow, wings up and wings level, drawn at 2x.
+  const GULL = [
+    ['x.........x', '.x.......x.', '..xx...xx..', '....x.x....', '.....x.....'],
+    ['...........', 'xx.......xx', '..xxx.xxx..', '....xxx....', '.....x.....'],
+  ];
   let ambKind = null;
   let ambT = 0;
   let motes = [];
@@ -1338,6 +1723,10 @@
       if (ambKind === 'hive') {
         m.y += m.v * dt; // pollen drifts down and sideways
         m.x += Math.sin(ambT * 0.8 + m.ph) * 6 * dt + 3 * dt;
+      } else if (ambKind === 'beach') {
+        // Sand and spray blow along the beach on the sea breeze.
+        m.x += (36 + m.v * 4) * dt;
+        m.y += Math.sin(ambT * 2 + m.ph) * 5 * dt + 2 * dt;
       } else if (ambKind === 'forest') {
         if (m.big) {
           // Fireflies wander in slow loops.
@@ -1354,6 +1743,7 @@
     }
     // Mire fog drifts across; forest shade only sways a little (drawAmbient).
     if (ambKind === 'mire') for (const f of fogs) f.x += f.v * dt;
+    if (ambKind === 'beach') for (const f of fogs) f.x += f.v * 7 * dt; // gulls glide by
   }
 
   // Wraps a parallax-layer position into the screen, with a margin.
@@ -1373,6 +1763,33 @@
         const w = 14 + i * 6;
         for (let y = 0; y < H; y++) ctx.fillRect(Math.round(x0 + y * 0.45), y, w, 1);
       }
+    } else if (ambKind === 'beach') {
+      // Gull shadows sweep over the sand, wings beating now and then.
+      ctx.fillStyle = '#000';
+      ctx.globalAlpha = 0.14;
+      for (const f of fogs) {
+        const x = Math.round(ambWrap(f.x, cam.x / AMB_PAR, W, 60));
+        const y = Math.round(ambWrap(f.y, cam.y / AMB_PAR, H, 40));
+        const rows = GULL[Math.sin(ambT * 5 + f.r) > 0.3 ? 0 : 1];
+        rows.forEach((row, ry) => {
+          for (let rx = 0; rx < row.length; rx++) if (row[rx] === 'x') ctx.fillRect(x + rx * 2, y + ry * 2, 2, 2);
+        });
+      }
+      // Hot sun: a warm wash that breathes, slanted rays and a glare in the corner.
+      ctx.globalAlpha = 0.045 + 0.015 * Math.sin(ambT * 0.7);
+      ctx.fillStyle = '#ffe8a0';
+      ctx.fillRect(0, 0, W, H);
+      ctx.fillStyle = '#fff6d0';
+      for (let i = 0; i < 3; i++) {
+        ctx.globalAlpha = 0.03 + 0.02 * Math.sin(ambT * 0.5 + i * 2.1);
+        const x0 = ambWrap(60 + i * 120, cam.x * 0.4, W + 120, 60);
+        const w = 10 + i * 6;
+        for (let y = 0; y < H; y++) ctx.fillRect(Math.round(x0 - y * 0.55), y, w, 1);
+      }
+      ctx.globalAlpha = 0.07;
+      fillDisc(W - 18, 8, 34);
+      ctx.globalAlpha = 0.1;
+      fillDisc(W - 18, 8, 18);
     } else if (ambKind === 'forest') {
       // Canopy shade: dark blotches that sway, as if leaves overhead move in the wind.
       ctx.fillStyle = '#050c02';
@@ -1420,6 +1837,11 @@
         ctx.fillStyle = lit ? PAL.w : PAL.y;
         ctx.fillRect(x, y, 1, 1);
         if (m.big) ctx.fillRect(x + 1, y, 1, 1);
+      } else if (ambKind === 'beach') {
+        // Grains of sand, and here and there a fleck of white spray.
+        ctx.globalAlpha = m.big ? 0.8 : 0.6;
+        ctx.fillStyle = m.big ? PAL.w : lit ? '#fff0c0' : '#f0d8a0';
+        ctx.fillRect(x, y, m.big ? 1 : 2, 1);
       } else if (ambKind === 'forest') {
         if (m.big) {
           // Firefly: a soft halo when it lights up.
@@ -2382,6 +2804,7 @@
       if (barrels.some((b) => Math.hypot(b.x - x, b.y - y) < 24)) continue;
       if (obstacles.some((o) => pushOut(o, x, y, 16))) continue;
       if (sludge.some((s) => Math.hypot(s.x - x, s.y - y) < s.r * 1.2 + 10) || vents.some((v) => Math.hypot(v.x - x, v.y - y) < VENT_R + 8) || eggs.some((e) => Math.hypot(e.x - x, e.y - y) < 20) || webs.some((w) => Math.hypot(w.x - x, w.y - y) < w.r + 8)) continue;
+      if (sea && y < shoreAt(x) + 24) continue; // not in the sea or on its edge
       barrels.push({ x, y, hp: BARREL_HP, t: 0, flash: 0, shake: 0 });
       return;
     }
@@ -2700,7 +3123,7 @@
       p.y += p.dashY * HERO_DASH_SPEED * dt;
     } else if (p.moving) {
       const l = Math.hypot(dx, dy);
-      const speed = PLAYER_SPEED * (p.buffs.speed > 0 ? SPEED_FACTOR : 1) * (inSludge(p.x, p.y + 4) ? SLUDGE_SLOW : 1) * (inWeb(p.x, p.y + 4) ? WEB_SLOW : 1);
+      const speed = PLAYER_SPEED * (p.buffs.speed > 0 ? SPEED_FACTOR : 1) * (inSludge(p.x, p.y + 4) ? SLUDGE_SLOW : 1) * (inWeb(p.x, p.y + 4) ? WEB_SLOW : 1) * (inSea(p.x, p.y + 4) ? WATER_SLOW : 1);
       p.x += (dx / l) * speed * dt;
       p.y += (dy / l) * speed * dt;
     }
