@@ -1379,7 +1379,9 @@
   // steps in it for GLASS_LIFE. Drops of strong drink fall near the hero every
   // DRIP_GAP: after DRIP_WARN, one that lands within DRIP_R of the hero's feet
   // leaves him drunk for DRUNK_TIME, with his movement turned round, and splashes
-  // the screen with drink that runs down and fades over SPLASH_TIME.
+  // the screen with drink that runs down and fades over SPLASH_TIME. Every drop
+  // leaves a puddle of PUDDLE_R for PUDDLE_LIFE that does the same to a hero who
+  // steps in it.
   const MUG_GAP = [2.2, 4.2];
   const GLASS_LIFE = 9;
   const GLASS_R = 11;
@@ -1389,11 +1391,14 @@
   const DRIP_SPREAD = 44;
   const DRUNK_TIME = 3.5;
   const SPLASH_TIME = 2.4;
+  const PUDDLE_R = 14;
+  const PUDDLE_LIFE = 5;
   const SPILL = '#d89a2a'; // beer and spirits spilt on the boards
 
   let fallKind = null; // what falls on this stage: 'branch', 'glass' or null
   let glass = []; // broken glass on the floor: { x, y, t, shards: [[dx, dy, len, dir]] }
   let drips = []; // drops falling: { x, y, t }
+  let puddles = []; // drink left by the drops: { x, y, t, blobs: [[dx, dy, r]] }
   let splash = null; // drink on the screen: { t, blobs: [{ x, y, r, runs: [[dx, len, w]] }] }
   let aleTrail = []; // an ale slug's trail of beer: { x, y, t } (updateSlug)
   let dripT = Infinity; // seconds to the next drop, or Infinity on a stage without them
@@ -1473,6 +1478,7 @@
     branchT = fallKind ? 3 + Math.random() * 2 : Infinity;
     glass = [];
     drips = [];
+    puddles = [];
     splash = null;
     aleTrail = [];
     dripT = hz.drips ? 2 + Math.random() * 2 : Infinity;
@@ -1603,6 +1609,14 @@
     burst(d.x, d.y, SPILL, 8, 60);
     burst(d.x, d.y, PAL.y, 4, 40);
     spill(d.x, d.y, 5);
+    // A puddle of drink, a main pool with a few splashes round its edge.
+    const blobs = [[0, 0, PUDDLE_R - 3]];
+    for (let i = 0; i < 5; i++) {
+      const a = Math.random() * Math.PI * 2;
+      const r = PUDDLE_R - 6 + Math.random() * 4;
+      blobs.push([Math.cos(a) * r, Math.sin(a) * r * 0.7, 2 + Math.floor(Math.random() * 3)]);
+    }
+    puddles.push({ x: d.x, y: d.y, t: 0, blobs });
     const p = player;
     if (canHurt() && Math.hypot(p.x - d.x, p.y + 4 - d.y) < DRIP_R) {
       if (!(p.drunk > 0)) sfx.drunk();
@@ -1631,6 +1645,11 @@
       blobs.push({ x, y, r, runs, dots: [0, 1, 2].map(() => [(Math.random() - 0.5) * r * 4, (Math.random() - 0.5) * r * 3, 1 + Math.floor(Math.random() * 2)]) });
     }
     splash = { t: 0, blobs };
+  }
+
+  // A puddle's size, from 1 down to 0 over its last second.
+  function puddleSize(u) {
+    return Math.min(1, PUDDLE_LIFE - u.t);
   }
 
   function inGlass(x, y) {
@@ -1801,6 +1820,16 @@
       dropDrip();
     }
     if (splash && (splash.t += dt) >= SPLASH_TIME) splash = null;
+    // A drop's puddle dries up after PUDDLE_LIFE, shrinking for its last second.
+    // A hero who steps in it is drunk and splashed again, once the last splash is gone.
+    for (let i = puddles.length - 1; i >= 0; i--) {
+      if ((puddles[i].t += dt) > PUDDLE_LIFE) puddles.splice(i, 1);
+    }
+    if (canHurt() && puddles.some((u) => Math.hypot(u.x - p.x, u.y - p.y - 4) < PUDDLE_R * puddleSize(u))) {
+      if (!(p.drunk > 0)) sfx.drunk();
+      p.drunk = Math.max(p.drunk, DRUNK_TIME);
+      if (!splash) splashScreen();
+    }
     for (let i = drips.length - 1; i >= 0; i--) {
       if ((drips[i].t += dt) < DRIP_WARN) continue;
       dripLand(drips[i]);
@@ -2052,6 +2081,21 @@
   // On the floor: glinting shards of broken glass, fading before they go, and the
   // blinking ring where a drop of drink is about to land.
   function drawGlassAndDrips() {
+    // The drops' puddles: amber pools with a glint, shrinking as they dry.
+    for (const u of puddles) {
+      const k = puddleSize(u);
+      ctx.globalAlpha = 0.55;
+      ctx.fillStyle = SPILL;
+      for (const [dx, dy, r] of u.blobs) fillDisc(u.x + dx * k, u.y + dy * k, Math.max(1, Math.round(r * k)));
+      ctx.globalAlpha = 0.35;
+      ctx.fillStyle = PAL.y;
+      fillDisc(u.x - 3 * k, u.y - 2 * k, Math.max(1, Math.round((PUDDLE_R - 8) * k)));
+      ctx.globalAlpha = 1;
+      if (Math.floor(clock * 3 + u.x) % 5 === 0) {
+        ctx.fillStyle = PAL.w;
+        ctx.fillRect(Math.round(u.x - 5 * k), Math.round(u.y - 3 * k), 1, 1);
+      }
+    }
     // An ale slug's trail: amber blobs that shrink as they dry.
     for (const a of aleTrail) {
       const k = 1 - a.t / ALE_LIFE;
