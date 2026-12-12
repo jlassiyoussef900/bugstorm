@@ -189,7 +189,7 @@
   };
   // Pets are bought with gems in the shop. One can be equipped; it follows the hero
   // and gives its effect: dmg multiplies damage, execute kills a bug whose hp drops
-  // to that share of its max (bosses included), ult multiplies the ultimate's charge
+  // to that share of its max (not bosses), ult multiplies the ultimate's charge
   // from each kill, and heal restores that many hearts each time a wave is cleared.
   const PETS = {
     firefly: {
@@ -202,7 +202,7 @@
     },
     reaper: {
       name: 'REAPER MOTH', spr: SPR.reaper, gems: 15, color: PAL.r, execute: 0.1,
-      desc: ['IT SMELLS WEAKNESS', 'AND FINISHES THE JOB'], effect: 'EXECUTE < 10% HP', note: 'WORKS ON BOSSES TOO',
+      desc: ['IT SMELLS WEAKNESS', 'AND FINISHES THE JOB'], effect: 'EXECUTE < 10% HP', note: 'BOSSES ARE TOO BIG FOR IT',
     },
     ladybug: {
       name: 'MEDIC LADYBUG', spr: SPR.ladybug, gems: 20, color: PAL.g, heal: 1,
@@ -3117,8 +3117,8 @@
     if (e.mode === 'stun') dmg *= BEETLE_STUN_DMG; // a dazed beetle's shell is open
     e.hp -= dmg;
     const ex = pet && PETS[pet.key].execute;
-    if (ex && e.hp > 0 && e.hp <= e.maxHp * ex) {
-      // The reaper finishes off a weak bug.
+    if (ex && !e.type.boss && e.hp > 0 && e.hp <= e.maxHp * ex) {
+      // The reaper finishes off a weak bug. Bosses are too big for it.
       e.hp = 0;
       pet.strike = { x: e.x, y: e.y, t: 0.3 };
       burst(e.x, e.y, PAL.r, 14, 110);
