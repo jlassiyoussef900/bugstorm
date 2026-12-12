@@ -624,6 +624,10 @@
   }
 
   const sfx = {
+    fire: () => {
+      tone('sawtooth', 140 + Math.random() * 40, 60, 0.14, 0.035);
+      tone('square', 90, 50, 0.1, 0.02);
+    },
     shoot: () => tone('square', 880, 220, 0.08, 0.04),
     // Short and soft, since the SMG fires about 14 times a second.
     smg: () => tone('square', 1100, 400, 0.04, 0.025),
@@ -4719,8 +4723,16 @@
   // falling mugs. kegs: a fan of rolling kegs (shots with `keg`, a wider hit).
   // round: a stomp that rains drops of drink round the hero (drips, so they can
   // leave him drunk). charge: a slide at the hero that spills a beer trail
-  // (aleTrail) behind it. Enraged it also calls in cockroaches.
-  const BREW_WINDUP = { toss: 0.6, kegs: 0.7, round: 0.8, charge: 0.8, brood: 0.7 };
+  // (aleTrail) behind it. breath, its own: it takes a swig of spirits (an orange
+  // cone shows where) and breathes fire, sweeping BREATH_ARC round the hero's
+  // direction over BREATH_TIME, a shot with `fire` every BREATH_GAP that burns out
+  // after BREATH_LIFE. Enraged it sweeps back again, and calls in cockroaches.
+  const BREW_WINDUP = { toss: 0.6, kegs: 0.7, round: 0.8, charge: 0.8, brood: 0.7, breath: 0.9 };
+  const BREATH_ARC = 1.6; // radians
+  const BREATH_TIME = 1.4; // seconds per sweep
+  const BREATH_GAP = 0.03;
+  const BREATH_SPEED = 165;
+  const BREATH_LIFE = 0.6; // so the flames reach about 100 pixels
   const BREW_TOSSES = 3;
   const BREW_TOSS_GAP = 0.3;
   const BREW_TOSS_FLIGHT = 1.0;
@@ -4740,7 +4752,7 @@
     const still = { x: 0, y: 0 };
 
     if (ai.mode === 'walk') {
-      const acts = ['toss', 'kegs', 'round', 'charge'];
+      const acts = ['toss', 'kegs', 'round', 'charge', 'breath'];
       if (e.enraged) acts.push('brood');
       return bossWalk(e, acts, BREW_WINDUP, rage);
     }
@@ -4763,6 +4775,14 @@
         sfx.thud();
         ai.mode = 'recover';
         ai.t = 0.8;
+      } else if (ai.act === 'breath') {
+        ai.mode = 'breath';
+        ai.aim = Math.atan2(p.y - e.y, p.x - e.x);
+        ai.dir = Math.random() < 0.5 ? -1 : 1;
+        ai.passes = e.enraged ? 2 : 1;
+        ai.t = BREATH_TIME;
+        ai.fireT = 0;
+        ai.roar = 0;
       } else if (ai.act === 'round') {
         brewRound(e);
         ai.mode = 'recover';
@@ -4779,6 +4799,32 @@
         summonBrood(e, 4, ['roach']);
         ai.mode = 'recover';
         ai.t = 0.7;
+      }
+      return still;
+    }
+    if (ai.mode === 'breath') {
+      // Sweep from one edge of the cone to the other, then back if enraged.
+      const k = 1 - Math.max(0, ai.t) / BREATH_TIME;
+      const a = ai.aim + ai.dir * BREATH_ARC * (k - 0.5);
+      ai.fireT -= dt;
+      while (ai.fireT <= 0) {
+        ai.fireT += BREATH_GAP;
+        const q = a + (Math.random() - 0.5) * 0.16;
+        const sp = BREATH_SPEED * (0.85 + Math.random() * 0.3);
+        shots.push({ x: e.x + Math.cos(q) * 14, y: e.y + 2 + Math.sin(q) * 14, vx: Math.cos(q) * sp, vy: Math.sin(q) * sp, t: 0, fire: true, life: BREATH_LIFE });
+      }
+      if ((ai.roar -= dt) <= 0) {
+        ai.roar = 0.12;
+        sfx.fire();
+      }
+      if (ai.t <= 0) {
+        if (--ai.passes > 0) {
+          ai.dir = -ai.dir;
+          ai.t = BREATH_TIME;
+        } else {
+          ai.mode = 'recover';
+          ai.t = 0.8;
+        }
       }
       return still;
     }
@@ -5583,13 +5629,13 @@
         s.y += s.vy * dt;
         inWall = s.x < WALL || s.x > WORLD_W - WALL || s.y < WALL || s.y > WORLD_H - WALL || solidAt(s.x, s.y, 4);
       }
-      if (inWall || s.t > (s.silk ? SILK_LIFE : SHOT_LIFE)) {
+      if (inWall || s.t > (s.silk ? SILK_LIFE : s.life || SHOT_LIFE)) {
         if (inWall && s.keg) {
           // A keg bursts against the wall or a table: splinters and a splash of beer.
           burst(s.x, s.y, PAL.n, 8, 70);
           burst(s.x, s.y, SPILL, 8, 60);
           spill(s.x, s.y, 7);
-        } else if (inWall) burst(s.x, s.y, PAL.g, 2, 30);
+        } else if (inWall) burst(s.x, s.y, s.fire ? PAL.o : PAL.g, 2, 30);
         shots.splice(i, 1);
         continue;
       }
@@ -6470,6 +6516,7 @@
     drawPickups(); // on the floor, under everything that walks
     drawPools();
     drawChargeWarning();
+    drawBreathWarning();
     drawBugWarnings();
     drawSporeWarnings();
     drawBranchShadows();
@@ -6724,6 +6771,26 @@
     }
   }
 
+  // The Brewmaster's swig before its fire breath: an orange cone where it will sweep.
+  function drawBreathWarning() {
+    for (const e of enemies) {
+      if (!e.ai || e.ai.mode !== 'windup' || e.ai.act !== 'breath') continue;
+      const aim = Math.atan2(player.y - e.y, player.x - e.x);
+      const reach = BREATH_SPEED * BREATH_LIFE;
+      ctx.fillStyle = PAL.o;
+      ctx.globalAlpha = Math.floor(clock * (e.ai.t < 0.3 ? 16 : 10)) % 2 ? 0.9 : 0.5;
+      for (const side of [-1, 1]) {
+        const a = aim + (side * BREATH_ARC) / 2;
+        for (let s = 16; s < reach; s += 6) ctx.fillRect(Math.round(e.x + Math.cos(a) * s) - 1, Math.round(e.y + 2 + Math.sin(a) * s) - 1, 2, 2);
+      }
+      for (let i = 0; i <= 16; i++) {
+        const a = aim - BREATH_ARC / 2 + (BREATH_ARC * i) / 16;
+        ctx.fillRect(Math.round(e.x + Math.cos(a) * reach) - 1, Math.round(e.y + 2 + Math.sin(a) * reach) - 1, 2, 2);
+      }
+      ctx.globalAlpha = 1;
+    }
+  }
+
   function drawShots() {
     // The Matriarch's silk: a thread from her to the strand in flight, or, once it
     // has caught the hero, a taut line from her to him.
@@ -6741,6 +6808,20 @@
       lineOn(ctx, s.silk.x, s.silk.y + 2, s.x, s.y);
     }
     for (const s of shots) {
+      if (s.fire) {
+        // A tongue of flame: it swells and cools from yellow to red as it burns out.
+        const k = s.t / s.life;
+        const r = 1 + Math.round(k * 2.5);
+        ctx.globalAlpha = k > 0.75 ? (1 - k) / 0.25 : 1;
+        ctx.fillStyle = k < 0.3 ? PAL.y : k < 0.65 ? PAL.o : PAL.r;
+        fillDisc(s.x, s.y, r);
+        if (k < 0.5) {
+          ctx.fillStyle = PAL.w;
+          ctx.fillRect(Math.round(s.x), Math.round(s.y), 1, 1);
+        }
+        ctx.globalAlpha = 1;
+        continue;
+      }
       if (s.silk) {
         ctx.fillStyle = PAL.k;
         fillDisc(s.x, s.y, 3);
