@@ -236,20 +236,25 @@
   // The Swordsman's abilities. The sword wave flies along the aim at
   // SLASH_WAVE_SPEED for SLASH_WAVE_LIFE, passing through bugs and hitting each one
   // it touches (within SLASH_WAVE_R) once for SLASH_WAVE_DMG; it cuts enemy shots
-  // and stops at blocks and walls. Shadow Storm is the ultimate: for SHADOW_TIME the
-  // hero fades almost out of sight and can't be hurt, while every SHADOW_TICK blades
-  // hit every bug within SHADOW_R for SHADOW_DMG, ending in a SHADOW_FINAL burst.
-  // Both deal damage times the hero's DAMAGE stat (and a damage pet), like the Grenadier's.
+  // and stops at blocks and walls; its damage is times the hero's DAMAGE stat (and a
+  // damage pet), like the Grenadier's. Shadow Storm is the ultimate: the world
+  // freezes and the hero can't move while he vanishes and cuts every bug within
+  // SHADOW_R in turn, starting SHADOW_CUT_START in and spread over at most
+  // SHADOW_CUT_SPAN (SHADOW_CUT_GAP apart). SHADOW_KILL after the last cut they all
+  // die at once (a boss loses SHADOW_BOSS of its max health instead), and
+  // SHADOW_END after that the world moves again.
   const SLASH_WAVE_COOLDOWN = 2.4;
   const SLASH_WAVE_SPEED = 230;
   const SLASH_WAVE_LIFE = 0.5;
   const SLASH_WAVE_R = 9;
   const SLASH_WAVE_DMG = 5;
-  const SHADOW_TIME = 4;
-  const SHADOW_TICK = 0.3;
-  const SHADOW_R = 72;
-  const SHADOW_DMG = 2;
-  const SHADOW_FINAL = 6;
+  const SHADOW_R = 110;
+  const SHADOW_CUT_START = 0.35;
+  const SHADOW_CUT_SPAN = 0.8;
+  const SHADOW_CUT_GAP = 0.09;
+  const SHADOW_KILL = 0.3;
+  const SHADOW_END = 0.4;
+  const SHADOW_BOSS = 0.25;
   const SHADOW_COLOR = '#c46ae0'; // a bright violet that shows on every floor
   // Heroes. Level, stats, weapons and the pet are shared; each hero has a body,
   // a minor skill (the SKILL keys, cooldown cd) and an ultimate (the ULTIMATE keys).
@@ -1971,7 +1976,8 @@
   let booms; // rocket blasts fading out: { x, y, r, t }
   let grenades; // grenades in the air: { x0, y0, x1, y1, t }
   let slashWaves; // sword waves in flight: { x, y, vx, vy, a, t, hit }
-  let cuts; // Shadow Storm's blade strokes, drawn briefly: { x, y, a, t }
+  let cuts; // Shadow Storm's blade strokes, drawn briefly: { x, y, a, t, len }
+  let shadowRun = null; // a Shadow Storm under way, with the world frozen (startShadow)
   let ghosts; // dash afterimages: { x, y, legs, flip, t }
   let pet; // the equipped pet in this run, or null
   let barrels; // { x, y, hp, t, flash, shake }
@@ -2290,12 +2296,13 @@
       dmg: Math.round(dmgMul() * weaponDmg(weaponKey) * ((petKey && PETS[petKey].dmg) || 1) * 1000) / 1000,
       swing: 0, swingDir: 1, slash: null, // sword: time left on the swing, its side, and the arc it covers
       // The Grenadier's skills: the DAMAGE stat and a damage pet, not the weapon.
-      shadow: 0, shadowT: 0, // the Swordsman's Shadow Storm: time left, and to its next round of blades
+      shadow: 0, shadowMax: 1, // the Swordsman's Shadow Storm: time left and its full length, for the HUD
       skillDmg: Math.round(dmgMul() * ((petKey && PETS[petKey].dmg) || 1) * 1000) / 1000,
     };
     grenades = [];
     slashWaves = [];
     cuts = [];
+    shadowRun = null;
     beams = [];
     barrels = [];
     barrelT = 2;
@@ -3167,57 +3174,90 @@
       }
       if (dead) slashWaves.splice(i, 1);
     }
-    // Shadow Storm's strokes flash and fade, even after the storm has ended.
+    ageCuts(dt);
+  }
+
+  // Shadow Storm's strokes flash and fade, during the freeze and after it.
+  function ageCuts(dt) {
     for (let i = cuts.length - 1; i >= 0; i--) {
-      if ((cuts[i].t += dt) > 0.18) cuts.splice(i, 1);
+      if ((cuts[i].t += dt) > 0.22) cuts.splice(i, 1);
     }
   }
 
-  // Shadow Storm: starts on the ULTIMATE keys when charged. While it runs the hero
-  // can't be hurt and fades almost out of sight, and blades hit every bug around.
-  function updateShadow(p, dt) {
-    if (ultQueued && p.charge >= p.ultNeed && !(p.shadow > 0)) {
-      p.shadow = SHADOW_TIME;
-      p.shadowT = 0;
-      p.charge = 0;
-      shake = Math.max(shake, 5);
-      burst(p.x, p.y, SHADOW_COLOR, 30, 130);
-      burst(p.x, p.y, PAL.k, 16, 90);
-      sfx.shadow();
-    }
+  // Shadow Storm: starts on the ULTIMATE keys when charged.
+  function updateShadow(p) {
+    if (ultQueued && p.charge >= p.ultNeed && !shadowRun) startShadow(p);
     ultQueued = false;
-    if (!(p.shadow > 0)) return;
-    p.shadow = Math.max(0, p.shadow - dt);
-    p.shadowT -= dt;
-    const last = p.shadow === 0;
-    if (p.shadowT > 0 && !last) return;
-    p.shadowT += SHADOW_TICK;
-    shadowStrike(p, last ? SHADOW_FINAL : SHADOW_DMG, last);
   }
 
-  // One round of Shadow Storm's blades: every bug and barrel in range is cut.
-  function shadowStrike(p, dmg, last) {
-    for (const e of enemies.slice()) {
-      if (e.hidden || !enemies.includes(e)) continue;
-      const d = Math.hypot(e.x - p.x, e.y - p.y);
-      if (d > SHADOW_R + e.type.r) continue;
-      cuts.push({ x: e.x, y: e.y, a: Math.random() * Math.PI, t: 0 });
-      hitEnemy(e, dmg * p.skillDmg, ((e.x - p.x) / (d || 1)) * (last ? 220 : 40), ((e.y - p.y) / (d || 1)) * (last ? 220 : 40));
-    }
-    for (const b of barrelsNear(p.x, p.y, SHADOW_R)) hitBarrel(b, dmg * p.skillDmg);
-    // A few strokes in empty air too, so the storm shows even with nothing in it.
-    for (let i = 0; i < (last ? 14 : 6); i++) {
-      const a = Math.random() * Math.PI * 2;
-      const r = Math.sqrt(Math.random()) * SHADOW_R;
-      cuts.push({ x: p.x + Math.cos(a) * r, y: p.y + Math.sin(a) * r, a: Math.random() * Math.PI, t: 0 });
-    }
-    if (last) {
-      burst(p.x, p.y, SHADOW_COLOR, 34, 160);
-      burst(p.x, p.y, PAL.w, 12, 110);
-      shake = Math.max(shake, 7);
-      sfx.shadowEnd();
-    } else {
+  // Freezes the world and picks the bugs to cut: every one in range, in order round
+  // the circle, so the hero seems to sweep round them.
+  function startShadow(p) {
+    const ang = (e) => Math.atan2(e.y - p.y, e.x - p.x);
+    const targets = enemies
+      .filter((e) => !e.hidden && Math.hypot(e.x - p.x, e.y - p.y) < SHADOW_R + e.type.r)
+      .sort((a, b) => ang(a) - ang(b));
+    const n = targets.length;
+    const step = n > 1 ? Math.min(SHADOW_CUT_GAP, SHADOW_CUT_SPAN / (n - 1)) : 0;
+    const kill = SHADOW_CUT_START + Math.max(0, n - 1) * step + SHADOW_KILL;
+    shadowRun = {
+      t: 0, kill, end: kill + SHADOW_END, killed: false, ghost: null,
+      targets: targets.map((e, i) => ({ e, at: SHADOW_CUT_START + i * step, cut: false })),
+    };
+    p.shadow = p.shadowMax = shadowRun.end;
+    p.charge = 0;
+    p.moving = false;
+    shake = Math.max(shake, 4);
+    burst(p.x, p.y, SHADOW_COLOR, 30, 130);
+    burst(p.x, p.y, PAL.w, 10, 90);
+    sfx.shadow();
+  }
+
+  // The frozen world: nothing moves but the hero's blades. Each bug is cut in turn
+  // (an X of strokes, with the hero's afterimage beside it), then they all fall.
+  function updateShadowRun(dt) {
+    const p = player;
+    const run = shadowRun;
+    run.t += dt;
+    p.shadow = Math.max(0, run.end - run.t);
+    for (const tg of run.targets) {
+      const e = tg.e;
+      e.flash -= dt; // bugs are frozen, so their flash fades here
+      if (tg.cut || run.t < tg.at) continue;
+      tg.cut = true;
+      const a = Math.random() * Math.PI;
+      tg.a = a; // its slash mark stays until it falls (drawCuts)
+      const len = 6 + e.type.r;
+      cuts.push({ x: e.x, y: e.y, a, t: 0, len }, { x: e.x, y: e.y, a: a + Math.PI / 2, t: -0.04, len });
+      e.flash = 0.1;
+      burst(e.x, e.y, PAL.w, 5, 60);
+      // The afterimage appears on the near side of the bug, facing it.
+      const side = e.x < p.x ? 1 : -1;
+      run.ghost = { x: e.x + side * (e.type.r + 6), y: e.y, flip: side > 0, t: 0 };
       sfx.shadowTick();
+    }
+    if (run.ghost) run.ghost.t += dt;
+    ageCuts(dt);
+    if (!run.killed && run.t >= run.kill) {
+      run.killed = true;
+      run.ghost = null;
+      for (const { e } of run.targets) {
+        if (!enemies.includes(e)) continue;
+        const d = Math.hypot(e.x - p.x, e.y - p.y) || 1;
+        burst(e.x, e.y, SHADOW_COLOR, 6, 80);
+        // Everything in range dies; a boss only loses a share of its health.
+        hitEnemy(e, e.type.boss ? e.maxHp * SHADOW_BOSS : e.hp + 1, ((e.x - p.x) / d) * 200, ((e.y - p.y) / d) * 200);
+      }
+      for (const b of barrelsNear(p.x, p.y, SHADOW_R)) hitBarrel(b, 99);
+      burst(p.x, p.y, SHADOW_COLOR, 34, 170);
+      burst(p.x, p.y, PAL.w, 14, 120);
+      shake = Math.max(shake, 10);
+      sfx.shadowEnd();
+    }
+    if (run.t >= run.end) {
+      shadowRun = null;
+      p.shadow = 0;
+      p.inv = Math.max(p.inv, 0.5); // a moment to get clear as the world moves again
     }
   }
 
@@ -3250,7 +3290,7 @@
   // nearest bug and fires by itself. Returns true when it is firing for the player.
   function updateUlt(p, dt) {
     if (HEROES[p.hero].ult === 'shadow') {
-      updateShadow(p, dt);
+      updateShadow(p);
       return false;
     }
     if (HEROES[p.hero].ult === 'rocket') {
@@ -4687,6 +4727,11 @@
     } else if (state === 'pause') {
       if (pressed(BTN.resume)) state = 'play';
       else if (pressed(BTN.pauseLobby)) toLobby();
+    } else if (state === 'play' && shadowRun) {
+      // Shadow Storm has frozen the world: only its blades and their sparks move.
+      updateShadowRun(dt);
+      updateParticles(dt);
+      dashQueued = ultQueued = false;
     } else if (state === 'play') {
       updatePlayer(dt);
       updateCamera(dt);
@@ -5261,29 +5306,28 @@
       ctx.fillStyle = Math.floor(clock * 10) % 2 ? PAL.y : PAL.o;
       dotRing(p.x, p.y + 1, 11 + Math.round(Math.sin(clock * 12)), 14);
     }
-    if (p.shadow > 0) {
-      // Shadow Storm: a dark ring spins at the edge of the blades' reach.
-      // A faint violet haze fills the area the blades reach.
-      ctx.fillStyle = SHADOW_COLOR;
-      ctx.globalAlpha = 0.07 + 0.03 * Math.sin(clock * 8);
-      fillDisc(p.x, p.y + 1, SHADOW_R);
-      ctx.fillStyle = Math.floor(clock * 12) % 2 ? SHADOW_COLOR : PAL.w;
-      ctx.globalAlpha = 0.75;
-      for (let i = 0; i < 64; i++) {
-        if (i % 8 === 7) continue; // gaps, so the spin shows
-        const a = clock * 4 + (i / 64) * Math.PI * 2;
-        ctx.fillRect(Math.round(p.x + Math.cos(a) * SHADOW_R) - 1, Math.round(p.y + 1 + Math.sin(a) * SHADOW_R) - 1, 2, 2);
-      }
-      ctx.globalAlpha = 1;
-    }
     for (const gh of ghosts) {
       ctx.globalAlpha = 0.5 * (1 - gh.t / 0.25);
       drawSprite(SPR.ghostLegs[gh.legs], gh.x - 6, gh.y + 3, gh.flip);
       drawSprite(SPR.ghostBody, gh.x - 6, gh.y - 7, gh.flip);
     }
     ctx.globalAlpha = 1;
-    // Shadow Storm leaves only a faint, flickering outline of the hero.
-    if (p.shadow > 0) ctx.globalAlpha = Math.floor(clock * 20) % 3 ? 0.18 : 0.32;
+    // Shadow Storm: the hero fades out as the world freezes, is gone while he cuts,
+    // and fades back in as the bugs fall. His afterimage shows beside each one.
+    const run = shadowRun;
+    if (run) {
+      if (run.ghost && run.ghost.t < 0.14) {
+        ctx.globalAlpha = 0.85 * (1 - run.ghost.t / 0.14);
+        drawSprite(SPR.shadowLegs, run.ghost.x - 6, run.ghost.y + 3, run.ghost.flip);
+        drawSprite(SPR.shadowBody, run.ghost.x - 6, run.ghost.y - 7, run.ghost.flip);
+      }
+      const k = run.killed ? (run.t - run.kill) / 0.15 : 1 - run.t / 0.2;
+      ctx.globalAlpha = Math.max(0, Math.min(1, k));
+      if (ctx.globalAlpha === 0) {
+        ctx.globalAlpha = 1;
+        return;
+      }
+    }
     drawShadow(p.x, p.y + 5, 9);
     const aimingUp = Math.sin(p.aim) < -0.3;
     if (aimingUp) drawGun(p); // gun goes behind the body when aiming away
@@ -5383,11 +5427,23 @@
 
   // Shadow Storm's blade strokes: short white lines that turn purple as they fade.
   function drawCuts() {
+    // Bugs already cut carry a glowing slash mark until they all fall.
+    if (shadowRun && !shadowRun.killed) {
+      ctx.fillStyle = Math.floor(clock * 16) % 2 ? SHADOW_COLOR : PAL.w;
+      for (const tg of shadowRun.targets) {
+        if (!tg.cut) continue;
+        const len = 4 + tg.e.type.r;
+        const c = Math.cos(tg.a);
+        const sn = Math.sin(tg.a);
+        for (let i = -len; i <= len; i++) ctx.fillRect(Math.round(tg.e.x + c * i), Math.round(tg.e.y + sn * i), 1, 1);
+      }
+    }
     for (const q of cuts) {
       const k = q.t / 0.18;
       ctx.globalAlpha = 1 - k;
       ctx.fillStyle = k < 0.4 ? PAL.w : SHADOW_COLOR;
-      const len = 7;
+      if (q.t < 0) continue; // the second stroke of an X comes a moment later
+      const len = q.len || 7;
       const c = Math.cos(q.a);
       const s = Math.sin(q.a);
       for (let i = -len; i <= len; i++) ctx.fillRect(Math.round(q.x + c * i), Math.round(q.y + s * i), 1, 1);
@@ -5433,6 +5489,7 @@
     drawSporeWarnings();
     drawBranchShadows();
     drawObstacleShadows();
+    drawShadowFreeze();
 
     // Depth-sort so things lower on screen overlap things higher up.
     const things = enemies.map((e) => ({ y: e.y + e.type.r, e }));
@@ -5463,6 +5520,21 @@
     drawLobs();
     drawParticles();
     drawLock();
+  }
+
+  // While Shadow Storm has frozen the world: the floor darkens (so the frozen bugs
+  // stand out) and a violet ring marks the reach of the blades.
+  function drawShadowFreeze() {
+    const run = shadowRun;
+    if (!run) return;
+    const k = Math.min(1, run.t / 0.2, (run.end - run.t) / 0.2);
+    ctx.globalAlpha = 0.6 * k;
+    ctx.fillStyle = '#0a0612';
+    ctx.fillRect(Math.floor(cam.x) - 20, Math.floor(cam.y) - 20, W + 40, H + 40);
+    ctx.globalAlpha = k;
+    ctx.fillStyle = SHADOW_COLOR;
+    dotRing(player.x, player.y + 1, SHADOW_R, 72);
+    ctx.globalAlpha = 1;
   }
 
   // Lock-on brackets that close in and spin round the hero's target.
@@ -5744,7 +5816,7 @@
     const h = HEROES[p.hero];
     drawAbility(4, H - 26, h.iconSkill, p.dashCd / p.dashMax, actionKey('dash'), PAL.v);
     if (p.shadow > 0) {
-      drawAbility(27, H - 26, h.iconUlt, 1 - p.shadow / SHADOW_TIME, actionKey('ult'), SHADOW_COLOR, true);
+      drawAbility(27, H - 26, h.iconUlt, 1 - p.shadow / p.shadowMax, actionKey('ult'), SHADOW_COLOR, true);
       ctx.globalAlpha = 0.35 + 0.25 * Math.sin(clock * 10);
       drawFrame(0, 0, W, H, SHADOW_COLOR);
       ctx.globalAlpha = 1;
