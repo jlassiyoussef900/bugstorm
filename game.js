@@ -101,6 +101,14 @@
     moth: { spr: SPR.moth, hp: 2, speed: 42, r: 5, score: 25, color: PAL.y, fps: 10, gold: [0.5, 1, 2], gem: [0.02, 1, 1], ai: 'swoop', flying: true },
     // Nearly invisible until it is close, then strikes with a short lunge.
     mantis: { spr: SPR.mantis, hp: 4, speed: 34, r: 5, score: 35, color: PAL.g, fps: 5, gold: [0.6, 1, 2], gem: [0.025, 1, 1], ai: 'mantis' },
+    // Coral Beach bugs. Fire ants are plain chasers that come four at a time.
+    ant: { spr: SPR.ant, hp: 2, speed: 64, r: 3, score: 8, color: PAL.r, fps: 14, gold: [0.2, 1, 1], gem: [0.004, 1, 1], pack: 4 },
+    // Sidles in zigzags, then snaps its claws at close range.
+    crab: { spr: SPR.crab, hp: 6, speed: 40, r: 6, score: 30, color: PAL.o, fps: 8, gold: [0.6, 1, 3], gem: [0.025, 1, 1], ai: 'crab', mass: 1.5, kb: 0.6 },
+    // Tunnels under the sand (out of reach), then bursts up beneath the hero.
+    worm: { spr: SPR.worm, hp: 5, speed: 50, r: 5, score: 35, color: PAL.y, fps: 4, gold: [0.6, 1, 2], gem: [0.03, 1, 1], ai: 'burrow' },
+    // Floats over blocks and waves in slow pulses, and lets go rings of stingers.
+    jelly: { spr: SPR.jelly, hp: 3, speed: 26, r: 5, score: 30, color: PAL.v, fps: 3, gold: [0.5, 1, 2], gem: [0.025, 1, 1], ai: 'drift', flying: true },
     // A boss's hp comes from its stage (bossHp), not from here.
     queen: {
       spr: SPR.queen, rage: SPR.queenRage, hp: 150, speed: 18, r: 12, score: 500, color: PAL.p, fps: 4,
@@ -327,15 +335,15 @@
     },
     {
       name: 'CORAL BEACH', boss: 'matriarch', bossHp: 420, diff: 18, ambient: 'beach',
-      cast: [['beetle', 86, 0], ['spitter', 126, 0], ['spiderling', 162, 0], ['moth', 112, 26]],
+      cast: [['crab', 84, 0], ['worm', 122, 0], ['ant', 154, 0], ['ant', 170, 0], ['jelly', 108, 30]],
+      // The beach's own bugs; a few of the old swarm still turn up early on.
       roster: {
-        old: [0.3, 0.05],
+        old: [0.2, 0.03],
         fresh: [
-          { type: 'spiderling', from: 1, w: 0.5 },
-          { type: 'spitter', from: 1, w: 0.8 },
-          { type: 'moth', from: 2, w: 0.8 },
-          { type: 'hopper', from: 3, w: 0.8 },
-          { type: 'beetle', from: 4, w: 0.6 },
+          { type: 'crab', from: 1, w: 1 },
+          { type: 'ant', from: 1, w: 0.5 },
+          { type: 'jelly', from: 2, w: 0.7 },
+          { type: 'worm', from: 3, w: 0.7 },
         ],
       },
       theme: { tiles: ['#e3c387', '#e1c184', '#e5c68a', '#e2c286'], line: '#d6b475', seamless: true, speck: '#c49e62', wall: '#6b4a2c', edge: '#f4e4b0',
@@ -620,6 +628,10 @@
       tone('square', 900, 200, 0.12, 0.04, 0.02);
     },
     mantisWind: () => tone('square', 1800, 2400, 0.08, 0.025),
+    snip: () => {
+      tone('square', 1500, 1100, 0.04, 0.03);
+      tone('square', 1500, 1100, 0.04, 0.03, 0.06);
+    },
     // A rogue wave: a long swelling rumble, then the crash of the water.
     surgeWarn: () => {
       tone('triangle', 60, 110, 1.2, 0.07);
@@ -4097,7 +4109,179 @@
     moveBug(e, vx, vy, dt);
   }
 
-  const FOREST_AI = { skitter: updateSkitter, charge: updateBeetle, swoop: updateMoth, mantis: updateMantis };
+  // ---------------------------------------------------------- beach bugs
+  // Crab (crab): sidles toward the player at an angle, swapping sides every
+  // CRAB_SIDLE seconds, so it comes in zigzags. Inside CRAB_RANGE it raises its
+  // claws (CRAB_WIND) and snaps forward a short way.
+  const CRAB_SIDLE = [0.45, 0.85];
+  const CRAB_RANGE = 30;
+  const CRAB_WIND = 0.35;
+  const CRAB_SNAP = 190;
+  const CRAB_SNAP_TIME = 0.16;
+  const CRAB_REST = 0.6;
+  // Sandworm (burrow): tunnels under the sand (hidden) toward the player. Inside
+  // WORM_RANGE, or once it has dug for WORM_DIG seconds, it stops, the sand
+  // quivers for WORM_WARN under a ring, and it bursts up, hurting the hero within
+  // WORM_HIT. It stays up for WORM_UP, open to fire, then sinks back over
+  // WORM_SINK. WORM_RISE is how long it takes to come up.
+  const WORM_RANGE = 24;
+  const WORM_DIG = 3.5;
+  const WORM_WARN = 0.7;
+  const WORM_HIT = 14;
+  const WORM_UP = 2.2;
+  const WORM_RISE = 0.15;
+  const WORM_SINK = 0.4;
+  // Jellyfish (drift): swims at the player in pulses, keeping JELLY_KEEP away, and
+  // every JELLY_GAP seconds on screen glows (JELLY_WIND) and lets go a ring of
+  // JELLY_STINGS stingers.
+  const JELLY_GAP = [3, 4.5];
+  const JELLY_WIND = 0.6;
+  const JELLY_STINGS = 6;
+  const JELLY_KEEP = 40;
+
+  function updateCrab(e, dt) {
+    const p = player;
+    const d = Math.hypot(p.x - e.x, p.y - e.y);
+    if (!e.mode) {
+      e.mode = 'sidle';
+      e.mt = between(CRAB_SIDLE);
+      e.side = Math.random() < 0.5 ? -1 : 1;
+    }
+    e.mt -= dt;
+    let vx = 0;
+    let vy = 0;
+    if (e.mode === 'sidle') {
+      const a = chaseAngle(e, dt) + e.side * 0.9; // crabs walk sideways
+      vx = Math.cos(a) * e.speed;
+      vy = Math.sin(a) * e.speed;
+      if (e.mt <= 0) {
+        e.side = -e.side;
+        e.mt = between(CRAB_SIDLE);
+      }
+      if (d < CRAB_RANGE) {
+        e.mode = 'wind';
+        e.mt = CRAB_WIND;
+        sfx.snip();
+      }
+    } else if (e.mode === 'wind') {
+      e.flash = Math.floor(e.mt * 16) % 2 ? 0.05 : 0;
+      if (e.mt <= 0) {
+        e.mode = 'snap';
+        e.mt = CRAB_SNAP_TIME;
+        e.dir = Math.atan2(p.y - e.y, p.x - e.x);
+        sfx.snip();
+      }
+    } else if (e.mode === 'snap') {
+      vx = Math.cos(e.dir) * CRAB_SNAP;
+      vy = Math.sin(e.dir) * CRAB_SNAP;
+      if (e.mt <= 0) {
+        e.mode = 'rest';
+        e.mt = CRAB_REST;
+      }
+    } else if (e.mt <= 0) {
+      e.mode = 'sidle';
+      e.mt = between(CRAB_SIDLE);
+    }
+    moveBug(e, vx, vy, dt);
+  }
+
+  function updateWorm(e, dt) {
+    const p = player;
+    const dx = p.x - e.x;
+    const dy = p.y + 4 - e.y; // aims for the hero's feet
+    const d = Math.hypot(dx, dy) || 1;
+    if (!e.mode) {
+      e.mode = 'dig';
+      e.mt = WORM_DIG;
+      e.hidden = true;
+    }
+    e.mt -= dt;
+    let vx = 0;
+    let vy = 0;
+    if (e.mode === 'dig') {
+      const a = Math.atan2(dy, dx) + Math.sin(e.t * 2) * 0.3;
+      vx = Math.cos(a) * e.speed;
+      vy = Math.sin(a) * e.speed;
+      if (Math.random() < dt * 12) particles.push({ x: e.x + (Math.random() - 0.5) * 6, y: e.y + 3, vx: (Math.random() - 0.5) * 20, vy: -10 - Math.random() * 10, life: 0.3, max: 0.3, color: '#c9a468', size: 1 });
+      // It comes up under the hero, or wherever it is once it has dug for WORM_DIG.
+      if (e.inside && (d < WORM_RANGE || (e.mt <= 0 && onScreen(e)) || e.mt <= -3)) {
+        e.mode = 'warn';
+        e.mt = WORM_WARN;
+        if (onScreen(e)) sfx.burrow();
+      }
+    } else if (e.mode === 'warn') {
+      if (e.mt <= 0) {
+        e.mode = 'up';
+        e.mt = WORM_UP;
+        e.hidden = false;
+        burst(e.x, e.y + 4, '#c9a468', 14, 90);
+        burst(e.x, e.y + 4, PAL.y, 6, 60);
+        if (onScreen(e)) {
+          shake = Math.max(shake, 3);
+          sfx.thud();
+        }
+        if (canHurt() && Math.hypot(p.x - e.x, p.y + 4 - e.y) < WORM_HIT) hurtPlayer();
+      }
+    } else if (e.mode === 'up') {
+      if (e.mt <= 0) {
+        e.mode = 'sink';
+        e.mt = WORM_SINK;
+      }
+    } else if (e.mode === 'sink' && e.mt <= 0) {
+      e.mode = 'dig';
+      e.mt = WORM_DIG;
+      e.hidden = true;
+      burst(e.x, e.y + 4, '#c9a468', 6, 40);
+    }
+    moveBug(e, vx, vy, dt);
+    keepInside(e);
+  }
+
+  function updateJelly(e, dt) {
+    const p = player;
+    const dx = p.x - e.x;
+    const dy = p.y - e.y;
+    const d = Math.hypot(dx, dy) || 1;
+    if (!e.mode) {
+      e.mode = 'drift';
+      e.mt = between(JELLY_GAP);
+      e.seen = 0.85; // a little see-through (drawEnemy)
+    }
+    e.mt -= dt;
+    let vx = 0;
+    let vy = 0;
+    if (e.mode === 'drift') {
+      // Each pulse of the bell pushes it on, then it coasts; too close, it backs off.
+      const s = e.speed * (0.25 + Math.max(0, Math.sin(e.t * 3)) * 1.5) * (d > JELLY_KEEP ? 1 : -0.4);
+      vx = (dx / d) * s;
+      vy = (dy / d) * s;
+      if (e.mt <= 0 && e.inside && onScreen(e)) {
+        e.mode = 'wind';
+        e.mt = JELLY_WIND;
+      }
+    } else if (e.mode === 'wind') {
+      e.flash = Math.floor(e.mt * 14) % 2 ? 0.05 : 0;
+      if (e.mt <= 0) {
+        const a0 = Math.random() * Math.PI * 2;
+        for (let i = 0; i < JELLY_STINGS; i++) {
+          const a = a0 + (i / JELLY_STINGS) * Math.PI * 2;
+          const speed = SHOT_SPEED * 0.85;
+          shots.push({ x: e.x + Math.cos(a) * 6, y: e.y + Math.sin(a) * 6, vx: Math.cos(a) * speed, vy: Math.sin(a) * speed, t: 0 });
+        }
+        burst(e.x, e.y, PAL.v, 8, 50);
+        sfx.spitSmall();
+        e.mode = 'drift';
+        e.mt = between(JELLY_GAP);
+      }
+    }
+    moveBug(e, vx, vy, dt);
+    keepInside(e);
+  }
+
+  const FOREST_AI = {
+    skitter: updateSkitter, charge: updateBeetle, swoop: updateMoth, mantis: updateMantis,
+    crab: updateCrab, burrow: updateWorm, drift: updateJelly,
+  };
 
   function fireRing(e, n, offset) {
     const speed = SHOT_SPEED * (e.enraged ? 1.2 : 1);
@@ -4562,6 +4746,10 @@
     const set = e.enraged && e.type.rage ? e.type.rage : e.type.spr;
     const frame = Math.floor(e.t * e.type.fps) % 2;
     const img = (e.flash > 0 ? set.flash : set.frames)[frame];
+    if (e.type.ai === 'burrow') {
+      drawWorm(e, img);
+      return;
+    }
     if (e.hidden && e.ai.mode === 'air') {
       // Leaping: her shadow slides along the ground, shrinking as she rises.
       const k = 1 - Math.max(0, e.ai.t) / LEAP_TIME;
@@ -4588,6 +4776,32 @@
     ctx.globalAlpha = 1;
   }
 
+  // A sandworm: under the sand, a mound of churned sand that moves (and quivers
+  // before it bursts up); above it, the worm, rising out of the mound or sinking back.
+  function drawWorm(e, img) {
+    const gx = Math.round(e.x);
+    const gy = Math.round(e.y + 4); // ground level at its base
+    if (e.hidden) {
+      const q = e.mode === 'warn' ? Math.round(Math.sin(clock * 60)) : 0;
+      ctx.fillStyle = '#a8844e';
+      ctx.fillRect(gx - 5 + q, gy - 1, 11, 2);
+      ctx.fillRect(gx - 3 + q, gy - 2, 7, 1);
+      ctx.fillStyle = '#efd49c';
+      ctx.fillRect(gx - 3 + q, gy - 2, 3, 1);
+      ctx.fillRect(gx - 4 + q, gy - 1, 2, 1);
+      ctx.fillStyle = '#7a5a30';
+      ctx.fillRect(gx - 4 + q, gy + 1, 9, 1);
+      return;
+    }
+    // Rising or sinking: only the top part shows, its bottom kept at the ground.
+    let k = 1;
+    if (e.mode === 'up') k = Math.min(1, (WORM_UP - e.mt) / WORM_RISE);
+    else if (e.mode === 'sink') k = Math.max(0, e.mt / WORM_SINK);
+    const h = Math.max(1, Math.round(img.height * k));
+    drawShadow(e.x, gy - 1, img.width - 2);
+    ctx.drawImage(img, 0, 0, img.width, h, gx - Math.floor(img.width / 2), gy + 2 - h, img.width, h);
+  }
+
   // A beetle pawing the ground: a short dotted line shows the way it will charge.
   // A leaping Matriarch: a red ring, blinking faster as she comes down, where she lands.
   function drawBugWarnings() {
@@ -4599,6 +4813,13 @@
       dotRing(e.ai.tx, e.ai.ty, e.type.r + PLAYER_RADIUS + 4, 18);
       ctx.fillRect(Math.round(e.ai.tx) - 3, Math.round(e.ai.ty), 7, 1);
       ctx.fillRect(Math.round(e.ai.tx), Math.round(e.ai.ty) - 3, 1, 7);
+    }
+    // A sandworm about to burst up: an orange ring where it will come out.
+    ctx.fillStyle = PAL.o;
+    for (const e of enemies) {
+      if (e.type.ai !== 'burrow' || e.mode !== 'warn') continue;
+      ctx.globalAlpha = Math.floor(clock * 14) % 2 ? 1 : 0.4;
+      dotRing(e.x, e.y + 4, WORM_HIT, 14);
     }
     ctx.globalAlpha = 1;
     ctx.fillStyle = PAL.o;

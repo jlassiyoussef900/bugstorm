@@ -149,6 +149,10 @@ To change weapons, open **CHARACTER** from the lobby. It shows your hero holding
 | Moth | 2 | medium, then dives | stage 3, wave 2 | 25 | 50% chance of 1 to 2 | 2% |
 | Beetle | 8 | slow, then charges | stage 3, wave 3 | 45 | 80% chance of 2 to 4 | 3.5% |
 | Mantis | 4 | medium, then lunges | stage 3, wave 4 | 35 | 60% chance of 1 to 2 | 2.5% |
+| Fire Ant | 2 | fast, in packs | stage 4, wave 1 | 8 | 20% chance of 1 | 0.4% |
+| Crab | 6 | medium, sideways, then snaps | stage 4, wave 1 | 30 | 60% chance of 1 to 3 | 2.5% |
+| Jellyfish | 3 | slow, in pulses | stage 4, wave 2 | 30 | 50% chance of 1 to 2 | 2.5% |
+| Sandworm | 5 | medium, underground | stage 4, wave 3 | 35 | 60% chance of 1 to 2 | 3% |
 
 The **Spitter** keeps its distance, circling you, and spits an aimed glob of acid every few seconds. It blinks just before it fires, so watch for the flash and sidestep.
 
@@ -166,6 +170,13 @@ The Deep Forest has four bugs of its own:
 - The **Mantis** is camouflaged: it's almost invisible until it's within about 60 pixels. Up close it raises its scythes, blinks and lunges a short way at you.
 
 Forest bugs take over fast. On wave 1 about a third of the bugs are grunts, runners and brutes, and by wave 9 almost none are.
+
+Coral Beach has four bugs of its own, and they take over faster still: only one in five bugs on wave 1 comes from the old swarm.
+
+- **Fire Ants** march in packs of four. Each is weak, but a pack closes in fast.
+- The **Crab** scuttles sideways, so it comes at you in zigzags that are hard to lead. Once it's close it raises its claws, blinks and snaps forward a short way. It's tough and hard to knock back.
+- The **Jellyfish** floats, so it drifts over walls, rocks and rogue waves alike. It swims at you in slow pulses but keeps a little distance, and every few seconds it glows, blinking, and lets go a ring of six stingers.
+- The **Sandworm** tunnels under the sand, where nothing can hit it. All you see is a moving mound of sand. When it reaches you, or after a few seconds of digging, it stops, an orange dotted ring blinks round the mound, and it bursts up, costing you a heart if you're inside the ring. Then it stays up for about 2 seconds, open to fire, before it dives again.
 
 ### Pets
 
@@ -187,7 +198,7 @@ Each stage has its own atmosphere. In the Hive, golden pollen drifts down throug
 | 1. The Hive | Dark blue tiles and 10 purple stone pillars and walls, with sticky honey pools and egg sacs that hatch runners | Hive Queen |
 | 2. Toxic Mire | Swampy green tiles crowded with 14 mossy blocks, with slowing sludge pits and erupting gas vents. Spitters, Hoppers and Bloaters take over from the Hive's bugs as the waves go on | Spore King |
 | 3. Deep Forest | A grassy woodland floor with flowers and fallen leaves, scattered with 20 tree stumps and fallen logs, with slowing spider webs and branches that crash down from the canopy. Spiderlings, Moths, Beetles and Mantises live here. The hardest stage yet: its first waves are almost as tough as the Mire's last ones | Spider Matriarch |
-| 4. Coral Beach | Warm sand strewn with shells, starfish and seaweed, with 13 sandcastle walls and barnacled rocks. The sea runs along the top, with slowing shallows and rogue waves that rush up the beach, and tide pools dot the sand. The hardest stage: it starts where the Forest leaves off. For now the Forest and Mire bugs fight here | Spider Matriarch, until the beach gets its own boss |
+| 4. Coral Beach | Warm sand strewn with shells, starfish and seaweed, with 13 sandcastle walls and barnacled rocks. The sea runs along the top, with slowing shallows and rogue waves that rush up the beach, and tide pools dot the sand. Fire Ants, Crabs, Jellyfish and Sandworms live here. The hardest stage: it starts where the Forest leaves off | Spider Matriarch, until the beach gets its own boss |
 
 ### Stage 1 boss: the Hive Queen
 

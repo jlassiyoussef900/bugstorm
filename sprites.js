@@ -273,6 +273,34 @@ const MANTIS_HALF = [
   '.lkGgg', '.klkgg', '..kGgg', '...kGg', '...kGg', '....kk',
 ];
 
+// Coral Beach bugs, mirrored like the moth (built after mirror() below).
+// Crab: an orange shore crab on eyestalks, its claws snapping open and shut.
+const CRAB_HALF = [
+  [
+    '.kk.....', 'kook..k.', 'k..k.kw.', 'kook.kk.', '.kokkkkk',
+    '..kooooo', '..koryoo', '.kkooooo', 'k.kkkkkk', '.k.k.k..',
+  ],
+  [
+    '.kk.....', 'kook..k.', 'kook.kw.', '.kok.kk.', '..kkkkkk',
+    '..kooooo', '..koryoo', 'k.kooooo', '.kkkkkkk', 'k.k.k...',
+  ],
+];
+// Fire ant: head, thin waist and a big red abdomen; marches in packs.
+const ANT_HALF = [
+  ['k...', '.k..', '..kk', '.kwr', '..kk', 'k.kr', '.kkk', '.krr', 'kkrr', '.kry', '..kk'],
+  ['.k..', '.k..', '..kk', '.kwr', '..kk', '.kkr', 'k.kk', 'kkrr', '.krr', '.kry', '..kk'],
+];
+// Sandworm, risen out of its mound: a ringed body and a mouth full of teeth.
+const WORM_HALF = [
+  ['..kkk', '.kyyy', 'kykww', 'kykrr', 'kyykw', '.kyyy', '.kooo', '.kyyy', '.kyyy', '.kooo', '.kyyy', 'knnnn', 'nNnNN'],
+  ['..kkk', '.kyyy', 'kyyyy', 'kykkk', 'kyyyy', '.kyyy', '.kooo', '.kyyy', '.kyyy', '.kooo', '.kyyy', 'knnnn', 'nNnNN'],
+];
+// Jellyfish: a see-through bell trailing stinging tentacles; it pulses as it swims.
+const JELLY_HALF = [
+  ['...kkk', '..kvvv', '.kvwvv', 'kvwvvv', 'kvvvvv', 'kBvBvB', 'kkkkkk', '.v.v.v', '.v.B.v', 'B..v.B', '.B.B..'],
+  ['......', '...kkk', '.kkvvv', 'kvwvvv', 'kvwvvv', 'kBvBvB', 'kkkkkk', 'v.v.v.', '.v.v.B', '.B..v.', 'B..B..'],
+];
+
 // A leafy branch that falls from the forest canopy, 20x11.
 const BRANCH = [
   '.............kk.....',
@@ -607,6 +635,10 @@ const SPR = {
   beetle: makeEnemy(BEETLE),
   moth: makeEnemy(MOTH),
   mantis: makeEnemy(MANTIS),
+  crab: makeEnemy(CRAB_HALF.map(mirror)),
+  ant: makeEnemy(ANT_HALF.map(mirror)),
+  worm: makeEnemy(WORM_HALF.map(mirror)),
+  jelly: makeEnemy(JELLY_HALF.map(mirror)),
   queen: makeEnemy(QUEEN),
   queenRage: makeEnemy(QUEEN_RAGE),
   spore: makeEnemy(SPORE),
