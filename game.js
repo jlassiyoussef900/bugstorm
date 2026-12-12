@@ -294,10 +294,9 @@
 
   // The stages, in order. theme colours the floor; diff is added to the wave
   // number for spawn count, pacing, speed and enemy mix (see level()).
-  // roster (optional) brings in the stage's own bugs: old is the share of spawns
-  // that still come from the usual grunt/runner/brute mix, sliding from old[0] on
-  // wave 1 to old[1] on the last wave before the boss; the rest is drawn from
-  // fresh by weight w, each type once its wave `from` is reached.
+  // roster (optional) lists the stage's own bugs: every spawn is drawn from it by
+  // weight w, each type once its wave `from` is reached, so no bug from another
+  // stage turns up. A stage without one uses the Hive's grunt/runner/brute mix.
   const STAGES = [
     {
       name: 'THE HIVE', boss: 'queen', bossHp: 150, diff: 0, ambient: 'hive',
@@ -323,14 +322,11 @@
     {
       name: 'TOXIC MIRE', boss: 'spore', bossHp: 230, diff: 6, ambient: 'mire',
       cast: [['bloater', 86, 0], ['hopper', 126, 0], ['spitter', 160, 0]],
-      roster: {
-        old: [0.75, 0.1],
-        fresh: [
-          { type: 'spitter', from: 1, w: 1 },
-          { type: 'hopper', from: 2, w: 1.2 },
-          { type: 'bloater', from: 3, w: 0.9 },
-        ],
-      },
+      roster: [
+        { type: 'spitter', from: 1, w: 1 },
+        { type: 'hopper', from: 1, w: 1.2 },
+        { type: 'bloater', from: 3, w: 0.9 },
+      ],
       theme: { tiles: ['#1d3532', '#1b312e', '#203a36', '#1d3532'], line: '#152724', speck: '#2c5249', wall: '#0e1a18', edge: '#38b764',
         rock: { top: '#46684f', side: '#2d4a37', hi: '#6a9a6e', dark: '#1b2e22', speck: '#38b764' } },
       // The mire is more cluttered than the hive.
@@ -352,16 +348,12 @@
       // The Spider Matriarch rules the forest.
       name: 'DEEP FOREST', boss: 'matriarch', bossHp: 320, diff: 12, ambient: 'forest',
       cast: [['beetle', 86, 0], ['mantis', 126, 0], ['spiderling', 162, 0], ['moth', 112, 26]],
-      // The forest's own bugs take over fast: by wave 9 almost none are from the Hive.
-      roster: {
-        old: [0.35, 0.05],
-        fresh: [
-          { type: 'spiderling', from: 1, w: 0.5 },
-          { type: 'moth', from: 2, w: 1 },
-          { type: 'beetle', from: 3, w: 0.7 },
-          { type: 'mantis', from: 4, w: 0.9 },
-        ],
-      },
+      roster: [
+        { type: 'spiderling', from: 1, w: 0.5 },
+        { type: 'moth', from: 1, w: 1 },
+        { type: 'beetle', from: 3, w: 0.7 },
+        { type: 'mantis', from: 4, w: 0.9 },
+      ],
       theme: { tiles: ['#2b3320', '#29311e', '#2e3722', '#2c301f'], line: '#262d1c', speck: '#4a5a2c', wall: '#121a0c', edge: '#6a8a3a',
         // Grass, flowers and fallen leaves scattered over the floor (buildFloor).
         tufts: { grass: ['#3e5a26', '#4f6e2c', '#38502a'], flower: ['#f4f4f4', '#ffcd75', '#ef7d57'], leaf: ['#7a4a24', '#a0622c', '#5d4020'] },
@@ -384,16 +376,12 @@
       // The King Crab rules the beach, and can call the sea up after you.
       name: 'CORAL BEACH', boss: 'kingcrab', bossHp: 420, diff: 18, ambient: 'beach',
       cast: [['crab', 84, 0], ['worm', 122, 0], ['ant', 154, 0], ['ant', 170, 0], ['jelly', 108, 30]],
-      // The beach's own bugs; a few of the old swarm still turn up early on.
-      roster: {
-        old: [0.2, 0.03],
-        fresh: [
-          { type: 'crab', from: 1, w: 1 },
-          { type: 'ant', from: 1, w: 0.5 },
-          { type: 'jelly', from: 2, w: 0.7 },
-          { type: 'worm', from: 3, w: 0.7 },
-        ],
-      },
+      roster: [
+        { type: 'crab', from: 1, w: 1 },
+        { type: 'ant', from: 1, w: 0.5 },
+        { type: 'jelly', from: 2, w: 0.7 },
+        { type: 'worm', from: 3, w: 0.7 },
+      ],
       theme: { tiles: ['#e3c387', '#e1c184', '#e5c68a', '#e2c286'], line: '#d6b475', seamless: true, speck: '#c49e62', wall: '#6b4a2c', edge: '#f4e4b0',
         // Shells, pebbles, starfish and washed-up seaweed scattered over the sand (buildFloor).
         shore: { shell: ['#f4f4f4', '#f2c6c2', '#ffe2b0'], pebble: ['#a08a6a', '#8a7a64', '#b8a080'], star: ['#ef7d57', '#e05a6a'], weed: ['#4a6a2e', '#3a5a2a'] },
@@ -417,15 +405,12 @@
     {
       name: 'THE TAVERN', boss: 'brewer', bossHp: 520, diff: 24, ambient: 'tavern',
       cast: [['slug', 84, 0], ['roach', 122, 0], ['weevil', 158, 0], ['barfly', 106, 28]],
-      roster: {
-        old: [0.2, 0.05],
-        fresh: [
-          { type: 'roach', from: 1, w: 0.9 },
-          { type: 'barfly', from: 1, w: 0.7 },
-          { type: 'slug', from: 2, w: 0.6 },
-          { type: 'weevil', from: 3, w: 0.6 },
-        ],
-      },
+      roster: [
+        { type: 'roach', from: 1, w: 0.9 },
+        { type: 'barfly', from: 1, w: 0.7 },
+        { type: 'slug', from: 2, w: 0.6 },
+        { type: 'weevil', from: 3, w: 0.6 },
+      ],
       // planks: a wooden floor of boards (buildFloor) in the tiles' colours, with a rug in the middle.
       theme: { planks: true, tiles: ['#6b4428', '#704a2c', '#674026', '#73492b'], line: '#4a2d18', speck: '#a8a0a0', wall: '#24150b', edge: '#b07a42',
         rug: { x: 232, y: 128, w: 176, h: 104, base: '#7a2230', border: '#c89a3a', pattern: '#4a1420' },
@@ -2924,18 +2909,15 @@
 
   // ----------------------------------------------------------- spawning
   function pickType() {
+    // A stage with a roster spawns only its own bugs.
     const ro = STAGES[stageIdx].roster;
     if (ro) {
-      const k = Math.min(1, (wave - 1) / (WAVES_PER_STAGE - 2));
-      const oldShare = ro.old[0] + (ro.old[1] - ro.old[0]) * k;
-      const fresh = ro.fresh.filter((f) => wave >= f.from);
-      if (fresh.length && Math.random() >= oldShare) {
-        let roll = Math.random() * fresh.reduce((n, f) => n + f.w, 0);
-        for (const f of fresh) {
-          if ((roll -= f.w) < 0) return f.type;
-        }
-        return fresh[fresh.length - 1].type;
+      const open = ro.filter((f) => wave >= f.from);
+      let roll = Math.random() * open.reduce((n, f) => n + f.w, 0);
+      for (const f of open) {
+        if ((roll -= f.w) < 0) return f.type;
       }
+      return open[open.length - 1].type;
     }
     const d = level();
     const brute = d >= 4 ? Math.min(0.25, 0.05 * (d - 2)) : 0;

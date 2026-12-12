@@ -148,14 +148,14 @@ To change weapons, open **CHARACTER** from the lobby. It shows your hero holding
 
 | Bug | Health | Speed | Appears from | Points | Gold | Gem chance |
 |---|---|---|---|---|---|---|
-| Grunt | 2 | medium | wave 1 | 10 | 30% chance of 1 | 0.6% |
-| Runner | 1 | fast | wave 2 | 15 | 40% chance of 1 | 0.8% |
-| Brute | 6 | slow | wave 4 | 40 | 3 to 5 | 4% |
+| Grunt | 2 | medium | stage 1, wave 1 | 10 | 30% chance of 1 | 0.6% |
+| Runner | 1 | fast | stage 1, wave 2 | 15 | 40% chance of 1 | 0.8% |
+| Brute | 6 | slow | stage 1, wave 4 | 40 | 3 to 5 | 4% |
 | Spitter | 3 | medium | stage 2, wave 1 | 25 | 50% chance of 1 to 2 | 2.5% |
-| Hopper | 3 | slow, then leaps | stage 2, wave 2 | 30 | 50% chance of 1 to 2 | 2% |
+| Hopper | 3 | slow, then leaps | stage 2, wave 1 | 30 | 50% chance of 1 to 2 | 2% |
 | Bloater | 5 | very slow | stage 2, wave 3 | 35 | 70% chance of 1 to 3 | 3% |
 | Spiderling | 1 | very fast, in bursts | stage 3, wave 1 | 10 | 25% chance of 1 | 0.5% |
-| Moth | 2 | medium, then dives | stage 3, wave 2 | 25 | 50% chance of 1 to 2 | 2% |
+| Moth | 2 | medium, then dives | stage 3, wave 1 | 25 | 50% chance of 1 to 2 | 2% |
 | Beetle | 8 | slow, then charges | stage 3, wave 3 | 45 | 80% chance of 2 to 4 | 3.5% |
 | Mantis | 4 | medium, then lunges | stage 3, wave 4 | 35 | 60% chance of 1 to 2 | 2.5% |
 | Fire Ant | 2 | fast, in packs | stage 4, wave 1 | 8 | 20% chance of 1 | 0.4% |
@@ -173,7 +173,7 @@ The **Hopper** walks in until it's close, then crouches, blinks and leaps at the
 
 The **Bloater** is a slow, tough toxic sac. When it dies it bursts into a small toxic puddle that hurts if you stand in it, for 3.5 s. Don't finish one off right next to you.
 
-In the Toxic Mire the Hive's bugs slowly give way to the mire's own. On wave 1, three quarters of the bugs are grunts, runners and brutes. By wave 9 only one in ten is, and the rest are Spitters, Hoppers and Bloaters.
+Every stage has only its own bugs: Grunts, Runners and Brutes live in the Hive and nowhere else. The Toxic Mire has Spitters, Hoppers and Bloaters.
 
 The Deep Forest has four bugs of its own:
 
@@ -182,16 +182,14 @@ The Deep Forest has four bugs of its own:
 - The **Beetle** is armoured and slow until it gets close. Then it paws the ground, blinking, while an orange dotted line shows which way it faces, and charges. If the charge ends against a stump, a log or the wall, the beetle is stunned for a moment and takes **double damage**, so lure it into the woodwork.
 - The **Mantis** is camouflaged: it's almost invisible until it's within about 60 pixels. Up close it raises its scythes, blinks and lunges a short way at you.
 
-Forest bugs take over fast. On wave 1 about a third of the bugs are grunts, runners and brutes, and by wave 9 almost none are.
-
-Coral Beach has four bugs of its own, and they take over faster still: only one in five bugs on wave 1 comes from the old swarm.
+Coral Beach has four bugs of its own:
 
 - **Fire Ants** march in packs of four. Each is weak, but a pack closes in fast.
 - The **Crab** scuttles sideways, so it comes at you in zigzags that are hard to lead. Once it's close it raises its claws, blinks and snaps forward a short way. It's tough and hard to knock back.
 - The **Jellyfish** floats, so it drifts over walls, rocks and rogue waves alike. It swims at you in slow pulses but keeps a little distance, and every few seconds it glows, blinking, and lets go a ring of six stingers.
 - The **Sandworm** tunnels under the sand, where nothing can hit it. All you see is a moving mound of sand. When it reaches you, or after a few seconds of digging, it stops, an orange dotted ring blinks round the mound, and it bursts up, costing you a heart if you're inside the ring. Then it stays up for about 2 seconds, open to fire, before it dives again.
 
-The Tavern has four bugs of its own, and like the Beach's, only one in five bugs on wave 1 comes from the old swarm.
+The Tavern has four bugs of its own:
 
 - **Cockroaches** scuttle in packs of three, quick but a little slower than you, so you can outrun a pack.
 - The **Barfly** flies, so it buzzes straight over tables and kegs. It lurches at you in wide, drunken loops that are hard to track.
@@ -216,7 +214,7 @@ Each stage has its own atmosphere. In the Hive, golden pollen drifts down throug
 | Stage | Arena | Boss |
 |---|---|---|
 | 1. The Hive | Dark blue tiles and 10 purple stone pillars and walls, with sticky honey pools and egg sacs that hatch runners | Hive Queen |
-| 2. Toxic Mire | Swampy green tiles crowded with 14 mossy blocks, with slowing sludge pits and erupting gas vents. Spitters, Hoppers and Bloaters take over from the Hive's bugs as the waves go on | Spore King |
+| 2. Toxic Mire | Swampy green tiles crowded with 14 mossy blocks, with slowing sludge pits and erupting gas vents. Spitters, Hoppers and Bloaters live here | Spore King |
 | 3. Deep Forest | A grassy woodland floor with flowers and fallen leaves, scattered with 20 tree stumps and fallen logs, with slowing spider webs and branches that crash down from the canopy. Spiderlings, Moths, Beetles and Mantises live here. The hardest stage yet: its first waves are almost as tough as the Mire's last ones | Spider Matriarch |
 | 4. Coral Beach | Warm sand strewn with shells, starfish and seaweed, with 13 sandcastle walls and barnacled rocks. The sea runs along the top, with slowing shallows and rogue waves that rush up the beach, and tide pools dot the sand. Fire Ants, Crabs, Jellyfish and Sandworms live here. It starts where the Forest leaves off | King Crab |
 | 5. The Tavern | Worn wooden floorboards round a big red rug, with two long bar counters lined with bottles, tables with mugs and candles, benches and kegs. Beer mugs fall and shatter into broken glass, and drops of strong drink leave you drunk with your controls flipped. Cockroaches, Barflies, Ale Slugs and Tapster Weevils live here. The hardest stage: it starts where the Beach leaves off | Brewmaster |
