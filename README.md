@@ -53,7 +53,7 @@ The game also pauses when the window loses focus.
 - **Dash** (Ranger's skill): a quick burst of speed (about 55 pixels) toward the way you're moving, or toward the mouse if you're standing still. Nothing can hurt you mid-dash, so you can dash through bugs, acid and spores. It recharges in 2.2 s. The slot in the bottom-left corner shows the cooldown and lights up when it's ready.
 - **Lock-on** (Ranger's ultimate): every bug you kill charges the meter beside the dash slot by its point value, so 300 points' worth fills it. When it flashes **READY**, press Q. For 6 seconds your hero locks onto the nearest bug on screen, aims and fires by himself, twice as fast as normal (on top of rapid fire), while you focus on moving and dashing. Red brackets mark the target and a yellow ring pulses around you. Kills during lock-on don't charge the next one, and the charge resets each run.
 - The game is played stage by stage. Each stage has 10 waves, and the 10th is the stage boss. Beat it to clear the stage and unlock the next one, then choose **NEXT STAGE** or go back to the lobby. In the lobby, use the arrows to pick any unlocked stage. Each stage starts with full hearts.
-- Each wave is bigger than the last, bugs spawn faster and move a little quicker. A wave ends when every bug is dead. Later stages start harder.
+- Each wave is bigger than the last, bugs spawn faster and move a little quicker, up to a quarter faster than their base speed, so you can still outrun most of them. A wave ends when every bug is dead. Later stages start harder.
 - **Obstacles:** each arena has solid blocks in a fixed layout: stone, tree stumps and logs, or sandcastle walls and rocks. Neither you nor the bugs can walk through them, so they break up your escape routes. They also block bullets, railgun beams and enemy acid, so you can take cover behind them, but so can the bugs. Bugs steer round a block when they bump into it, and a charging Hive Queen that slams into one is stunned as if she hit the wall. The Spore King's lobbed globs, the Spider Matriarch's web balls and her leap all go over them, and so do Moths.
 - **Hive hazards** (The Hive):
   - **Honey pools** are four sticky amber puddles that slow you to about half speed, like the Mire's sludge. A dash crosses at full speed.
@@ -162,8 +162,8 @@ To change weapons, open **CHARACTER** from the lobby. It shows your hero holding
 | Crab | 6 | medium, sideways, then snaps | stage 4, wave 1 | 30 | 60% chance of 1 to 3 | 2.5% |
 | Jellyfish | 3 | slow, in pulses | stage 4, wave 2 | 30 | 50% chance of 1 to 2 | 2.5% |
 | Sandworm | 5 | medium, underground | stage 4, wave 3 | 35 | 60% chance of 1 to 2 | 3% |
-| Cockroach | 2 | very fast, in packs | stage 5, wave 1 | 10 | 25% chance of 1 | 0.5% |
-| Barfly | 2 | fast, in drunken loops | stage 5, wave 1 | 20 | 40% chance of 1 to 2 | 2% |
+| Cockroach | 2 | fast, in packs | stage 5, wave 1 | 10 | 25% chance of 1 | 0.5% |
+| Barfly | 2 | medium, in drunken loops | stage 5, wave 1 | 20 | 40% chance of 1 to 2 | 2% |
 | Ale Slug | 9 | very slow | stage 5, wave 2 | 35 | 70% chance of 1 to 3 | 3% |
 | Tapster Weevil | 4 | slow, keeps its distance | stage 5, wave 3 | 35 | 60% chance of 1 to 2 | 3% |
 
@@ -193,7 +193,7 @@ Coral Beach has four bugs of its own, and they take over faster still: only one 
 
 The Tavern has four bugs of its own, and like the Beach's, only one in five bugs on wave 1 comes from the old swarm.
 
-- **Cockroaches** scuttle in packs of three, faster than anything else on the floor.
+- **Cockroaches** scuttle in packs of three, quick but a little slower than you, so you can outrun a pack.
 - The **Barfly** flies, so it buzzes straight over tables and kegs. It lurches at you in wide, drunken loops that are hard to track.
 - The **Ale Slug** is slow and very tough, and leaves a trail of spilt beer behind it that dries up after 4 seconds. Step in the trail and you're drunk for a moment, with your controls flipped. A dash crosses it safely.
 - The **Tapster Weevil** keeps its distance and circles you. Every few seconds it blinks and throws a beer mug in a high arc at the spot where you're standing. The mug's shadow grows where it will land, and it shatters there like a falling mug: a heart if you're under it, damage to bugs, and broken glass left behind.
