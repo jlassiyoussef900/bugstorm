@@ -267,14 +267,15 @@ Below half health its shell glows red and it gets faster, with wider bubble fans
 
 ### Stage 5 boss: the Brewmaster
 
-A great wine-red stag beetle with a keg strapped to its back runs the Tavern. It has 780 health and four attacks:
+A great wine-red stag beetle with a keg strapped to its back runs the Tavern. It has 780 health and five attacks:
 
 - **Last orders:** it hurls three beer mugs in high arcs, one at the spot where you're standing and the others around it. Each mug's shadow grows where it will land, and it shatters there like a falling mug: a heart if you're under it, and broken glass left behind. Keep moving.
 - **Roll out the barrels:** it sends a fan of three kegs rolling at you. Kegs are bigger than shots, so they're harder to slip between, and they burst against tables, kegs and walls.
 - **A round on the house:** it stomps and drops of strong drink rain down around you, one right on you, each with its blinking amber ring. Get out of the rings, or dash, or you'll be fighting it drunk with your controls flipped. Each drop leaves a puddle behind, so watch your step afterwards too.
 - **Belly slide:** a red dotted line points at you, then it slides along it at high speed on a wave of spilt beer, leaving a trail that makes you drunk if you step in it. A table or the wall stops it short.
+- **Fire breath:** it takes a swig of spirits while a blinking orange cone shows where it's aiming, then breathes a stream of fire that sweeps across the cone from one side to the other. The flames reach about a third of the screen: get behind it, or outside the cone, before it starts.
 
-Below half health its shell glows red and it gets faster, with five mugs and five kegs at a time, more drops, a ring of shots with every stomp, and a fifth attack: it calls in a pack of cockroaches. Beating it is worth 2,000 points, 60 to 70 gold and 6 to 7 gems, and clears the Tavern, the last stage.
+Below half health its shell glows red and it gets faster, with five mugs and five kegs at a time, more drops, a ring of shots with every stomp, a fire breath that sweeps back again, and a sixth attack: it calls in a pack of cockroaches. Beating it is worth 2,000 points, 60 to 70 gold and 6 to 7 gems, and clears the Tavern, the last stage.
 
 ## Project layout
 
