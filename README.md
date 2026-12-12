@@ -162,6 +162,10 @@ To change weapons, open **CHARACTER** from the lobby. It shows your hero holding
 | Crab | 6 | medium, sideways, then snaps | stage 4, wave 1 | 30 | 60% chance of 1 to 3 | 2.5% |
 | Jellyfish | 3 | slow, in pulses | stage 4, wave 2 | 30 | 50% chance of 1 to 2 | 2.5% |
 | Sandworm | 5 | medium, underground | stage 4, wave 3 | 35 | 60% chance of 1 to 2 | 3% |
+| Cockroach | 2 | very fast, in packs | stage 5, wave 1 | 10 | 25% chance of 1 | 0.5% |
+| Barfly | 2 | fast, in drunken loops | stage 5, wave 1 | 20 | 40% chance of 1 to 2 | 2% |
+| Ale Slug | 9 | very slow | stage 5, wave 2 | 35 | 70% chance of 1 to 3 | 3% |
+| Tapster Weevil | 4 | slow, keeps its distance | stage 5, wave 3 | 35 | 60% chance of 1 to 2 | 3% |
 
 The **Spitter** keeps its distance, circling you, and spits an aimed glob of acid every few seconds. It blinks just before it fires, so watch for the flash and sidestep.
 
@@ -187,6 +191,13 @@ Coral Beach has four bugs of its own, and they take over faster still: only one 
 - The **Jellyfish** floats, so it drifts over walls, rocks and rogue waves alike. It swims at you in slow pulses but keeps a little distance, and every few seconds it glows, blinking, and lets go a ring of six stingers.
 - The **Sandworm** tunnels under the sand, where nothing can hit it. All you see is a moving mound of sand. When it reaches you, or after a few seconds of digging, it stops, an orange dotted ring blinks round the mound, and it bursts up, costing you a heart if you're inside the ring. Then it stays up for about 2 seconds, open to fire, before it dives again.
 
+The Tavern has four bugs of its own, and like the Beach's, only one in five bugs on wave 1 comes from the old swarm.
+
+- **Cockroaches** scuttle in packs of three, faster than anything else on the floor.
+- The **Barfly** flies, so it buzzes straight over tables and kegs. It lurches at you in wide, drunken loops that are hard to track.
+- The **Ale Slug** is slow and very tough, and leaves a trail of spilt beer behind it that dries up after 4 seconds. Step in the trail and you're drunk for a moment, with your controls flipped. A dash crosses it safely.
+- The **Tapster Weevil** keeps its distance and circles you. Every few seconds it blinks and throws a beer mug in a high arc at the spot where you're standing. The mug's shadow grows where it will land, and it shatters there like a falling mug: a heart if you're under it, damage to bugs, and broken glass left behind.
+
 ### Pets
 
 Pets are bought with gems on the **PETS** tab of the shop. You can have one pet out at a time: it flies at your hero's shoulder during runs and shows next to them on the character screen. In the shop, **EQUIP** swaps pets and **UNEQUIP** sends yours home. Pets and your choice are saved.
@@ -208,7 +219,7 @@ Each stage has its own atmosphere. In the Hive, golden pollen drifts down throug
 | 2. Toxic Mire | Swampy green tiles crowded with 14 mossy blocks, with slowing sludge pits and erupting gas vents. Spitters, Hoppers and Bloaters take over from the Hive's bugs as the waves go on | Spore King |
 | 3. Deep Forest | A grassy woodland floor with flowers and fallen leaves, scattered with 20 tree stumps and fallen logs, with slowing spider webs and branches that crash down from the canopy. Spiderlings, Moths, Beetles and Mantises live here. The hardest stage yet: its first waves are almost as tough as the Mire's last ones | Spider Matriarch |
 | 4. Coral Beach | Warm sand strewn with shells, starfish and seaweed, with 13 sandcastle walls and barnacled rocks. The sea runs along the top, with slowing shallows and rogue waves that rush up the beach, and tide pools dot the sand. Fire Ants, Crabs, Jellyfish and Sandworms live here. It starts where the Forest leaves off | King Crab |
-| 5. The Tavern | Worn wooden floorboards round a big red rug, with two long bar counters lined with bottles, tables with mugs and candles, benches and kegs. Beer mugs fall and shatter into broken glass, and drops of strong drink leave you drunk with your controls flipped. A brawl: bugs from every stage crowd in. The hardest stage: it starts where the Beach leaves off | King Crab (for now) |
+| 5. The Tavern | Worn wooden floorboards round a big red rug, with two long bar counters lined with bottles, tables with mugs and candles, benches and kegs. Beer mugs fall and shatter into broken glass, and drops of strong drink leave you drunk with your controls flipped. Cockroaches, Barflies, Ale Slugs and Tapster Weevils live here. The hardest stage: it starts where the Beach leaves off | King Crab (for now) |
 
 ### Stage 1 boss: the Hive Queen
 
