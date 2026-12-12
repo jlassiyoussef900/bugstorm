@@ -299,7 +299,7 @@
   // stage turns up. A stage without one uses the Hive's grunt/runner/brute mix.
   const STAGES = [
     {
-      name: 'THE HIVE', boss: 'queen', bossHp: 150, diff: 0, ambient: 'hive',
+      name: 'THE HIVE', boss: 'queen', bossHp: 225, diff: 0, ambient: 'hive',
       // The bugs chasing the hero in the lobby while this stage is picked: [type, x, lift].
       cast: [['brute', 88, 0], ['grunt', 128, 0], ['runner', 160, 0]],
       theme: { tiles: ['#262b44', '#242840', '#282d48', '#262b44'], line: '#1e2238', speck: '#333c57', wall: '#14162a', edge: '#566c86',
@@ -320,7 +320,7 @@
       },
     },
     {
-      name: 'TOXIC MIRE', boss: 'spore', bossHp: 230, diff: 6, ambient: 'mire',
+      name: 'TOXIC MIRE', boss: 'spore', bossHp: 345, diff: 6, ambient: 'mire',
       cast: [['bloater', 86, 0], ['hopper', 126, 0], ['spitter', 160, 0]],
       roster: [
         { type: 'spitter', from: 1, w: 1 },
@@ -346,7 +346,7 @@
     },
     {
       // The Spider Matriarch rules the forest.
-      name: 'DEEP FOREST', boss: 'matriarch', bossHp: 320, diff: 12, ambient: 'forest',
+      name: 'DEEP FOREST', boss: 'matriarch', bossHp: 480, diff: 12, ambient: 'forest',
       cast: [['beetle', 86, 0], ['mantis', 126, 0], ['spiderling', 162, 0], ['moth', 112, 26]],
       roster: [
         { type: 'spiderling', from: 1, w: 0.5 },
@@ -374,7 +374,7 @@
     },
     {
       // The King Crab rules the beach, and can call the sea up after you.
-      name: 'CORAL BEACH', boss: 'kingcrab', bossHp: 420, diff: 18, ambient: 'beach',
+      name: 'CORAL BEACH', boss: 'kingcrab', bossHp: 630, diff: 18, ambient: 'beach',
       cast: [['crab', 84, 0], ['worm', 122, 0], ['ant', 154, 0], ['ant', 170, 0], ['jelly', 108, 30]],
       roster: [
         { type: 'crab', from: 1, w: 1 },
@@ -403,7 +403,7 @@
       },
     },
     {
-      name: 'THE TAVERN', boss: 'brewer', bossHp: 520, diff: 24, ambient: 'tavern',
+      name: 'THE TAVERN', boss: 'brewer', bossHp: 780, diff: 24, ambient: 'tavern',
       cast: [['slug', 84, 0], ['roach', 122, 0], ['weevil', 158, 0], ['barfly', 106, 28]],
       roster: [
         { type: 'roach', from: 1, w: 0.9 },
