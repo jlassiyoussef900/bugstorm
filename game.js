@@ -137,6 +137,10 @@
       spr: SPR.kingCrab, rage: SPR.kingCrabRage, hp: 420, speed: 20, r: 13, score: 1600, color: PAL.o, fps: 5,
       gold: [1, 50, 60], gem: [1, 5, 6], boss: true, name: 'KING CRAB', mass: 20, kb: 0.08, ai: 'kingcrab',
     },
+    brewer: {
+      spr: SPR.brewer, rage: SPR.brewerRage, hp: 520, speed: 19, r: 13, score: 2000, color: PAL.p, fps: 5,
+      gold: [1, 60, 70], gem: [1, 6, 7], boss: true, name: 'BREWMASTER', mass: 20, kb: 0.08, ai: 'brewer',
+    },
   };
 
   // Weapons. kind: 'bullet' (projectiles), 'rail' (an instant beam that pierces
@@ -411,8 +415,7 @@
       },
     },
     {
-      // Tavern bugs, and the King Crab as its boss for now.
-      name: 'THE TAVERN', boss: 'kingcrab', bossHp: 520, diff: 24, ambient: 'tavern',
+      name: 'THE TAVERN', boss: 'brewer', bossHp: 520, diff: 24, ambient: 'tavern',
       cast: [['slug', 84, 0], ['roach', 122, 0], ['weevil', 158, 0], ['barfly', 106, 28]],
       roster: {
         old: [0.2, 0.05],
@@ -4439,7 +4442,133 @@
     if (canHurt() && Math.hypot(player.x - e.x, player.y - e.y) < SLAM_R) hurtPlayer();
   }
 
-  const BOSS_AI = { queen: stepQueen, spore: stepSporeKing, matriarch: stepMatriarch, kingcrab: stepKingCrab };
+  // The Brewmaster (the Tavern). toss: a volley of BREW_TOSSES mugs (more enraged)
+  // thrown at and around the hero, landing after BREW_TOSS_FLIGHT like the stage's
+  // falling mugs. kegs: a fan of rolling kegs (shots with `keg`, a wider hit).
+  // round: a stomp that rains drops of drink round the hero (drips, so they can
+  // leave him drunk). charge: a slide at the hero that spills a beer trail
+  // (aleTrail) behind it. Enraged it also calls in cockroaches.
+  const BREW_WINDUP = { toss: 0.6, kegs: 0.7, round: 0.8, charge: 0.8, brood: 0.7 };
+  const BREW_TOSSES = 3;
+  const BREW_TOSS_GAP = 0.3;
+  const BREW_TOSS_FLIGHT = 1.0;
+  const BREW_TOSS_SPREAD = 42; // how far from the hero the later mugs of a volley land
+  const BREW_KEGS = 3;
+  const BREW_KEG_CONE = 0.8;
+  const BREW_KEG_SPEED = SHOT_SPEED * 1.25;
+  const BREW_DROPS = 7;
+  const BREW_CHARGE_SPEED = 190;
+  const BREW_CHARGE_TIME = 1.1;
+  const KEG_HIT = 4; // a keg's hit circle is this much wider than a shot's
+
+  function stepBrewer(e, dt) {
+    const ai = e.ai;
+    const p = player;
+    const rage = e.enraged ? 1.3 : 1;
+    const still = { x: 0, y: 0 };
+
+    if (ai.mode === 'walk') {
+      const acts = ['toss', 'kegs', 'round', 'charge'];
+      if (e.enraged) acts.push('brood');
+      return bossWalk(e, acts, BREW_WINDUP, rage);
+    }
+    if (ai.mode === 'windup') {
+      e.flash = Math.floor(ai.t * 12) % 2 ? 0.05 : 0;
+      if (ai.t > 0) return still;
+      if (ai.act === 'toss') {
+        ai.mode = 'toss';
+        ai.n = BREW_TOSSES + (e.enraged ? 2 : 0);
+        ai.first = true;
+        ai.t = 0;
+      } else if (ai.act === 'kegs') {
+        const n = BREW_KEGS + (e.enraged ? 2 : 0);
+        const aim = Math.atan2(p.y - e.y, p.x - e.x);
+        for (let i = 0; i < n; i++) {
+          const a = aim - BREW_KEG_CONE / 2 + (BREW_KEG_CONE * i) / (n - 1);
+          shots.push({ x: e.x + Math.cos(a) * 14, y: e.y + 4 + Math.sin(a) * 14, vx: Math.cos(a) * BREW_KEG_SPEED, vy: Math.sin(a) * BREW_KEG_SPEED, t: 0, keg: true });
+        }
+        burst(e.x, e.y + 8, PAL.n, 10, 70);
+        sfx.thud();
+        ai.mode = 'recover';
+        ai.t = 0.8;
+      } else if (ai.act === 'round') {
+        brewRound(e);
+        ai.mode = 'recover';
+        ai.t = 0.9;
+      } else if (ai.act === 'charge') {
+        const a = Math.atan2(p.y - e.y, p.x - e.x);
+        ai.vx = Math.cos(a) * BREW_CHARGE_SPEED * (e.enraged ? 1.15 : 1);
+        ai.vy = Math.sin(a) * BREW_CHARGE_SPEED * (e.enraged ? 1.15 : 1);
+        ai.mode = 'dash'; // updateBoss and the block check stop a 'dash' at a wall or block
+        ai.t = BREW_CHARGE_TIME;
+        ai.trail = 0;
+        sfx.dash();
+      } else {
+        summonBrood(e, 4, ['roach']);
+        ai.mode = 'recover';
+        ai.t = 0.7;
+      }
+      return still;
+    }
+    if (ai.mode === 'toss') {
+      if (ai.t <= 0) {
+        // The first mug of a volley lands right on the hero, the rest around him.
+        const off = ai.first ? 0 : BREW_TOSS_SPREAD;
+        const a = Math.random() * Math.PI * 2;
+        const r = off * (0.5 + Math.random() * 0.5);
+        const x = Math.min(WORLD_W - WALL - 8, Math.max(WALL + 8, p.x + Math.cos(a) * r));
+        const y = Math.min(WORLD_H - WALL - 8, Math.max(WALL + 12, p.y + 4 + Math.sin(a) * r));
+        const t0 = BRANCH_WARN - BREW_TOSS_FLIGHT;
+        branches.push({ x, y, t: t0, t0, from: { x: e.x, y: e.y - 10 } });
+        sfx.mugFall();
+        ai.first = false;
+        ai.t = BREW_TOSS_GAP / rage;
+        if (--ai.n <= 0) {
+          ai.mode = 'recover';
+          ai.t = 0.6;
+        }
+      }
+      return still;
+    }
+    if (ai.mode === 'dash') {
+      // It slides on a wave of spilt beer, leaving a trail that makes the hero drunk.
+      if ((ai.trail -= dt) <= 0) {
+        ai.trail = 0.045;
+        aleTrail.push({ x: e.x + (Math.random() - 0.5) * 10, y: e.y + 8, t: 0 });
+      }
+      if (Math.random() < 0.6) burst(e.x, e.y + 10, SPILL, 1, 40);
+      if (ai.t <= 0) {
+        ai.mode = 'recover';
+        ai.t = 0.6;
+      }
+      return { x: ai.vx, y: ai.vy };
+    }
+    bossRecover(e, rage);
+    return still;
+  }
+
+  // "A round on the house": the Brewmaster stomps and drops of drink rain down round
+  // the hero, one right on him. Enraged, the stomp also sends out a ring of shots.
+  function brewRound(e) {
+    const p = player;
+    const n = BREW_DROPS + (e.enraged ? 3 : 0);
+    drips.push({ x: p.x, y: p.y + 4, t: 0 });
+    for (let i = 1; i < n; i++) {
+      const a = (i / (n - 1)) * Math.PI * 2 + Math.random() * 0.4;
+      const r = 22 + Math.random() * 34;
+      const x = Math.min(WORLD_W - WALL - 8, Math.max(WALL + 8, p.x + Math.cos(a) * r));
+      const y = Math.min(WORLD_H - WALL - 8, Math.max(WALL + 12, p.y + 4 + Math.sin(a) * r));
+      drips.push({ x, y, t: -Math.random() * 0.4 }); // a little staggered
+    }
+    if (e.enraged) fireRing(e, 10, Math.random());
+    booms.push({ x: e.x, y: e.y + 6, r: 24, t: 0 });
+    burst(e.x, e.y + 8, SPILL, 18, 110);
+    shake = Math.max(shake, 7);
+    sfx.thud();
+    sfx.drunk();
+  }
+
+  const BOSS_AI = { queen: stepQueen, spore: stepSporeKing, matriarch: stepMatriarch, kingcrab: stepKingCrab, brewer: stepBrewer };
 
   // Globs land and become pools; standing in a pool hurts.
   function updateHazards(dt) {
@@ -5158,13 +5287,19 @@
       s.y += s.vy * dt;
       const inWall = s.x < WALL || s.x > WORLD_W - WALL || s.y < WALL || s.y > WORLD_H - WALL || solidAt(s.x, s.y, 4);
       if (inWall || s.t > SHOT_LIFE) {
-        if (inWall) burst(s.x, s.y, PAL.g, 2, 30);
+        if (inWall && s.keg) {
+          // A keg bursts against the wall or a table: splinters and a splash of beer.
+          burst(s.x, s.y, PAL.n, 8, 70);
+          burst(s.x, s.y, SPILL, 8, 60);
+          spill(s.x, s.y, 7);
+        } else if (inWall) burst(s.x, s.y, PAL.g, 2, 30);
         shots.splice(i, 1);
         continue;
       }
       const dx = s.x - p.x;
       const dy = s.y - p.y;
-      if (canHurt() && dx * dx + dy * dy < r * r) {
+      const hr = s.keg ? r + KEG_HIT : r;
+      if (canHurt() && dx * dx + dy * dy < hr * hr) {
         shots.splice(i, 1);
         hurtPlayer();
         if (state !== 'play') return;
@@ -6239,6 +6374,22 @@
     for (const s of shots) {
       const x = Math.round(s.x);
       const y = Math.round(s.y);
+      if (s.keg) {
+        // A keg rolling on its side: staves that turn as it rolls, and two hoops.
+        ctx.fillStyle = 'rgba(0,0,0,0.3)';
+        ctx.fillRect(x - 5, y + 4, 11, 2);
+        ctx.fillStyle = PAL.k;
+        ctx.fillRect(x - 5, y - 4, 11, 9);
+        const roll = Math.floor(s.t * 14) % 3;
+        for (let i = 0; i < 7; i++) {
+          ctx.fillStyle = (i + roll) % 3 === 0 ? PAL.N : PAL.n;
+          ctx.fillRect(x - 4, y - 3 + i, 9, 1);
+        }
+        ctx.fillStyle = PAL.l;
+        ctx.fillRect(x - 2, y - 3, 1, 7);
+        ctx.fillRect(x + 2, y - 3, 1, 7);
+        continue;
+      }
       if (s.bubble) {
         // The King Crab's bubbles: a hollow ring with a glint, wobbling as it goes.
         const w = Math.round(Math.sin(s.t * 9 + s.vx) * 0.8);
