@@ -306,6 +306,28 @@ const JELLY_HALF = [
   ['......', '...kkk', '.kkvvv', 'kvwvvv', 'kvwvvv', 'kBvBvB', 'kkkkkk', 'v.v.v.', '.v.v.B', '.B..v.', 'B..B..'],
 ];
 
+// Tavern bugs, mirrored like the beach bugs (built after mirror() below).
+// Cockroach: a glossy red-brown shell and long feelers; it scuttles in on six legs.
+const ROACH_HALF = [
+  ['k....', '.k...', '..kkk', '.kNNN', '..kkk', 'kkrro', '.krro', 'kkrro', '.krrr', 'k.krr', '...kk'],
+  ['.k...', '.k...', '..kkk', '.kNNN', '..kkk', '.krro', 'kkrro', '.krro', 'kkrrr', '..krr', '...kk'],
+];
+// Barfly: a bloated fly with red eyes and a grey body, wings beating.
+const BARFLY_HALF = [
+  ['l.....', 'll....', 'lll.kk', '.llkrr', '..kkrw', '...kDD', '..kDdD', '...kDd', '....kk'],
+  ['......', '......', '....kk', '...krr', 'llkkrw', 'lllkDD', '.llDdD', '...kDd', '....kk'],
+];
+// Ale slug: a fat amber slug, full of spilt beer, with its eyes on stalks.
+const SLUG_HALF = [
+  ['.k...', '..k..', '..kkk', '.kyyy', '.kyky', 'kyyyy', 'kyoyy', 'kyyyy', 'kyoyy', '.kyyy', '.kyoy', '..kyy', '...kk'],
+  ['k....', '.k...', '..kkk', '.kyyy', '.kyky', 'kyyyy', 'kyoyy', 'kyyyy', 'kyoyy', 'kyyyy', '.kyoy', '.kkyy', '...kk'],
+];
+// Tapster weevil: a long-snouted beetle in a wine-red shell, who throws mugs.
+const WEEVIL_HALF = [
+  ['...kk', '...kn', '..kkn', '.kppp', 'kpwkp', '.kppp', 'kkrrr', '.krpr', 'kkrrr', '.krpr', '..krr', '.k.kk'],
+  ['...kk', '...kn', '..kkn', '.kppp', 'kpwkp', '.kppp', '.krrr', 'kkrpr', '.krrr', 'kkrpr', '..krr', '..kkk'],
+];
+
 // A beer mug that falls from the tavern's shelves and rafters, 10x10: a foam head,
 // glass glints and a handle.
 const MUG = [
@@ -716,6 +738,10 @@ const SPR = {
   ant: makeEnemy(ANT_HALF.map(mirror)),
   worm: makeEnemy(WORM_HALF.map(mirror)),
   jelly: makeEnemy(JELLY_HALF.map(mirror)),
+  roach: makeEnemy(ROACH_HALF.map(mirror)),
+  barfly: makeEnemy(BARFLY_HALF.map(mirror)),
+  slug: makeEnemy(SLUG_HALF.map(mirror)),
+  weevil: makeEnemy(WEEVIL_HALF.map(mirror)),
   queen: makeEnemy(QUEEN),
   queenRage: makeEnemy(QUEEN_RAGE),
   spore: makeEnemy(SPORE),

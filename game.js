@@ -109,6 +109,14 @@
     worm: { spr: SPR.worm, hp: 5, speed: 50, r: 5, score: 35, color: PAL.y, fps: 4, gold: [0.6, 1, 2], gem: [0.03, 1, 1], ai: 'burrow' },
     // Floats over blocks and waves in slow pulses, and lets go rings of stingers.
     jelly: { spr: SPR.jelly, hp: 3, speed: 26, r: 5, score: 30, color: PAL.v, fps: 3, gold: [0.5, 1, 2], gem: [0.025, 1, 1], ai: 'drift', flying: true },
+    // Tavern bugs. Cockroaches are plain chasers that scuttle in three at a time.
+    roach: { spr: SPR.roach, hp: 2, speed: 78, r: 4, score: 10, color: PAL.n, fps: 14, gold: [0.25, 1, 1], gem: [0.005, 1, 1], pack: 3 },
+    // Flies in drunken loops toward the hero, over the furniture.
+    barfly: { spr: SPR.barfly, hp: 2, speed: 58, r: 5, score: 20, color: PAL.l, fps: 12, gold: [0.4, 1, 2], gem: [0.02, 1, 1], ai: 'weave', flying: true },
+    // Slow and tough, and leaves a trail of beer that makes the hero drunk.
+    slug: { spr: SPR.slug, hp: 9, speed: 20, r: 6, score: 35, color: PAL.y, fps: 3, gold: [0.7, 1, 3], gem: [0.03, 1, 1], ai: 'slug', mass: 2, kb: 0.5 },
+    // Keeps its distance and throws mugs that land where the hero stood.
+    weevil: { spr: SPR.weevil, hp: 4, speed: 30, r: 5, score: 35, color: PAL.r, fps: 6, gold: [0.6, 1, 2], gem: [0.03, 1, 1], ai: 'toss' },
     // A boss's hp comes from its stage (bossHp), not from here.
     queen: {
       spr: SPR.queen, rage: SPR.queenRage, hp: 150, speed: 18, r: 12, score: 500, color: PAL.p, fps: 4,
@@ -400,19 +408,16 @@
       },
     },
     {
-      // A tavern brawl: bugs from every stage, and the King Crab as its boss for now.
+      // Tavern bugs, and the King Crab as its boss for now.
       name: 'THE TAVERN', boss: 'kingcrab', bossHp: 520, diff: 24, ambient: 'tavern',
-      cast: [['brute', 84, 0], ['crab', 122, 0], ['spitter', 158, 0], ['moth', 106, 28]],
+      cast: [['slug', 84, 0], ['roach', 122, 0], ['weevil', 158, 0], ['barfly', 106, 28]],
       roster: {
-        old: [0.25, 0.05],
+        old: [0.2, 0.05],
         fresh: [
-          { type: 'crab', from: 1, w: 0.8 },
-          { type: 'spitter', from: 1, w: 0.6 },
-          { type: 'ant', from: 1, w: 0.4 },
-          { type: 'hopper', from: 2, w: 0.6 },
-          { type: 'moth', from: 2, w: 0.6 },
-          { type: 'beetle', from: 3, w: 0.6 },
-          { type: 'mantis', from: 4, w: 0.5 },
+          { type: 'roach', from: 1, w: 0.9 },
+          { type: 'barfly', from: 1, w: 0.7 },
+          { type: 'slug', from: 2, w: 0.6 },
+          { type: 'weevil', from: 3, w: 0.6 },
         ],
       },
       // planks: a wooden floor of boards (buildFloor) in the tiles' colours, with a rug in the middle.
@@ -1396,6 +1401,7 @@
   let fallKind = null; // what falls on this stage: 'branch', 'glass' or null
   let glass = []; // broken glass on the floor: { x, y, t, shards: [[dx, dy, len, dir]] }
   let drips = []; // drops falling: { x, y, t }
+  let aleTrail = []; // an ale slug's trail of beer: { x, y, t } (updateSlug)
   let dripT = Infinity; // seconds to the next drop, or Infinity on a stage without them
   let branches = []; // falling: { x, y, t }
   let branchT = 0; // seconds to the next branch, or Infinity on a stage without them
@@ -1473,6 +1479,7 @@
     branchT = fallKind ? 3 + Math.random() * 2 : Infinity;
     glass = [];
     drips = [];
+    aleTrail = [];
     dripT = hz.drips ? 2 + Math.random() * 2 : Infinity;
     eggs = (hz.eggs || []).map(([x, y]) => ({
       x, y, egg: true, hp: EGG_HP, mode: 'idle', t: EGG_IDLE[0] + Math.random() * (EGG_IDLE[1] - EGG_IDLE[0]), flash: 0, shake: 0,
@@ -1765,6 +1772,14 @@
       hurtPlayer();
       if (state !== 'play') return;
     }
+    // An ale slug's trail dries up after ALE_LIFE; a hero who steps in it gets drunk.
+    for (let i = aleTrail.length - 1; i >= 0; i--) {
+      if ((aleTrail[i].t += dt) > ALE_LIFE) aleTrail.splice(i, 1);
+    }
+    if (canHurt() && aleTrail.some((a) => Math.hypot(a.x - p.x, a.y - p.y - 4) < ALE_R + 2)) {
+      if (!(p.drunk > 0)) sfx.drunk();
+      p.drunk = Math.max(p.drunk, ALE_DRUNK);
+    }
     // Drops of drink fall only while a wave is on, like branches and mugs.
     if ((toSpawn > 0 || enemies.length > 0) && (dripT -= dt) <= 0) {
       dripT = between(DRIP_GAP);
@@ -2021,6 +2036,18 @@
   // On the floor: glinting shards of broken glass, fading before they go, and the
   // blinking ring where a drop of drink is about to land.
   function drawGlassAndDrips() {
+    // An ale slug's trail: amber blobs that shrink as they dry.
+    for (const a of aleTrail) {
+      const k = 1 - a.t / ALE_LIFE;
+      ctx.fillStyle = SPILL;
+      ctx.globalAlpha = 0.35 + 0.45 * k;
+      fillDisc(a.x, a.y, Math.max(1, Math.round(ALE_R * Math.min(1, k * 2))));
+      if (Math.floor(clock * 2 + a.x) % 7 === 0) {
+        ctx.fillStyle = PAL.y;
+        ctx.fillRect(Math.round(a.x) - 1, Math.round(a.y) - 1, 1, 1);
+      }
+    }
+    ctx.globalAlpha = 1;
     for (const g of glass) {
       const left = GLASS_LIFE - g.t;
       if (left < 1.5 && Math.floor(left * 10) % 2 === 0) continue; // blinks out
@@ -2059,6 +2086,14 @@
     }
     const img = fallKind === 'glass' ? SPR.mug : SPR.branch;
     for (const b of branches) {
+      if (b.from) {
+        // A thrown mug: an arc from the weevil to its target, tumbling.
+        const f = (b.t - b.t0) / (BRANCH_WARN - b.t0);
+        const x = b.from.x + (b.x - b.from.x) * f;
+        const y = b.from.y + (b.y - b.from.y) * f - Math.sin(Math.PI * f) * 46;
+        drawSprite(SPR.mug, x - 5, y - 9, Math.floor(f * 6) % 2 === 1);
+        continue;
+      }
       const f = (b.t - (BRANCH_WARN - BRANCH_FALL)) / BRANCH_FALL;
       if (f < 0) continue;
       const drop = Math.round((1 - f * f) * 120);
@@ -5005,9 +5040,85 @@
     keepInside(e);
   }
 
+  // Barfly: flies at the hero in drunken loops, the heading swinging by BARFLY_WEAVE.
+  const BARFLY_WEAVE = 1.2;
+  function updateBarfly(e, dt) {
+    if (e.ph === undefined) e.ph = Math.random() * 6.3;
+    const a = chaseAngle(e, dt, Math.sin(e.t * 3.2 + e.ph) * BARFLY_WEAVE + Math.sin(e.t * 7.1) * 0.3);
+    const s = e.speed * (0.7 + 0.4 * Math.sin(e.t * 2.3 + e.ph));
+    moveBug(e, Math.cos(a) * s, Math.sin(a) * s, dt);
+    keepInside(e);
+  }
+
+  // Ale slug: crawls at the hero, dropping a blob of beer every ALE_GAP. The trail
+  // lasts ALE_LIFE, and a hero who steps in it is drunk for at least ALE_DRUNK.
+  const ALE_GAP = 0.22;
+  const ALE_LIFE = 4;
+  const ALE_R = 4;
+  const ALE_DRUNK = 1.6;
+  function updateSlug(e, dt) {
+    const a = chaseAngle(e, dt, Math.sin(e.t * 1.5) * 0.25);
+    const s = e.speed * (0.6 + 0.6 * Math.max(0, Math.sin(e.t * 4))); // it crawls in heaves
+    moveBug(e, Math.cos(a) * s, Math.sin(a) * s, dt);
+    keepInside(e);
+    if (e.inside && (e.trailT = (e.trailT || 0) - dt) <= 0) {
+      e.trailT = ALE_GAP;
+      aleTrail.push({ x: e.x, y: e.y + 3, t: 0 });
+    }
+  }
+
+  // Tapster weevil: keeps between TOSS_NEAR and TOSS_FAR, circling, and every
+  // TOSS_GAP winds up and throws a mug that lands where the hero stands after
+  // TOSS_FLIGHT. The mug is a falling mug like the stage's (branches, with `from`),
+  // so it shatters into glass and hits bugs too.
+  const TOSS_NEAR = 60;
+  const TOSS_FAR = 115;
+  const TOSS_GAP = [2.4, 3.8];
+  const TOSS_WIND = 0.5;
+  const TOSS_FLIGHT = 0.9;
+  function updateWeevil(e, dt) {
+    const p = player;
+    const dx = p.x - e.x;
+    const dy = p.y - e.y;
+    const d = Math.hypot(dx, dy) || 1;
+    if (!e.mode) {
+      e.mode = 'walk';
+      e.mt = between(TOSS_GAP);
+      e.side = Math.random() < 0.5 ? -1 : 1;
+    }
+    e.mt -= dt;
+    let vx = 0;
+    let vy = 0;
+    if (e.mode === 'walk') {
+      const a = chaseAngle(e, dt);
+      const k = d > TOSS_FAR ? 1 : d < TOSS_NEAR ? -1 : 0;
+      vx = Math.cos(a) * e.speed * k + (-dy / d) * e.side * e.speed * 0.6;
+      vy = Math.sin(a) * e.speed * k + (dx / d) * e.side * e.speed * 0.6;
+      if (e.mt <= 0 && e.inside && onScreen(e) && d < TOSS_FAR + 40) {
+        e.mode = 'wind';
+        e.mt = TOSS_WIND;
+      }
+    } else if (e.mode === 'wind') {
+      e.flash = Math.floor(e.mt * 16) % 2 ? 0.05 : 0;
+      if (e.mt <= 0) {
+        const t0 = BRANCH_WARN - TOSS_FLIGHT;
+        const x = Math.min(WORLD_W - WALL - 8, Math.max(WALL + 8, p.x));
+        const y = Math.min(WORLD_H - WALL - 8, Math.max(WALL + 12, p.y + 4));
+        branches.push({ x, y, t: t0, t0, from: { x: e.x, y: e.y - 6 } });
+        sfx.mugFall();
+        e.mode = 'walk';
+        e.mt = between(TOSS_GAP);
+        e.side = -e.side;
+      }
+    }
+    moveBug(e, vx, vy, dt);
+    keepInside(e);
+  }
+
   const FOREST_AI = {
     skitter: updateSkitter, charge: updateBeetle, swoop: updateMoth, mantis: updateMantis,
     crab: updateCrab, burrow: updateWorm, drift: updateJelly,
+    weave: updateBarfly, slug: updateSlug, toss: updateWeevil,
   };
 
   function fireRing(e, n, offset) {
