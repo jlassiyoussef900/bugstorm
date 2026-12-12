@@ -237,8 +237,9 @@ A giant toadstool beetle that rules the Toxic Mire. It has 345 health, much more
 - **Spore spiral:** a rotating stream of spores. Keep moving around it to slip between them.
 - **Toxic lobs:** globs arc through the air toward you. Dotted green circles show where they'll land, and each leaves a **toxic pool** that hurts while you stand in it for a few seconds.
 - **Burrow:** it sinks underground, where bullets can't reach it, and an orange marker hunts you. When the marker turns red it has locked, so get out before the King erupts with a ring of spores.
+- **Fungal fissure:** it stamps and three lines of cracks race across the ground toward you in a fan, each crack bursting into a mushroom a moment after it opens. Step out of the lines' path, or between them, before the mushrooms reach you. A line stops at a wall or a block.
 
-Below half health its cap turns orange and it gets faster, with a two-armed spiral and more globs. Beating it is worth 800 points, 30 to 35 gold and 3 to 4 gems.
+Below half health its cap turns orange and it gets faster, with a two-armed spiral, more globs and five fissure lines. Beating it is worth 800 points, 30 to 35 gold and 3 to 4 gems.
 
 ### Stage 3 boss: the Spider Matriarch
 
