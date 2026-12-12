@@ -411,6 +411,31 @@ const MATRIARCH = [
 // Enraged: the hourglass glows yellow and her body turns blood red.
 const MATRIARCH_RAGE = MATRIARCH.map((f) => f.map((row) => row.replace(/r/g, 'y').replace(/p/g, 'r')));
 
+// King Crab (stage 4 boss): a huge crowned crab with its claws raised. The
+// second frame closes the claws and steps the legs.
+const KING_CRAB_HALF = [
+  '.kkk.......ky',
+  'koook....kkyy',
+  'kokkok..kwkyy',
+  'kok..ok.kkkkk',
+  'kook.okkkoooo',
+  '.koookkoooooo',
+  '..kkkoooorooo',
+  '....kooooooyo',
+  '...koryoooooo',
+  '..kkooooookkk',
+  '.k.koooooooww',
+  'k.k.kkkkkkkkk',
+  '.k.k.k.k.....',
+  'k.k.k.k......',
+];
+const KING_CRAB = [
+  mirror(KING_CRAB_HALF),
+  mirror(KING_CRAB_HALF.map((row, i) => (i === 3 ? 'kooook.kkkkkk' : i === 12 ? 'k.k.k.k......' : i === 13 ? '.k.k.k.k.....' : row))),
+];
+// Enraged: the shell glows red and its spots turn orange.
+const KING_CRAB_RAGE = KING_CRAB.map((f) => f.map((row) => row.replace(/o/g, '#').replace(/r/g, 'o').replace(/#/g, 'r')));
+
 const MOTH = MOTH_HALF.map(mirror);
 const MANTIS = [
   mirror([...MANTIS_HALF, '..kD.k', '.kk..k']),
@@ -645,6 +670,8 @@ const SPR = {
   sporeRage: makeEnemy(SPORE_RAGE),
   matriarch: makeEnemy(MATRIARCH),
   matriarchRage: makeEnemy(MATRIARCH_RAGE),
+  kingCrab: makeEnemy(KING_CRAB),
+  kingCrabRage: makeEnemy(KING_CRAB_RAGE),
   heart: makeSprite(HEART),
   heartEmpty: makeSprite(HEART.map((r) => r.replace(/r/g, 'D'))),
 };
