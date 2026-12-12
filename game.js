@@ -23,6 +23,9 @@
 
   // ------------------------------------------------------------- tuning
   const PLAYER_SPEED = 75;
+  // Bugs get 3% faster per level (wave plus the stage's diff), up to this much, so
+  // most stay slower than the hero even on the late stages.
+  const SPEED_SCALE_MAX = 0.25;
   const PLAYER_RADIUS = 4;
   const MAX_ENEMIES = 50;
   const PICKUP_LIFE = 10; // seconds an orb stays on the floor
@@ -110,13 +113,13 @@
     // Floats over blocks and waves in slow pulses, and lets go rings of stingers.
     jelly: { spr: SPR.jelly, hp: 3, speed: 26, r: 5, score: 30, color: PAL.v, fps: 3, gold: [0.5, 1, 2], gem: [0.025, 1, 1], ai: 'drift', flying: true },
     // Tavern bugs. Cockroaches are plain chasers that scuttle in three at a time.
-    roach: { spr: SPR.roach, hp: 2, speed: 78, r: 4, score: 10, color: PAL.n, fps: 14, gold: [0.25, 1, 1], gem: [0.005, 1, 1], pack: 3 },
+    roach: { spr: SPR.roach, hp: 2, speed: 52, r: 4, score: 10, color: PAL.n, fps: 14, gold: [0.25, 1, 1], gem: [0.005, 1, 1], pack: 3 },
     // Flies in drunken loops toward the hero, over the furniture.
-    barfly: { spr: SPR.barfly, hp: 2, speed: 58, r: 5, score: 20, color: PAL.l, fps: 12, gold: [0.4, 1, 2], gem: [0.02, 1, 1], ai: 'weave', flying: true },
+    barfly: { spr: SPR.barfly, hp: 2, speed: 40, r: 5, score: 20, color: PAL.l, fps: 12, gold: [0.4, 1, 2], gem: [0.02, 1, 1], ai: 'weave', flying: true },
     // Slow and tough, and leaves a trail of beer that makes the hero drunk.
-    slug: { spr: SPR.slug, hp: 9, speed: 20, r: 6, score: 35, color: PAL.y, fps: 3, gold: [0.7, 1, 3], gem: [0.03, 1, 1], ai: 'slug', mass: 2, kb: 0.5 },
+    slug: { spr: SPR.slug, hp: 9, speed: 17, r: 6, score: 35, color: PAL.y, fps: 3, gold: [0.7, 1, 3], gem: [0.03, 1, 1], ai: 'slug', mass: 2, kb: 0.5 },
     // Keeps its distance and throws mugs that land where the hero stood.
-    weevil: { spr: SPR.weevil, hp: 4, speed: 30, r: 5, score: 35, color: PAL.r, fps: 6, gold: [0.6, 1, 2], gem: [0.03, 1, 1], ai: 'toss' },
+    weevil: { spr: SPR.weevil, hp: 4, speed: 26, r: 5, score: 35, color: PAL.r, fps: 6, gold: [0.6, 1, 2], gem: [0.03, 1, 1], ai: 'toss' },
     // A boss's hp comes from its stage (bossHp), not from here.
     queen: {
       spr: SPR.queen, rage: SPR.queenRage, hp: 150, speed: 18, r: 12, score: 500, color: PAL.p, fps: 4,
@@ -2945,7 +2948,7 @@
     const e = {
       type, x, y,
       hp: type.hp, maxHp: type.hp,
-      speed: type.speed * (1 + Math.min(0.5, level() * 0.03)),
+      speed: type.speed * (1 + Math.min(SPEED_SCALE_MAX, level() * 0.03)),
       t: Math.random() * 10,
       flash: 0, kx: 0, ky: 0,
     };
