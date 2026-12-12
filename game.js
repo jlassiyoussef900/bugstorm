@@ -399,6 +399,40 @@
         sea: { y: 54 },
       },
     },
+    {
+      // A tavern brawl: bugs from every stage, and the King Crab as its boss for now.
+      name: 'THE TAVERN', boss: 'kingcrab', bossHp: 520, diff: 24, ambient: 'tavern',
+      cast: [['brute', 84, 0], ['crab', 122, 0], ['spitter', 158, 0], ['moth', 106, 28]],
+      roster: {
+        old: [0.25, 0.05],
+        fresh: [
+          { type: 'crab', from: 1, w: 0.8 },
+          { type: 'spitter', from: 1, w: 0.6 },
+          { type: 'ant', from: 1, w: 0.4 },
+          { type: 'hopper', from: 2, w: 0.6 },
+          { type: 'moth', from: 2, w: 0.6 },
+          { type: 'beetle', from: 3, w: 0.6 },
+          { type: 'mantis', from: 4, w: 0.5 },
+        ],
+      },
+      // planks: a wooden floor of boards (buildFloor) in the tiles' colours, with a rug in the middle.
+      theme: { planks: true, tiles: ['#6b4428', '#704a2c', '#674026', '#73492b'], line: '#4a2d18', speck: '#a8a0a0', wall: '#24150b', edge: '#b07a42',
+        rug: { x: 232, y: 128, w: 176, h: 104, base: '#7a2230', border: '#c89a3a', pattern: '#4a1420' },
+        // tavern: blocks are kegs, tables, benches and the bar counter (drawTavern).
+        rock: { tavern: true, top: '#9a6a3c', side: '#5a3820', hi: '#c08a52', dark: '#3a2414', speck: '#d8c070', hoop: '#7a7a84' } },
+      // Two bar counters along the back, tables with benches, and kegs; the rug in the middle stays clear.
+      obstacles: [
+        [4, 2, 10, 1], [26, 2, 10, 1],
+        [7, 7, 2, 2], [31, 7, 2, 2], [7, 14, 2, 2], [31, 14, 2, 2], [14, 17, 2, 2], [24, 17, 2, 2],
+        [6, 10, 4, 1], [30, 10, 4, 1],
+        [2, 5, 1, 1], [37, 5, 1, 1], [2, 16, 1, 1], [37, 16, 1, 1], [19, 2, 1, 1], [20, 2, 1, 1],
+      ],
+      // Where the lanterns hang (world pixels): the tavern ambience lights the floor under them.
+      lights: [[128, 128], [512, 128], [128, 240], [512, 240], [240, 290], [400, 290], [144, 52], [496, 52], [320, 180]],
+      // Beer mugs fall and shatter (leaving glass), and drops of strong drink fall
+      // that leave the hero drunk, with the controls turned round, for a moment.
+      hazards: { falls: 'glass', drips: true },
+    },
   ];
 
   // heal restores a heart; the others are timed power-ups kept in player.buffs.
@@ -656,6 +690,19 @@
       tone('sawtooth', 90, 130, 0.25, 0.03);
       tone('sawtooth', 130, 70, 0.3, 0.03, 0.28);
     },
+    mugFall: () => tone('triangle', 1600, 700, 0.3, 0.03),
+    shatter: () => {
+      tone('square', 2400, 1800, 0.05, 0.04);
+      tone('square', 3100, 2000, 0.06, 0.03, 0.04);
+      tone('square', 2700, 1500, 0.08, 0.03, 0.09);
+      tone('sawtooth', 300, 80, 0.15, 0.05);
+    },
+    drip: () => tone('triangle', 900, 300, 0.08, 0.03),
+    drunk: () => {
+      tone('triangle', 400, 250, 0.25, 0.05);
+      tone('triangle', 250, 420, 0.3, 0.05, 0.22);
+      tone('triangle', 420, 200, 0.35, 0.05, 0.5);
+    },
     crash: () => {
       tone('sawtooth', 200, 40, 0.35, 0.09);
       tone('square', 900, 200, 0.12, 0.04, 0.02);
@@ -772,10 +819,12 @@
 
   // Random tiles in the stage's colours, rebuilt whenever the stage changes.
   const floor = offscreen();
+  let lobbyStrip = null; // the lobby's floor strip, when it differs from the floor's (a rug)
   function buildFloor(theme) {
     const g = floor.getContext('2d');
     const tiles = theme.tiles;
-    for (let ty = 0; ty < WORLD_H; ty += 16) {
+    if (theme.planks) buildPlanks(g, theme);
+    for (let ty = 0; ty < WORLD_H && !theme.planks; ty += 16) {
       for (let tx = 0; tx < WORLD_W; tx += 16) {
         g.fillStyle = tiles[Math.floor(Math.random() * tiles.length)];
         g.fillRect(tx, ty, 16, 16);
@@ -799,6 +848,16 @@
     }
     if (theme.tufts) scatterTufts(g, theme.tufts);
     if (theme.shore) scatterShore(g, theme.shore);
+    // The lobby scrolls a strip of the floor that wraps round, which would cut the
+    // rug in two, so it keeps a copy taken before the rug is laid.
+    lobbyStrip = null;
+    if (theme.rug) {
+      lobbyStrip = document.createElement('canvas');
+      lobbyStrip.width = W;
+      lobbyStrip.height = H;
+      lobbyStrip.getContext('2d').drawImage(floor, 16, 96, W, H, 0, 0, W, H);
+      drawRug(g, theme.rug);
+    }
     // Wall around the arena, with a lit inner edge so the border reads clearly.
     g.fillStyle = theme.wall;
     g.fillRect(0, 0, WORLD_W, WALL);
@@ -840,6 +899,70 @@
       g.fillRect(x, y + 1, 1, 1);
       g.fillStyle = PAL.y;
       g.fillRect(x, y, 1, 1);
+    }
+  }
+
+  // A wooden floor: rows of boards 8 pixels wide, each row cut into boards of
+  // random length, with grain, a nail at each end and now and then a knot.
+  function buildPlanks(g, theme) {
+    const pick = (a) => a[Math.floor(Math.random() * a.length)];
+    for (let y = 0; y < WORLD_H; y += 8) {
+      let x = -Math.floor(Math.random() * 40);
+      while (x < WORLD_W) {
+        const len = 32 + Math.floor(Math.random() * 56);
+        g.fillStyle = pick(theme.tiles);
+        g.fillRect(x, y, len, 8);
+        g.fillStyle = theme.line; // the gaps between boards
+        g.fillRect(x, y, len, 1);
+        g.fillRect(x, y, 1, 8);
+        for (let i = 0; i < len / 10; i++) {
+          g.fillRect(x + 2 + Math.floor(Math.random() * (len - 6)), y + 2 + Math.floor(Math.random() * 5), 2 + Math.floor(Math.random() * 5), 1);
+        }
+        g.fillStyle = theme.speck; // nails
+        g.fillRect(x + 2, y + 3, 1, 1);
+        g.fillRect(x + len - 3, y + 3, 1, 1);
+        if (Math.random() < 0.15) {
+          g.fillStyle = theme.line; // a knot
+          const kx = x + 6 + Math.floor(Math.random() * (len - 12));
+          g.fillRect(kx, y + 3, 3, 2);
+          g.fillRect(kx + 1, y + 2, 1, 4);
+        }
+        x += len;
+      }
+    }
+  }
+
+  // A woven rug: a border band in gold, the field in red, and a row of diamonds.
+  function drawRug(g, r) {
+    g.fillStyle = 'rgba(0,0,0,0.3)';
+    g.fillRect(r.x + 2, r.y + 2, r.w, r.h);
+    g.fillStyle = r.border;
+    g.fillRect(r.x, r.y, r.w, r.h);
+    g.fillStyle = r.base;
+    g.fillRect(r.x + 4, r.y + 4, r.w - 8, r.h - 8);
+    g.fillStyle = r.pattern;
+    g.fillRect(r.x + 7, r.y + 7, r.w - 14, 1);
+    g.fillRect(r.x + 7, r.y + r.h - 8, r.w - 14, 1);
+    g.fillRect(r.x + 7, r.y + 7, 1, r.h - 14);
+    g.fillRect(r.x + r.w - 8, r.y + 7, 1, r.h - 14);
+    // A row of diamonds down the middle, gold round a red heart.
+    const cy = r.y + Math.floor(r.h / 2);
+    for (let x = r.x + 20; x <= r.x + r.w - 20; x += 17) {
+      for (let k = -5; k <= 5; k++) {
+        const half = 5 - Math.abs(k);
+        g.fillStyle = r.border;
+        g.fillRect(x - half, cy + k, half * 2 + 1, 1);
+        if (half > 2) {
+          g.fillStyle = r.pattern;
+          g.fillRect(x - half + 2, cy + k, half * 2 - 3, 1);
+        }
+      }
+    }
+    // Fringe on the short ends.
+    g.fillStyle = r.border;
+    for (let y = r.y + 2; y < r.y + r.h - 2; y += 3) {
+      g.fillRect(r.x - 3, y, 3, 1);
+      g.fillRect(r.x + r.w, y, 3, 1);
     }
   }
 
@@ -1011,6 +1134,108 @@
     }
   }
 
+  // Tavern furniture. A single tile is a keg standing on end (its lid, hoops round
+  // its staves); a long block is a bench, or the bar counter with bottles on it
+  // when it is very long; anything else is a table with a mug and a candle on it.
+  function drawTavern(g, w, top, rock) {
+    const R = OBSTACLE_RISE;
+    if (w === 16 && top === 16) {
+      g.clearRect(0, 0, w, top + R);
+      g.fillStyle = PAL.k; // outline: the lid's rim and the body under it
+      discOn(g, 7.5, 8, 8);
+      g.fillRect(0, 8, w, top + R - 9);
+      g.fillRect(1, top + R - 1, w - 2, 1);
+      g.fillStyle = rock.side;
+      g.fillRect(1, 8, w - 2, top + R - 9);
+      discOn(g, 7.5, 8, 7);
+      g.fillStyle = rock.top;
+      discOn(g, 7.5, 8, 6);
+      g.fillStyle = rock.hoop; // the hoop round the lid
+      for (let a = 0; a < 6.28; a += 0.2) g.fillRect(Math.round(7.5 + Math.cos(a) * 6.5), Math.round(8 + Math.sin(a) * 6.5), 1, 1);
+      g.fillStyle = rock.dark; // lid boards and the bung
+      g.fillRect(3, 6, 10, 1);
+      g.fillRect(3, 10, 10, 1);
+      g.fillRect(7, 7, 2, 2);
+      g.fillStyle = rock.dark; // staves down the front, with two hoops
+      for (let x = 3; x < w - 2; x += 3) g.fillRect(x, top + 1, 1, R - 2);
+      g.fillStyle = rock.hoop;
+      g.fillRect(1, top + 1, w - 2, 1);
+      g.fillRect(1, top + R - 3, w - 2, 1);
+      return;
+    }
+    const long = w >= top * 3 || top >= w * 3;
+    const across = w >= top;
+    // The top: boards running the long way, lit on the back and left edges.
+    g.fillStyle = rock.top;
+    g.fillRect(1, 1, w - 2, top - 1);
+    g.fillStyle = rock.dark;
+    if (across) for (let y = 6; y < top - 1; y += 5) g.fillRect(1, y, w - 2, 1);
+    else for (let x = 6; x < w - 1; x += 5) g.fillRect(x, 1, 1, top - 1);
+    g.fillStyle = rock.side; // grain
+    for (let i = 0; i < (w * top) / 40; i++) {
+      const x = 2 + Math.floor(Math.random() * (w - 6));
+      const y = 2 + Math.floor(Math.random() * (top - 4));
+      if (across) g.fillRect(x, y, 2 + Math.floor(Math.random() * 3), 1);
+      else g.fillRect(x, y, 1, 2 + Math.floor(Math.random() * 3));
+    }
+    g.fillStyle = rock.hi;
+    g.fillRect(1, 1, w - 2, 1);
+    g.fillRect(1, 1, 1, top - 1);
+    // The front: an apron under the edge of the top; a table's legs stand below it.
+    g.fillStyle = rock.side;
+    g.fillRect(1, top, w - 2, long ? R - 1 : 3);
+    g.fillStyle = PAL.k;
+    g.fillRect(1, top, w - 2, 1);
+    if (!long) {
+      g.fillStyle = 'rgba(0,0,0,0.55)'; // the dark under the table, between its legs
+      g.fillRect(1, top + 3, w - 2, R - 4);
+      g.fillStyle = rock.side;
+      g.fillRect(2, top + 3, 2, R - 4);
+      g.fillRect(w - 4, top + 3, 2, R - 4);
+    } else {
+      g.fillStyle = rock.dark; // panels down the counter or bench
+      for (let x = 8; x < w - 4; x += 16) g.fillRect(x, top + 2, 1, R - 3);
+    }
+    if (long && w >= 128) {
+      // The bar counter: a row of bottles and the odd mug along it.
+      const bottles = ['#2f7a3a', '#9a5a1e', '#7a1e2e', '#2a4a8a'];
+      for (let x = 5; x < w - 6; x += 7 + Math.floor(Math.random() * 6)) {
+        if (Math.random() < 0.25) {
+          g.fillStyle = PAL.w; // a mug of beer
+          g.fillRect(x, 4, 4, 1);
+          g.fillStyle = PAL.y;
+          g.fillRect(x, 5, 4, 4);
+          g.fillStyle = PAL.k;
+          g.fillRect(x + 4, 6, 1, 2);
+          continue;
+        }
+        g.fillStyle = PAL.k;
+        g.fillRect(x, 3, 3, 8);
+        g.fillStyle = bottles[Math.floor(Math.random() * bottles.length)];
+        g.fillRect(x, 6, 3, 5);
+        g.fillRect(x + 1, 3, 1, 3);
+        g.fillStyle = PAL.w; // a glint
+        g.fillRect(x, 7, 1, 2);
+      }
+    } else if (!long) {
+      // A table: a mug of beer and a candle.
+      const mx = 4 + Math.floor(Math.random() * (w - 14));
+      g.fillStyle = PAL.w;
+      g.fillRect(mx, 5, 4, 1);
+      g.fillStyle = PAL.y;
+      g.fillRect(mx, 6, 4, 4);
+      g.fillStyle = PAL.k;
+      g.fillRect(mx + 4, 7, 1, 2);
+      const cx = w - 7 - Math.floor(Math.random() * 6);
+      g.fillStyle = PAL.w;
+      g.fillRect(cx, top - 9, 2, 4);
+      g.fillStyle = PAL.y;
+      g.fillRect(cx, top - 11, 2, 2);
+      g.fillStyle = PAL.o;
+      g.fillRect(cx, top - 10, 1, 1);
+    }
+  }
+
   // Barnacles and a fringe of seaweed on a beach rock.
   function barnacles(g, w, top, pal) {
     for (let i = 0; i < Math.max(3, (w * top) / 60); i++) {
@@ -1040,6 +1265,11 @@
       g.fillRect(0, 0, o.w, c.height);
       if (rock.wood) {
         drawWood(g, o.w, top, rock);
+        o.img = c;
+        return o;
+      }
+      if (rock.tavern) {
+        drawTavern(g, o.w, top, rock);
         o.img = c;
         return o;
       }
@@ -1148,6 +1378,25 @@
   const BRANCH_DMG = 4;
   const BRANCH_SPREAD = 50; // how far from the hero a branch can be aimed
   let webs = [];
+  // In the Tavern beer mugs fall instead (falls: 'glass'), on the same timing but
+  // every MUG_GAP, and each leaves a patch of broken glass that hurts the hero who
+  // steps in it for GLASS_LIFE. Drops of strong drink fall near the hero every
+  // DRIP_GAP: after DRIP_WARN, one that lands within DRIP_R of the hero's feet
+  // leaves him drunk for DRUNK_TIME, with his movement turned round.
+  const MUG_GAP = [2.2, 4.2];
+  const GLASS_LIFE = 9;
+  const GLASS_R = 11;
+  const DRIP_GAP = [2.5, 4.5];
+  const DRIP_WARN = 1.1;
+  const DRIP_R = 10;
+  const DRIP_SPREAD = 44;
+  const DRUNK_TIME = 3.5;
+  const SPILL = '#d89a2a'; // beer and spirits spilt on the boards
+
+  let fallKind = null; // what falls on this stage: 'branch', 'glass' or null
+  let glass = []; // broken glass on the floor: { x, y, t, shards: [[dx, dy, len, dir]] }
+  let drips = []; // drops falling: { x, y, t }
+  let dripT = Infinity; // seconds to the next drop, or Infinity on a stage without them
   let branches = []; // falling: { x, y, t }
   let branchT = 0; // seconds to the next branch, or Infinity on a stage without them
   // The sea (the Beach) covers the top of the arena down to a wavy shore line near
@@ -1220,7 +1469,11 @@
     vents = (hz.vents || []).map(([x, y]) => ({ x, y, mode: 'idle', t: 2 + Math.random() * 6, hit: false }));
     webs = (hz.webs || []).map(([x, y, rad]) => ({ x, y, r: rad, spokes: webSpokes() }));
     branches = [];
-    branchT = hz.branches ? 3 + Math.random() * 2 : Infinity;
+    fallKind = hz.falls || (hz.branches ? 'branch' : null);
+    branchT = fallKind ? 3 + Math.random() * 2 : Infinity;
+    glass = [];
+    drips = [];
+    dripT = hz.drips ? 2 + Math.random() * 2 : Infinity;
     eggs = (hz.eggs || []).map(([x, y]) => ({
       x, y, egg: true, hp: EGG_HP, mode: 'idle', t: EGG_IDLE[0] + Math.random() * (EGG_IDLE[1] - EGG_IDLE[0]), flash: 0, shake: 0,
     }));
@@ -1312,9 +1565,54 @@
       if (obstacles.some((o) => pushOut(o, x, y, 8))) continue;
       if (branches.some((b) => Math.hypot(b.x - x, b.y - y) < BRANCH_R * 2)) continue;
       branches.push({ x, y, t: 0 });
-      sfx.creak();
+      if (fallKind === 'glass') sfx.mugFall();
+      else sfx.creak();
       return;
     }
+  }
+
+  // A splash of drink soaks into the boards, a ragged blot on the decals.
+  function spill(x, y, r) {
+    decalCtx.fillStyle = SPILL;
+    decalCtx.globalAlpha = 0.45;
+    discOn(decalCtx, x, y, Math.round(r * 0.6));
+    for (let i = 0; i < 6; i++) {
+      const a = Math.random() * Math.PI * 2;
+      discOn(decalCtx, x + Math.cos(a) * r * 0.6, y + Math.sin(a) * r * 0.45, 1 + Math.floor(Math.random() * 3));
+    }
+    decalCtx.globalAlpha = 1;
+  }
+
+  // Aims a drop of drink near the hero, now and then right at him.
+  function dropDrip() {
+    const p = player;
+    for (let tries = 0; tries < 12; tries++) {
+      const spread = Math.random() < 0.4 ? 6 : DRIP_SPREAD;
+      const x = Math.min(WORLD_W - WALL - 8, Math.max(WALL + 8, p.x + (Math.random() - 0.5) * 2 * spread));
+      const y = Math.min(WORLD_H - WALL - 8, Math.max(WALL + 12, p.y + 4 + (Math.random() - 0.5) * 2 * spread));
+      if (obstacles.some((o) => pushOut(o, x, y, 4))) continue;
+      drips.push({ x, y, t: 0 });
+      return;
+    }
+  }
+
+  // The drop lands: a splash, and a hero standing under it is left drunk.
+  function dripLand(d) {
+    burst(d.x, d.y, SPILL, 8, 60);
+    burst(d.x, d.y, PAL.y, 4, 40);
+    spill(d.x, d.y, 5);
+    const p = player;
+    if (canHurt() && Math.hypot(p.x - d.x, p.y + 4 - d.y) < DRIP_R) {
+      if (!(p.drunk > 0)) sfx.drunk();
+      p.drunk = DRUNK_TIME;
+      burst(p.x, p.y - 8, PAL.y, 10, 50);
+    } else if (Math.hypot(p.x - d.x, p.y - d.y) < 160) {
+      sfx.drip();
+    }
+  }
+
+  function inGlass(x, y) {
+    return glass.some((g) => Math.hypot(x - g.x, (y - g.y) * 1.3) < GLASS_R);
   }
 
   // The branch lands: bugs, barrels and egg sacs under it are hit, then the hero.
@@ -1325,19 +1623,38 @@
       if (d < BRANCH_R + e.type.r) hitEnemy(e, BRANCH_DMG, ((e.x - b.x) / (d || 1)) * 110, ((e.y - b.y) / (d || 1)) * 110);
     }
     for (const bar of barrelsNear(b.x, b.y, BRANCH_R)) hitBarrel(bar, BRANCH_DMG);
-    const leaf = STAGES[stageIdx].theme.tufts ? STAGES[stageIdx].theme.tufts.leaf : [PAL.o];
-    burst(b.x, b.y, leaf[0], 10, 90);
-    burst(b.x, b.y, leaf[1] || PAL.o, 8, 70);
-    burst(b.x, b.y, PAL.g, 8, 80);
-    // The broken branch stays on the floor and fades with the other decals.
-    const img = SPR.branch;
-    decalCtx.globalAlpha = 0.75;
-    decalCtx.drawImage(img, Math.round(b.x - img.width / 2), Math.round(b.y - img.height / 2));
-    decalCtx.globalAlpha = 1;
     const p = player;
-    if (Math.hypot(p.x - b.x, p.y - b.y) < 200) {
-      shake = Math.max(shake, 5);
-      sfx.crash();
+    if (fallKind === 'glass') {
+      // The mug shatters: foam and beer splash out, and glass is left on the floor.
+      burst(b.x, b.y, PAL.y, 10, 90);
+      burst(b.x, b.y, PAL.w, 8, 80);
+      burst(b.x, b.y, '#a8d8e8', 10, 110);
+      spill(b.x, b.y, 9);
+      const shards = [];
+      for (let i = 0; i < 12; i++) {
+        const a = Math.random() * Math.PI * 2;
+        const r = Math.sqrt(Math.random()) * (GLASS_R - 2);
+        shards.push([Math.round(Math.cos(a) * r), Math.round(Math.sin(a) * r * 0.7), 1 + Math.floor(Math.random() * 3), Math.floor(Math.random() * 3)]);
+      }
+      glass.push({ x: b.x, y: b.y, t: 0, shards });
+      if (Math.hypot(p.x - b.x, p.y - b.y) < 200) {
+        shake = Math.max(shake, 4);
+        sfx.shatter();
+      }
+    } else {
+      const leaf = STAGES[stageIdx].theme.tufts ? STAGES[stageIdx].theme.tufts.leaf : [PAL.o];
+      burst(b.x, b.y, leaf[0], 10, 90);
+      burst(b.x, b.y, leaf[1] || PAL.o, 8, 70);
+      burst(b.x, b.y, PAL.g, 8, 80);
+      // The broken branch stays on the floor and fades with the other decals.
+      const img = SPR.branch;
+      decalCtx.globalAlpha = 0.75;
+      decalCtx.drawImage(img, Math.round(b.x - img.width / 2), Math.round(b.y - img.height / 2));
+      decalCtx.globalAlpha = 1;
+      if (Math.hypot(p.x - b.x, p.y - b.y) < 200) {
+        shake = Math.max(shake, 5);
+        sfx.crash();
+      }
     }
     if (canHurt() && Math.hypot(p.x - b.x, p.y + 4 - b.y) < BRANCH_R) hurtPlayer();
   }
@@ -1440,9 +1757,28 @@
       if (state !== 'play') return;
     }
 
+    // Broken glass cuts the hero's feet; it is swept away after GLASS_LIFE.
+    for (let i = glass.length - 1; i >= 0; i--) {
+      if ((glass[i].t += dt) > GLASS_LIFE) glass.splice(i, 1);
+    }
+    if (canHurt() && inGlass(p.x, p.y + 4)) {
+      hurtPlayer();
+      if (state !== 'play') return;
+    }
+    // Drops of drink fall only while a wave is on, like branches and mugs.
+    if ((toSpawn > 0 || enemies.length > 0) && (dripT -= dt) <= 0) {
+      dripT = between(DRIP_GAP);
+      dropDrip();
+    }
+    for (let i = drips.length - 1; i >= 0; i--) {
+      if ((drips[i].t += dt) < DRIP_WARN) continue;
+      dripLand(drips[i]);
+      drips.splice(i, 1);
+    }
+
     // Branches only fall while a wave is on, so the rest between waves is safe.
     if ((toSpawn > 0 || enemies.length > 0) && (branchT -= dt) <= 0) {
-      branchT = BRANCH_GAP[0] + Math.random() * (BRANCH_GAP[1] - BRANCH_GAP[0]);
+      branchT = between(fallKind === 'glass' ? MUG_GAP : BRANCH_GAP);
       dropBranch();
     }
     for (let i = branches.length - 1; i >= 0; i--) {
@@ -1682,9 +2018,46 @@
     }
   }
 
-  // Over everything: the branch dropping out of the canopy onto its shadow.
+  // On the floor: glinting shards of broken glass, fading before they go, and the
+  // blinking ring where a drop of drink is about to land.
+  function drawGlassAndDrips() {
+    for (const g of glass) {
+      const left = GLASS_LIFE - g.t;
+      if (left < 1.5 && Math.floor(left * 10) % 2 === 0) continue; // blinks out
+      g.shards.forEach(([dx, dy, len, dir], i) => {
+        ctx.fillStyle = Math.floor(clock * 3 + i * 0.7) % 6 === 0 ? PAL.w : i % 3 ? '#a8d8e8' : '#5a8aa0';
+        const x = Math.round(g.x + dx);
+        const y = Math.round(g.y + dy);
+        if (dir === 0) ctx.fillRect(x, y, len, 1);
+        else if (dir === 1) ctx.fillRect(x, y, 1, len);
+        else for (let k = 0; k < len; k++) ctx.fillRect(x + k, y + k, 1, 1);
+      });
+    }
+    for (const d of drips) {
+      const k = d.t / DRIP_WARN;
+      ctx.fillStyle = 'rgba(0,0,0,0.3)';
+      ctx.fillRect(Math.round(d.x) - 1, Math.round(d.y), 3, 1);
+      if (Math.floor(d.t * (k > 0.6 ? 14 : 7)) % 2 === 0) {
+        ctx.fillStyle = SPILL;
+        dotRing(d.x, d.y, DRIP_R, 12);
+      }
+    }
+  }
+
+  // Over everything: the branch dropping out of the canopy onto its shadow (a mug
+  // in the Tavern), and the drops of drink falling on theirs.
   function drawFallingBranches() {
-    const img = SPR.branch;
+    for (const d of drips) {
+      const f = (d.t - (DRIP_WARN - 0.25)) / 0.25;
+      if (f < 0) continue;
+      const y = Math.round(d.y - (1 - f * f) * 110);
+      ctx.fillStyle = SPILL;
+      ctx.fillRect(Math.round(d.x), y - 3, 1, 2);
+      ctx.fillRect(Math.round(d.x) - 1, y - 1, 3, 2);
+      ctx.fillStyle = PAL.y;
+      ctx.fillRect(Math.round(d.x), y - 1, 1, 1);
+    }
+    const img = fallKind === 'glass' ? SPR.mug : SPR.branch;
     for (const b of branches) {
       const f = (b.t - (BRANCH_WARN - BRANCH_FALL)) / BRANCH_FALL;
       if (f < 0) continue;
@@ -1728,7 +2101,10 @@
     forest: { motes: 30, vignette: [6, 20, 4], fog: 8 },
     // Motes are blowing sand and sea spray; fog is the shadows of passing gulls.
     beach: { motes: 44, vignette: [168, 120, 60], fog: 3 },
+    // Motes are dust in the lamplight; the lanterns are the stage's `lights`.
+    tavern: { motes: 30, vignette: [30, 12, 2], fog: 0 },
   };
+  let ambLights = []; // the Tavern's lanterns, in world pixels
   // A gull's shadow, wings up and wings level, drawn at 2x.
   const GULL = [
     ['x.........x', '.x.......x.', '..xx...xx..', '....x.x....', '.....x.....'],
@@ -1746,6 +2122,7 @@
 
   function buildAmbient(stage) {
     ambKind = stage.ambient || null;
+    ambLights = stage.lights || [];
     ambT = 0;
     motes = [];
     fogs = [];
@@ -1785,6 +2162,9 @@
       if (ambKind === 'hive') {
         m.y += m.v * dt; // pollen drifts down and sideways
         m.x += Math.sin(ambT * 0.8 + m.ph) * 6 * dt + 3 * dt;
+      } else if (ambKind === 'tavern') {
+        m.y += (m.v * 0.25 - 1) * dt; // dust hangs in the air, drifting slowly
+        m.x += Math.sin(ambT * 0.5 + m.ph) * 4 * dt;
       } else if (ambKind === 'beach') {
         // Sand and spray blow along the beach on the sea breeze.
         m.x += (36 + m.v * 4) * dt;
@@ -1825,6 +2205,24 @@
         const w = 14 + i * 6;
         for (let y = 0; y < H; y++) ctx.fillRect(Math.round(x0 + y * 0.45), y, w, 1);
       }
+    } else if (ambKind === 'tavern') {
+      // A dim room, lit in warm pools under the lanterns, which flicker.
+      ctx.globalAlpha = 0.16;
+      ctx.fillStyle = '#140802';
+      ctx.fillRect(0, 0, W, H);
+      ctx.fillStyle = '#ffb040';
+      ambLights.forEach(([lx, ly], i) => {
+        const x = lx - cam.x;
+        const y = ly - cam.y;
+        if (x < -60 || x > W + 60 || y < -60 || y > H + 60) return;
+        const fl = 1 + 0.12 * Math.sin(ambT * 7 + i * 2.3) + 0.06 * Math.sin(ambT * 13 + i);
+        ctx.globalAlpha = 0.05 * fl;
+        fillDisc(x, y, 50);
+        ctx.globalAlpha = 0.06 * fl;
+        fillDisc(x, y, 32);
+        ctx.globalAlpha = 0.07 * fl;
+        fillDisc(x, y, 16);
+      });
     } else if (ambKind === 'beach') {
       // Gull shadows sweep over the sand, wings beating now and then.
       ctx.fillStyle = '#000';
@@ -1899,6 +2297,12 @@
         ctx.fillStyle = lit ? PAL.w : PAL.y;
         ctx.fillRect(x, y, 1, 1);
         if (m.big) ctx.fillRect(x + 1, y, 1, 1);
+      } else if (ambKind === 'tavern') {
+        // Dust: faint, and twinkling when it drifts through the lamplight.
+        const lamp = ambLights.some(([lx, ly]) => Math.hypot(lx - cam.x - x, ly - cam.y - y) < 34);
+        ctx.globalAlpha = lamp ? (lit ? 0.95 : 0.6) : 0.25;
+        ctx.fillStyle = lamp ? '#ffe0a0' : '#c8a878';
+        ctx.fillRect(x, y, 1, 1);
       } else if (ambKind === 'beach') {
         // Grains of sand, and here and there a fleck of white spray.
         ctx.globalAlpha = m.big ? 0.8 : 0.6;
@@ -2287,6 +2691,7 @@
       buffs: { rapid: 0, spread: 0, speed: 0 }, // seconds left on each
       weapon: weaponKey,
       dash: 0, dashCd: 0, dashX: 0, dashY: 0, ghostT: 0, // dash: time left, cooldown, direction
+      drunk: 0, // seconds left with the controls turned round (the Tavern's drops of drink)
       hero: heroKey,
       dashMax: hero().cd * cdMul(), // minor skill cooldown after the COOLDOWNS stat
       charge: 0, ult: 0, lock: null, // ultimate: charge (0..ultNeed), time left, locked target
@@ -3322,8 +3727,11 @@
 
   function updatePlayer(dt) {
     const p = player;
-    const dx = (held('right') ? 1 : 0) - (held('left') ? 1 : 0);
-    const dy = (held('down') ? 1 : 0) - (held('up') ? 1 : 0);
+    // Drunk, the hero goes the opposite way to the keys (dashes too).
+    const turn = p.drunk > 0 ? -1 : 1;
+    p.drunk = Math.max(0, p.drunk - dt);
+    const dx = turn * ((held('right') ? 1 : 0) - (held('left') ? 1 : 0));
+    const dy = turn * ((held('down') ? 1 : 0) - (held('up') ? 1 : 0));
     p.moving = dx !== 0 || dy !== 0;
     // The mouse is in screen pixels; aim at the world point under it. Aim first,
     // so a dash from standing still goes where the mouse is now.
@@ -5335,6 +5743,17 @@
     drawSprite(HEROES[p.hero].body, p.x - 6, p.y - 7 + bob, flip);
     if (!aimingUp) drawGun(p);
     ctx.globalAlpha = 1;
+    if (p.drunk > 0) {
+      // Drunk: little stars and bubbles spin round the hero's head.
+      for (let i = 0; i < 3; i++) {
+        const a = clock * 5 + (i * Math.PI * 2) / 3;
+        const x = Math.round(p.x + Math.cos(a) * 7);
+        const y = Math.round(p.y - 12 + Math.sin(a) * 2);
+        ctx.fillStyle = i === 1 ? PAL.w : PAL.y;
+        ctx.fillRect(x, y - 1, 1, 3);
+        ctx.fillRect(x - 1, y, 3, 1);
+      }
+    }
   }
 
   function drawBullets() {
@@ -5488,6 +5907,7 @@
     drawBugWarnings();
     drawSporeWarnings();
     drawBranchShadows();
+    drawGlassAndDrips();
     drawObstacleShadows();
     drawShadowFreeze();
 
@@ -5867,8 +6287,11 @@
     // The floor scrolls past so the cast looks like it is running in place.
     // The 320px strip starts on a tile edge inside the walls, so it wraps seamlessly.
     const off = Math.floor((clock * LOBBY_RUN) % W);
-    ctx.drawImage(floor, 16, 96, W, H, -off, 0, W, H);
-    ctx.drawImage(floor, 16, 96, W, H, W - off, 0, W, H);
+    const src = lobbyStrip || floor;
+    const sx = lobbyStrip ? 0 : 16;
+    const sy = lobbyStrip ? 0 : 96;
+    ctx.drawImage(src, sx, sy, W, H, -off, 0, W, H);
+    ctx.drawImage(src, sx, sy, W, H, W - off, 0, W, H);
     dim(0.55);
 
     drawText(ctx, 'BUGSTORM', W / 2 + 2, 14, PAL.r, 4, 'center');
@@ -6572,6 +6995,22 @@
     }
   }
 
+  // Drunk: the screen swims, a faint copy of it wobbling over the top, tinted amber.
+  function drawDrunk() {
+    const d = player && player.drunk;
+    if (!(d > 0)) return;
+    const k = Math.min(1, d / 0.6);
+    const ox = Math.round(Math.sin(clock * 2.6) * 5 * k);
+    const oy = Math.round(Math.cos(clock * 1.9) * 3 * k);
+    ctx.globalAlpha = 0.3 * k;
+    ctx.drawImage(canvas, ox, oy);
+    ctx.globalAlpha = 0.08 * k;
+    ctx.fillStyle = SPILL;
+    ctx.fillRect(0, 0, W, H);
+    ctx.globalAlpha = 1;
+    if (Math.floor(clock * 4) % 2 === 0) drawTextShadow(ctx, 'DRUNK! CONTROLS FLIPPED', W / 2, 14, PAL.y, 1, 'center');
+  }
+
   function render() {
     ctx.setTransform(1, 0, 0, 1, 0, 0);
     ctx.clearRect(0, 0, W, H);
@@ -6594,6 +7033,7 @@
       drawWorld();
       ctx.restore();
       drawAmbient();
+      drawDrunk();
       drawHud();
       if (state === 'over') drawOver();
       if (state === 'clear') drawClear();

@@ -306,6 +306,21 @@ const JELLY_HALF = [
   ['......', '...kkk', '.kkvvv', 'kvwvvv', 'kvwvvv', 'kBvBvB', 'kkkkkk', 'v.v.v.', '.v.v.B', '.B..v.', 'B..B..'],
 ];
 
+// A beer mug that falls from the tavern's shelves and rafters, 10x10: a foam head,
+// glass glints and a handle.
+const MUG = [
+  '.wwwwww...',
+  'wwlwwwww..',
+  'kwwwwwwkkk',
+  'kywyyyyk.k',
+  'kywyyoyk.k',
+  'kyyyyyyk.k',
+  'kywyyyykkk',
+  'kyyyoyyk..',
+  'kyyyyyyk..',
+  '.kkkkkk...',
+];
+
 // A leafy branch that falls from the forest canopy, 20x11.
 const BRANCH = [
   '.............kk.....',
@@ -650,6 +665,7 @@ const SPR = {
   coin: COIN.map((f) => makeSprite(f)),
   barrel: makeSprite(BARREL),
   branch: makeSprite(BRANCH),
+  mug: makeSprite(MUG),
   eggs: makeSprite(mirror(EGGS_HALF)),
   eggsHit: makeSprite(mirror(EGGS_HALF), PAL.w),
   husk: makeSprite(mirror(HUSK_HALF)),
