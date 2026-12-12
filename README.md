@@ -104,8 +104,11 @@ The **HEROES** tab of the **CHARACTER** screen lists the heroes. Click a hero yo
 |---|---|---|---|
 | Ranger (green) | **Dash**: a burst of speed you can't be hurt during. 2.2 s cooldown. | **Lock-on**: 6 s of automatic, double-speed fire at the nearest bug. | Yours from the start |
 | Grenadier (orange) | **Grenade**: lobbed at the cursor (up to about 120 pixels away), it bursts on landing for 3 damage to every bug within 22 pixels. A blinking ring shows where it will land. 3 s cooldown. | **Big rocket**: a huge rocket fired where you aim. It blows up on the first bug, block or barrel it hits, or after about 230 pixels, for 14 damage to everything within 56 pixels. | Unlocks after your first promotion; then **2000 gold** or **30 gems** |
+| Swordsman (blue, gold visor) | **Sword wave**: a crescent of energy flies where you aim, about 115 pixels. It passes through bugs, dealing 5 damage to every one it touches, slices enemy shots out of the air and breaks barrels and egg sacs. Blocks and walls stop it. 2.4 s cooldown. | **Shadow storm**: for 4 s you fade almost out of sight and nothing can hurt you, while a storm of blades cuts every bug within 72 pixels for 2 damage every 0.3 s, ending in a 6-damage burst that throws them back. You can still move and fire. | Unlocks after your second promotion; then **3500 gold** or **50 gems** |
 
 The Grenadier has no dash, so use the grenade to clear a path instead. Both of his abilities scale with your DAMAGE stat and a damage pet, but not with your weapon's upgrades. COOLDOWNS shortens the grenade's cooldown and lowers the charge his big rocket needs, the same way it does for the Ranger's abilities. The big rocket charges like lock-on, 300 points' worth of kills.
+
+The Swordsman has no dash either: the sword wave is his answer to a crowd in front of him, and Shadow Storm gets him out of trouble, since nothing can touch him while it runs. Wade into the middle of a swarm and let the blades work. Like the Grenadier's, his abilities scale with DAMAGE and a damage pet, and COOLDOWNS shortens the wave's cooldown and the storm's charge, which is 300 points' worth of kills like the others.
 
 ### Promotion
 

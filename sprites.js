@@ -74,6 +74,11 @@ const GRENADIER_BODY = PLAYER_BODY.map((r) => r.replace(/g/g, 'o').replace(/G/g,
 GRENADIER_BODY[7] = '.kroooooork.';
 GRENADIER_BODY[8] = '.krgogogork.';
 
+// The Swordsman: blue steel armour, a gold visor and a red sash.
+const SWORDSMAN_BODY = PLAYER_BODY.map((r) => r.replace(/g/g, 'b').replace(/G/g, 'D').replace(/v/g, 'y'));
+SWORDSMAN_BODY[7] = '.kDrrbbbbDk.';
+SWORDSMAN_BODY[8] = '.kDbrrbbbDk.';
+
 // A thrown grenade, 5x5.
 const GRENADE = ['..kk.', '.kkdk', 'kgggk', 'kgGgk', '.kkk.'];
 
@@ -562,6 +567,31 @@ const ICON_ROCKET = [
   '...........',
 ];
 
+// The Swordsman's skill and ultimate, 11x9: a flying crescent, and a storm of blades.
+const ICON_SLASH = [
+  '..kkk......',
+  '...kvvk....',
+  '.....kvk...',
+  '......kwk..',
+  '......kwk..',
+  '......kwk..',
+  '.....kvk...',
+  '...kvvk....',
+  '..kkk......',
+];
+
+const ICON_SHADOW = [
+  '.k...k...k.',
+  '..kp.p.pk..',
+  '...kpwpk...',
+  '.kppkkkppk.',
+  'kpwpk.kpwpk',
+  '.kppkkkppk.',
+  '...kpwpk...',
+  '..kp.p.pk..',
+  '.k...k...k.',
+];
+
 // Gem: a cut cyan crystal whose glint slides down its face.
 const GEM = [
   ['...k...', '..kwk..', '.kwvBk.', 'kvvvBBk', '.kvBBk.', '..kBk..', '...k...'],
@@ -643,6 +673,9 @@ const SPR = {
   iconGrenade: makeSprite(ICON_GRENADE),
   iconRocket: makeSprite(ICON_ROCKET),
   grenadierBody: makeSprite(GRENADIER_BODY),
+  swordsmanBody: makeSprite(SWORDSMAN_BODY),
+  iconSlash: makeSprite(ICON_SLASH),
+  iconShadow: makeSprite(ICON_SHADOW),
   grenade: makeSprite(GRENADE),
   gun: makeSprite(GUN),
   smg: makeSprite(SMG),

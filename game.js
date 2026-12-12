@@ -233,6 +233,24 @@
   const BIG_ROCKET_R = 56;
   const BIG_ROCKET_SPEED = 190;
   const BIG_ROCKET_LIFE = 1.2; // seconds before it bursts on its own
+  // The Swordsman's abilities. The sword wave flies along the aim at
+  // SLASH_WAVE_SPEED for SLASH_WAVE_LIFE, passing through bugs and hitting each one
+  // it touches (within SLASH_WAVE_R) once for SLASH_WAVE_DMG; it cuts enemy shots
+  // and stops at blocks and walls. Shadow Storm is the ultimate: for SHADOW_TIME the
+  // hero fades almost out of sight and can't be hurt, while every SHADOW_TICK blades
+  // hit every bug within SHADOW_R for SHADOW_DMG, ending in a SHADOW_FINAL burst.
+  // Both deal damage times the hero's DAMAGE stat (and a damage pet), like the Grenadier's.
+  const SLASH_WAVE_COOLDOWN = 2.4;
+  const SLASH_WAVE_SPEED = 230;
+  const SLASH_WAVE_LIFE = 0.5;
+  const SLASH_WAVE_R = 9;
+  const SLASH_WAVE_DMG = 5;
+  const SHADOW_TIME = 4;
+  const SHADOW_TICK = 0.3;
+  const SHADOW_R = 72;
+  const SHADOW_DMG = 2;
+  const SHADOW_FINAL = 6;
+  const SHADOW_COLOR = '#c46ae0'; // a bright violet that shows on every floor
   // Heroes. Level, stats, weapons and the pet are shared; each hero has a body,
   // a minor skill (the SKILL keys, cooldown cd) and an ultimate (the ULTIMATE keys).
   // A hero with a price is bought with gold or gems, once promo has reached unlock.
@@ -246,8 +264,13 @@
       skill: 'GRENADE', ultName: 'BIG ROCKET', iconSkill: SPR.iconGrenade, iconUlt: SPR.iconRocket,
       unlock: 1, gold: 2000, gems: 30,
     },
+    swordsman: {
+      name: 'SWORDSMAN', body: SPR.swordsmanBody, minor: 'wave', ult: 'shadow', cd: SLASH_WAVE_COOLDOWN,
+      skill: 'SWORD WAVE', ultName: 'SHADOW STORM', iconSkill: SPR.iconSlash, iconUlt: SPR.iconShadow,
+      unlock: 2, gold: 3500, gems: 50,
+    },
   };
-  const HERO_ORDER = ['ranger', 'grenadier'];
+  const HERO_ORDER = ['ranger', 'grenadier', 'swordsman'];
 
   // The stages, in order. theme colours the floor; diff is added to the wave
   // number for spawn count, pacing, speed and enemy mix (see level()).
@@ -687,6 +710,19 @@
     splash: () => tone('sawtooth', 180, 60, 0.25, 0.05),
     burrow: () => tone('sawtooth', 220, 40, 0.5, 0.08),
     dash: () => tone('sawtooth', 180, 620, 0.25, 0.06),
+    slashWave: () => {
+      tone('sawtooth', 1400, 300, 0.16, 0.05);
+      tone('triangle', 700, 1400, 0.1, 0.03);
+    },
+    shadow: () => {
+      tone('sawtooth', 110, 40, 0.6, 0.08);
+      tone('triangle', 900, 200, 0.4, 0.04, 0.05);
+    },
+    shadowTick: () => tone('square', 1700 + Math.random() * 500, 600, 0.05, 0.02),
+    shadowEnd: () => {
+      tone('sawtooth', 300, 40, 0.45, 0.09);
+      tone('square', 1500, 300, 0.2, 0.04);
+    },
     heroDash: () => {
       tone('triangle', 260, 900, 0.12, 0.06);
       tone('square', 1200, 400, 0.08, 0.02);
@@ -1934,6 +1970,8 @@
   let beams; // railgun beams fading out: { x, y, x2, y2, t }
   let booms; // rocket blasts fading out: { x, y, r, t }
   let grenades; // grenades in the air: { x0, y0, x1, y1, t }
+  let slashWaves; // sword waves in flight: { x, y, vx, vy, a, t, hit }
+  let cuts; // Shadow Storm's blade strokes, drawn briefly: { x, y, a, t }
   let ghosts; // dash afterimages: { x, y, legs, flip, t }
   let pet; // the equipped pet in this run, or null
   let barrels; // { x, y, hp, t, flash, shake }
@@ -2252,9 +2290,12 @@
       dmg: Math.round(dmgMul() * weaponDmg(weaponKey) * ((petKey && PETS[petKey].dmg) || 1) * 1000) / 1000,
       swing: 0, swingDir: 1, slash: null, // sword: time left on the swing, its side, and the arc it covers
       // The Grenadier's skills: the DAMAGE stat and a damage pet, not the weapon.
+      shadow: 0, shadowT: 0, // the Swordsman's Shadow Storm: time left, and to its next round of blades
       skillDmg: Math.round(dmgMul() * ((petKey && PETS[petKey].dmg) || 1) * 1000) / 1000,
     };
     grenades = [];
+    slashWaves = [];
+    cuts = [];
     beams = [];
     barrels = [];
     barrelT = 2;
@@ -2998,7 +3039,7 @@
 
   // The hero can be hurt unless just hit (inv) or mid-dash.
   function canHurt() {
-    return player.inv <= 0 && player.dash <= 0;
+    return player.inv <= 0 && player.dash <= 0 && !(player.shadow > 0);
   }
 
   // Dash: toward the movement keys, or the aim when standing still. Leaves a
@@ -3010,6 +3051,8 @@
     p.dash = Math.max(0, p.dash - dt);
     if (dashQueued && p.dashCd === 0 && HEROES[p.hero].minor === 'grenade') {
       throwGrenade(p);
+    } else if (dashQueued && p.dashCd === 0 && HEROES[p.hero].minor === 'wave') {
+      fireSlashWave(p);
     } else if (dashQueued && p.dashCd === 0) {
       const l = Math.hypot(dx, dy);
       p.dashX = l ? dx / l : Math.cos(p.aim);
@@ -3073,10 +3116,115 @@
     sfx.bigRocket();
   }
 
+  // The Swordsman's skill: a crescent of energy flies along the aim.
+  function fireSlashWave(p) {
+    const piv = gunPivot();
+    const a = p.aim;
+    slashWaves.push({
+      x: piv.x + Math.cos(a) * 8, y: piv.y + Math.sin(a) * 8,
+      vx: Math.cos(a) * SLASH_WAVE_SPEED, vy: Math.sin(a) * SLASH_WAVE_SPEED, a, t: 0, hit: new Set(),
+    });
+    p.dashCd = p.dashMax;
+    p.recoil = 1;
+    burst(piv.x + Math.cos(a) * 8, piv.y + Math.sin(a) * 8, PAL.v, 8, 70);
+    sfx.slashWave();
+  }
+
+  // Sword waves pass through bugs, hitting each once; they cut enemy shots out of
+  // the air and break barrels and egg sacs, and stop at blocks and walls.
+  function updateSlashWaves(dt) {
+    for (let i = slashWaves.length - 1; i >= 0; i--) {
+      const sw = slashWaves[i];
+      sw.t += dt;
+      const steps = Math.max(1, Math.ceil((SLASH_WAVE_SPEED * dt) / 4));
+      let dead = sw.t >= SLASH_WAVE_LIFE;
+      for (let s = 0; s < steps && !dead; s++) {
+        sw.x += (sw.vx * dt) / steps;
+        sw.y += (sw.vy * dt) / steps;
+        if (sw.x < WALL || sw.x > WORLD_W - WALL || sw.y < WALL || sw.y > WORLD_H - WALL || solidAt(sw.x, sw.y, 4)) {
+          burst(sw.x, sw.y, PAL.v, 8, 60);
+          dead = true;
+          break;
+        }
+        for (const e of enemies.slice()) {
+          if (e.hidden || sw.hit.has(e) || !enemies.includes(e)) continue;
+          if (Math.hypot(e.x - sw.x, e.y - sw.y) > SLASH_WAVE_R + e.type.r) continue;
+          sw.hit.add(e);
+          burst(e.x, e.y, PAL.w, 6, 70);
+          hitEnemy(e, SLASH_WAVE_DMG * player.skillDmg, Math.cos(sw.a) * 180, Math.sin(sw.a) * 180);
+        }
+        for (const b of barrelsNear(sw.x, sw.y, SLASH_WAVE_R)) {
+          if (sw.hit.has(b)) continue;
+          sw.hit.add(b);
+          hitBarrel(b, SLASH_WAVE_DMG * player.skillDmg);
+        }
+        for (let j = shots.length - 1; j >= 0; j--) {
+          if (Math.hypot(shots[j].x - sw.x, shots[j].y - sw.y) < SLASH_WAVE_R + 2) {
+            burst(shots[j].x, shots[j].y, PAL.w, 3, 40);
+            shots.splice(j, 1);
+          }
+        }
+      }
+      if (dead) slashWaves.splice(i, 1);
+    }
+    // Shadow Storm's strokes flash and fade, even after the storm has ended.
+    for (let i = cuts.length - 1; i >= 0; i--) {
+      if ((cuts[i].t += dt) > 0.18) cuts.splice(i, 1);
+    }
+  }
+
+  // Shadow Storm: starts on the ULTIMATE keys when charged. While it runs the hero
+  // can't be hurt and fades almost out of sight, and blades hit every bug around.
+  function updateShadow(p, dt) {
+    if (ultQueued && p.charge >= p.ultNeed && !(p.shadow > 0)) {
+      p.shadow = SHADOW_TIME;
+      p.shadowT = 0;
+      p.charge = 0;
+      shake = Math.max(shake, 5);
+      burst(p.x, p.y, SHADOW_COLOR, 30, 130);
+      burst(p.x, p.y, PAL.k, 16, 90);
+      sfx.shadow();
+    }
+    ultQueued = false;
+    if (!(p.shadow > 0)) return;
+    p.shadow = Math.max(0, p.shadow - dt);
+    p.shadowT -= dt;
+    const last = p.shadow === 0;
+    if (p.shadowT > 0 && !last) return;
+    p.shadowT += SHADOW_TICK;
+    shadowStrike(p, last ? SHADOW_FINAL : SHADOW_DMG, last);
+  }
+
+  // One round of Shadow Storm's blades: every bug and barrel in range is cut.
+  function shadowStrike(p, dmg, last) {
+    for (const e of enemies.slice()) {
+      if (e.hidden || !enemies.includes(e)) continue;
+      const d = Math.hypot(e.x - p.x, e.y - p.y);
+      if (d > SHADOW_R + e.type.r) continue;
+      cuts.push({ x: e.x, y: e.y, a: Math.random() * Math.PI, t: 0 });
+      hitEnemy(e, dmg * p.skillDmg, ((e.x - p.x) / (d || 1)) * (last ? 220 : 40), ((e.y - p.y) / (d || 1)) * (last ? 220 : 40));
+    }
+    for (const b of barrelsNear(p.x, p.y, SHADOW_R)) hitBarrel(b, dmg * p.skillDmg);
+    // A few strokes in empty air too, so the storm shows even with nothing in it.
+    for (let i = 0; i < (last ? 14 : 6); i++) {
+      const a = Math.random() * Math.PI * 2;
+      const r = Math.sqrt(Math.random()) * SHADOW_R;
+      cuts.push({ x: p.x + Math.cos(a) * r, y: p.y + Math.sin(a) * r, a: Math.random() * Math.PI, t: 0 });
+    }
+    if (last) {
+      burst(p.x, p.y, SHADOW_COLOR, 34, 160);
+      burst(p.x, p.y, PAL.w, 12, 110);
+      shake = Math.max(shake, 7);
+      sfx.shadowEnd();
+    } else {
+      sfx.shadowTick();
+    }
+  }
+
   // Kills fill the ultimate's meter, except while it is running.
   function chargeUlt(n) {
     const p = player;
-    if (p.ult > 0 || p.charge >= p.ultNeed) return;
+    if (p.ult > 0 || p.shadow > 0 || p.charge >= p.ultNeed) return;
     const boost = (pet && PETS[pet.key].ult) || 1; // the spark wasp
     p.charge = Math.min(p.ultNeed, p.charge + n * boost);
     if (p.charge >= p.ultNeed) sfx.ultReady();
@@ -3101,6 +3249,10 @@
   // Lock-on: starts on Q/E when charged; while it runs, the hero aims at the
   // nearest bug and fires by itself. Returns true when it is firing for the player.
   function updateUlt(p, dt) {
+    if (HEROES[p.hero].ult === 'shadow') {
+      updateShadow(p, dt);
+      return false;
+    }
     if (HEROES[p.hero].ult === 'rocket') {
       if (ultQueued && p.charge >= p.ultNeed) fireBigRocket(p);
       ultQueued = false;
@@ -4540,6 +4692,7 @@
       updateCamera(dt);
       updateBullets(dt);
       updateGrenades(dt);
+      updateSlashWaves(dt);
       updatePickups(dt);
       updateCoins(dt);
       updateBarrels(dt);
@@ -4728,11 +4881,12 @@
   };
   // One card per hero on the HEROES tab, with gold and gem buttons on a locked one.
   function heroCard(i) {
-    return { x: 138, y: 45 + i * 56, w: 168, h: 52 };
+    return { x: 138, y: 44 + i * 43, w: 168, h: 41 };
   }
+  // A locked card's buy buttons sit on its right, one above the other.
   function heroBuy(i, cur) {
     const c = heroCard(i);
-    return { label: '', x: c.x + 44 + (cur === 'gems' ? 60 : 0), y: c.y + 35, w: 56, h: 13, scale: 1 };
+    return { label: '', x: c.x + c.w - 60, y: c.y + 12 + (cur === 'gems' ? 14 : 0), w: 56, h: 12, scale: 1 };
   }
   // One row per stat on the STATS tab, each with a + button on the right.
   function statRow(i) {
@@ -5107,18 +5261,36 @@
       ctx.fillStyle = Math.floor(clock * 10) % 2 ? PAL.y : PAL.o;
       dotRing(p.x, p.y + 1, 11 + Math.round(Math.sin(clock * 12)), 14);
     }
+    if (p.shadow > 0) {
+      // Shadow Storm: a dark ring spins at the edge of the blades' reach.
+      // A faint violet haze fills the area the blades reach.
+      ctx.fillStyle = SHADOW_COLOR;
+      ctx.globalAlpha = 0.07 + 0.03 * Math.sin(clock * 8);
+      fillDisc(p.x, p.y + 1, SHADOW_R);
+      ctx.fillStyle = Math.floor(clock * 12) % 2 ? SHADOW_COLOR : PAL.w;
+      ctx.globalAlpha = 0.75;
+      for (let i = 0; i < 64; i++) {
+        if (i % 8 === 7) continue; // gaps, so the spin shows
+        const a = clock * 4 + (i / 64) * Math.PI * 2;
+        ctx.fillRect(Math.round(p.x + Math.cos(a) * SHADOW_R) - 1, Math.round(p.y + 1 + Math.sin(a) * SHADOW_R) - 1, 2, 2);
+      }
+      ctx.globalAlpha = 1;
+    }
     for (const gh of ghosts) {
       ctx.globalAlpha = 0.5 * (1 - gh.t / 0.25);
       drawSprite(SPR.ghostLegs[gh.legs], gh.x - 6, gh.y + 3, gh.flip);
       drawSprite(SPR.ghostBody, gh.x - 6, gh.y - 7, gh.flip);
     }
     ctx.globalAlpha = 1;
+    // Shadow Storm leaves only a faint, flickering outline of the hero.
+    if (p.shadow > 0) ctx.globalAlpha = Math.floor(clock * 20) % 3 ? 0.18 : 0.32;
     drawShadow(p.x, p.y + 5, 9);
     const aimingUp = Math.sin(p.aim) < -0.3;
     if (aimingUp) drawGun(p); // gun goes behind the body when aiming away
     drawSprite(SPR.playerLegs[legs], p.x - 6, p.y + 3, flip);
     drawSprite(HEROES[p.hero].body, p.x - 6, p.y - 7 + bob, flip);
     if (!aimingUp) drawGun(p);
+    ctx.globalAlpha = 1;
   }
 
   function drawBullets() {
@@ -5182,6 +5354,47 @@
     }
   }
 
+  // A sword wave: a pale crescent bowed forward, with a fading trail behind it.
+  function drawSlashWaves() {
+    for (const sw of slashWaves) {
+      const fade = 1 - sw.t / SLASH_WAVE_LIFE;
+      const c = Math.cos(sw.a);
+      const s = Math.sin(sw.a);
+      for (let k = 0; k < 3; k++) {
+        // k = 0 is the crescent itself; 1 and 2 are its trail, further back and fainter.
+        ctx.globalAlpha = (k === 0 ? 1 : 0.45 / k) * (0.4 + 0.6 * fade);
+        ctx.fillStyle = k === 0 ? PAL.w : PAL.v;
+        for (let j = -SLASH_WAVE_R; j <= SLASH_WAVE_R; j++) {
+          const bow = (1 - (j / SLASH_WAVE_R) ** 2) * 4 - k * 4; // the middle leads
+          const x = sw.x + c * bow - s * j;
+          const y = sw.y + s * bow + c * j;
+          ctx.fillRect(Math.round(x), Math.round(y), 1, 1);
+          if (k === 0 && Math.abs(j) < SLASH_WAVE_R - 1) {
+            ctx.fillRect(Math.round(x - c), Math.round(y - s), 1, 1); // two pixels thick
+            ctx.fillStyle = PAL.v; // with a cyan edge on the inside
+            ctx.fillRect(Math.round(x - c * 2), Math.round(y - s * 2), 1, 1);
+            ctx.fillStyle = PAL.w;
+          }
+        }
+      }
+    }
+    ctx.globalAlpha = 1;
+  }
+
+  // Shadow Storm's blade strokes: short white lines that turn purple as they fade.
+  function drawCuts() {
+    for (const q of cuts) {
+      const k = q.t / 0.18;
+      ctx.globalAlpha = 1 - k;
+      ctx.fillStyle = k < 0.4 ? PAL.w : SHADOW_COLOR;
+      const len = 7;
+      const c = Math.cos(q.a);
+      const s = Math.sin(q.a);
+      for (let i = -len; i <= len; i++) ctx.fillRect(Math.round(q.x + c * i), Math.round(q.y + s * i), 1, 1);
+    }
+    ctx.globalAlpha = 1;
+  }
+
   function drawParticles() {
     for (const q of particles) {
       ctx.globalAlpha = Math.min(1, (q.life / q.max) * 2);
@@ -5241,6 +5454,8 @@
 
     drawBullets();
     drawGrenades();
+    drawSlashWaves();
+    drawCuts();
     drawBeams();
     drawSlash();
     drawBooms();
@@ -5528,7 +5743,12 @@
     const p = player;
     const h = HEROES[p.hero];
     drawAbility(4, H - 26, h.iconSkill, p.dashCd / p.dashMax, actionKey('dash'), PAL.v);
-    if (p.ult > 0) {
+    if (p.shadow > 0) {
+      drawAbility(27, H - 26, h.iconUlt, 1 - p.shadow / SHADOW_TIME, actionKey('ult'), SHADOW_COLOR, true);
+      ctx.globalAlpha = 0.35 + 0.25 * Math.sin(clock * 10);
+      drawFrame(0, 0, W, H, SHADOW_COLOR);
+      ctx.globalAlpha = 1;
+    } else if (p.ult > 0) {
       drawAbility(27, H - 26, SPR.iconUlt, 1 - p.ult / ULT_TIME, actionKey('ult'), PAL.o, true);
       // A thin pulsing frame round the screen while lock-on runs.
       ctx.globalAlpha = 0.35 + 0.25 * Math.sin(clock * 10);
@@ -6157,21 +6377,23 @@
       drawPanel(c.x, c.y, c.w, c.h, on ? '#3b2d52' : hov ? '#2a2f4c' : has ? '#1e2236' : '#171a2a', on ? PAL.p : PAL.D);
       if (on) drawFrame(c.x, c.y, c.w, c.h, PAL.y);
       if (!has) ctx.globalAlpha = 0.45;
-      drawScaled(SPR.playerLegs[0], c.x + 20, c.y + 44, 2);
-      drawScaled(h.body, c.x + 20, c.y + 38 + (on ? (Math.floor(clock * 2) % 2) * 2 : 0), 2);
+      drawScaled(SPR.playerLegs[0], c.x + 20, c.y + 37, 2);
+      drawScaled(h.body, c.x + 20, c.y + 31 + (on ? (Math.floor(clock * 2) % 2) * 2 : 0), 2);
       ctx.globalAlpha = 1;
-      drawTextShadow(ctx, h.name, c.x + 44, c.y + 5, on ? PAL.y : has ? PAL.w : PAL.d);
+      drawTextShadow(ctx, h.name, c.x + 44, c.y + 4, on ? PAL.y : has ? PAL.w : PAL.d);
       ctx.drawImage(h.iconSkill, c.x + 43, c.y + 12);
       drawTextShadow(ctx, h.skill, c.x + 57, c.y + 14, PAL.v);
-      ctx.drawImage(h.iconUlt, c.x + 43, c.y + 22);
-      drawTextShadow(ctx, h.ultName, c.x + 57, c.y + 24, PAL.y);
+      ctx.drawImage(h.iconUlt, c.x + 43, c.y + 25);
+      drawTextShadow(ctx, h.ultName, c.x + 57, c.y + 27, PAL.y);
+      const right = c.x + c.w - 4;
       if (on) {
-        drawTextShadow(ctx, 'SELECTED', c.x + 44, c.y + 39, PAL.v);
+        drawTextShadow(ctx, 'SELECTED', right, c.y + 4, PAL.v, 1, 'right');
       } else if (has) {
-        drawTextShadow(ctx, hov ? 'SELECT' : 'OWNED', c.x + 44, c.y + 39, PAL.g);
+        drawTextShadow(ctx, hov ? 'SELECT' : 'OWNED', right, c.y + 4, PAL.g, 1, 'right');
       } else if (promo < h.unlock) {
-        drawTextShadow(ctx, 'PROMOTE PREVIOUS SURVIVOR', c.x + 44, c.y + 35, PAL.o);
-        drawTextShadow(ctx, 'TO UNLOCK', c.x + 44, c.y + 43, PAL.o);
+        // Locked until the hero has been promoted h.unlock times.
+        drawTextShadow(ctx, 'NEEDS', right, c.y + 14, PAL.o, 1, 'right');
+        drawTextShadow(ctx, 'PROMOTION ' + h.unlock, right, c.y + 22, PAL.o, 1, 'right');
       } else {
         drawButton(heroBuy(i, 'gold'), true, h.gold + ' GOLD');
         drawButton(heroBuy(i, 'gems'), true, h.gems + ' GEMS');
