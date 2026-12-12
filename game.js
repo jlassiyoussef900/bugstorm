@@ -3170,6 +3170,7 @@
   // Damages a bug and pushes it by (kx, ky), scaled by its kb. Kills it at 0 hp.
   function hitEnemy(e, dmg, kx, ky) {
     if (e.mode === 'stun') dmg *= BEETLE_STUN_DMG; // a dazed beetle's shell is open
+    if (e.ai && e.ai.mode === 'spin') dmg *= SPIN_ARMOR; // a spinning King Crab is all shell
     e.hp -= dmg;
     const ex = pet && PETS[pet.key].execute;
     if (ex && !e.type.boss && e.hp > 0 && e.hp <= e.maxHp * ex) {
@@ -4003,7 +4004,11 @@
       if (e.mode === 'charge') {
         beetleStun(e); // a beetle rams the block and is dazed
       } else if (e.type.boss) {
-        if (e.ai.mode === 'dash') {
+        if (e.ai.mode === 'spin') {
+          // Beside the block it hit it side-on (its right side if it is left of the block).
+          const side = e.x <= o.x || e.x >= o.x + o.w;
+          crabBounce(e, side ? (e.x <= o.x ? 1 : -1) : 0, side ? 0 : (e.y <= o.y ? 1 : -1));
+        } else if (e.ai.mode === 'dash') {
           // The queen slams into a block like into a wall.
           e.ai.mode = 'recover';
           e.ai.t = 0.8;
@@ -4523,9 +4528,17 @@
 
   // The King Crab: volleys of bubbles fanned at the player, a sideways scuttle
   // along a red warning line, a claw slam that sends out a shockwave, or a call to
-  // the sea that brings a huge rogue wave up the beach. Enraged: faster, wider
-  // volleys, a double slam, and it also calls crabs to its side.
-  const KING_WINDUP = { bubbles: 0.6, scuttle: 0.8, slam: 0.75, tide: 0.7, brood: 0.7 };
+  // the sea that brings a huge rogue wave up the beach. Its own attack is the
+  // shell spin: it tucks into its shell and ricochets round the arena at
+  // SPIN_SPEED for SPIN_TIME, bouncing off walls and blocks (crabBounce) and
+  // turning up to SPIN_HOME toward the player at each bounce, taking only
+  // SPIN_ARMOR of the damage. Enraged: faster, wider volleys, a double slam, bubbles
+  // at every bounce, and it also calls crabs to its side.
+  const KING_WINDUP = { bubbles: 0.6, scuttle: 0.8, slam: 0.75, tide: 0.7, brood: 0.7, spin: 0.75 };
+  const SPIN_SPEED = 165;
+  const SPIN_TIME = 3;
+  const SPIN_HOME = 0.6; // radians
+  const SPIN_ARMOR = 0.35;
   const BUBBLE_VOLLEYS = 3;
   const BUBBLE_GAP = 0.35; // seconds between volleys
   const BUBBLE_CONE = 1.1; // radians a volley fans over
@@ -4552,7 +4565,7 @@
     const still = { x: 0, y: 0 };
 
     if (ai.mode === 'walk') {
-      const acts = ['bubbles', 'scuttle', 'slam'];
+      const acts = ['bubbles', 'scuttle', 'slam', 'spin'];
       if (sea && !surge) acts.push('tide'); // only one wave at a time
       if (e.enraged) acts.push('brood');
       return bossWalk(e, acts, KING_WINDUP, rage);
@@ -4570,6 +4583,15 @@
         ai.vy = Math.sin(a) * SCUTTLE_SPEED * (e.enraged ? 1.15 : 1);
         ai.mode = 'dash'; // updateBoss and the block check stop a 'dash' at a wall or block
         ai.t = SCUTTLE_TIME;
+        sfx.dash();
+      } else if (ai.act === 'spin') {
+        const a = Math.atan2(p.y - e.y, p.x - e.x);
+        const sp = SPIN_SPEED * (e.enraged ? 1.15 : 1);
+        ai.vx = Math.cos(a) * sp;
+        ai.vy = Math.sin(a) * sp;
+        ai.mode = 'spin';
+        ai.t = SPIN_TIME;
+        burst(e.x, e.y + 8, '#c9a468', 14, 90);
         sfx.dash();
       } else if (ai.act === 'slam') {
         kingSlam(e);
@@ -4608,6 +4630,26 @@
       }
       return still;
     }
+    if (ai.mode === 'spin') {
+      // Bounce off the walls before updateBoss clamps it to them.
+      const r = e.type.r;
+      const nx = e.x + ai.vx * dt;
+      const ny = e.y + ai.vy * dt;
+      if (e.inside) {
+        if (nx < WALL + r) crabBounce(e, -1, 0);
+        else if (nx > WORLD_W - WALL - r) crabBounce(e, 1, 0);
+        if (ny < WALL + r) crabBounce(e, 0, -1);
+        else if (ny > WORLD_H - WALL - r) crabBounce(e, 0, 1);
+      }
+      if (Math.random() < 0.8) burst(e.x, e.y + 10, '#c9a468', 1, 40);
+      if (ai.t <= 0) {
+        // Dizzy for a moment after it unrolls: the time to hit it hard.
+        burst(e.x, e.y, PAL.y, 10, 60);
+        ai.mode = 'recover';
+        ai.t = 1.1;
+      }
+      return { x: ai.vx, y: ai.vy };
+    }
     if (ai.mode === 'slam2') {
       if (ai.t <= 0) {
         kingSlam(e);
@@ -4626,6 +4668,39 @@
     }
     bossRecover(e, rage);
     return still;
+  }
+
+  // A spinning King Crab hits a wall or block on side (sx, sy): -1 is its left or
+  // top, 1 its right or bottom. It bounces back, swerving toward the player.
+  function crabBounce(e, sx, sy) {
+    const ai = e.ai;
+    if (sx) ai.vx = -sx * Math.abs(ai.vx);
+    if (sy) ai.vy = -sy * Math.abs(ai.vy);
+    const sp = Math.hypot(ai.vx, ai.vy);
+    const a = Math.atan2(ai.vy, ai.vx);
+    const want = Math.atan2(player.y - e.y, player.x - e.x);
+    let turn = want - a;
+    while (turn > Math.PI) turn -= Math.PI * 2;
+    while (turn < -Math.PI) turn += Math.PI * 2;
+    // Never turn back into the surface it just hit.
+    const b = a + Math.max(-SPIN_HOME, Math.min(SPIN_HOME, turn));
+    if ((sx && Math.sign(Math.cos(b)) === sx) || (sy && Math.sign(Math.sin(b)) === sy)) {
+      ai.vx = Math.cos(a) * sp;
+      ai.vy = Math.sin(a) * sp;
+    } else {
+      ai.vx = Math.cos(b) * sp;
+      ai.vy = Math.sin(b) * sp;
+    }
+    burst(e.x - sx * e.type.r, e.y - sy * e.type.r, '#c9a468', 8, 80);
+    shake = Math.max(shake, 4);
+    sfx.thud();
+    if (e.enraged) {
+      const away = Math.atan2(ai.vy, ai.vx);
+      for (let i = -1; i <= 1; i++) {
+        const q = away + i * 0.5;
+        shots.push({ x: e.x, y: e.y, vx: Math.cos(q) * SHOT_SPEED * 0.8, vy: Math.sin(q) * SHOT_SPEED * 0.8, t: 0, bubble: true });
+      }
+    }
   }
 
   // Both claws hammer the sand: a shockwave ring, and the hero is hurt up close.
@@ -5979,6 +6054,18 @@
       ctx.globalAlpha = 1;
       return;
     }
+    if (e.ai && e.ai.mode === 'spin' && e.type.ai === 'kingcrab') {
+      // Spinning in its shell: the sprite whirls (flips fast) inside a ring of sand.
+      drawShadow(e.x, e.y + img.height / 2 - 2, img.width - 2);
+      drawSprite(img, e.x - img.width / 2, e.y - img.height / 2 + 2, Math.floor(clock * 20) % 2 === 0);
+      ctx.fillStyle = '#efd49c';
+      const n = 10;
+      for (let i = 0; i < n; i++) {
+        const a = clock * 14 + (i / n) * Math.PI * 2;
+        ctx.fillRect(Math.round(e.x + Math.cos(a) * (e.type.r + 4)), Math.round(e.y + 2 + Math.sin(a) * (e.type.r + 2) * 0.6), 1, 1);
+      }
+      return;
+    }
     // A mantis fades out of sight while it stalks (e.seen); a flash still shows it.
     if (e.seen !== undefined && !(e.flash > 0)) ctx.globalAlpha = e.seen;
     // Flyers bob in the air, with their shadow on the ground further down.
@@ -6628,6 +6715,10 @@
         }
       } else if (e.ai.act === 'slam') {
         dotRing(e.x, e.y, SLAM_R, 26);
+      } else if (e.ai.act === 'spin') {
+        const a = Math.atan2(player.y - e.y, player.x - e.x);
+        for (let s = 16; s < 60; s += 6) ctx.fillRect(Math.round(e.x + Math.cos(a) * s) - 1, Math.round(e.y + Math.sin(a) * s) - 1, 2, 2);
+        dotRing(e.x, e.y, e.type.r + 6, 16);
       }
       ctx.globalAlpha = 1;
     }

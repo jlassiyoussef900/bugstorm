@@ -255,14 +255,15 @@ Below half health she turns blood red, her hourglass glows yellow, and she gets 
 
 ### Stage 4 boss: the King Crab
 
-A giant crowned crab rules Coral Beach. It has 630 health and four attacks:
+A giant crowned crab rules Coral Beach. It has 630 health and five attacks:
 
 - **Bubbles:** three quick fans of big bubbles aimed at you, each fan offset from the last so the gaps move. Slip out sideways, or slash them with the sword.
 - **Scuttle:** a red dotted line shows the full run it's about to make, always mostly sideways, like a crab. Then it scuttles along it at high speed. A wall or a block stops it short.
 - **Claw slam:** a red dotted ring blinks round it, then it hammers the sand with both claws. The slam costs you a heart if you're inside the ring, and throws out a ring of shells.
 - **Call the tide:** it roars and the sea answers with a huge rogue wave that reaches much further up the beach than usual, almost to the bottom. Watch for the blinking line and get below it, or dash through the water at the last moment. The crab is at home in the water, so its own waves don't hurt it, but they still hit its bugs.
+- **Shell spin:** a short red line points at you, then it tucks into its shell and spins across the beach for 3 seconds, ricocheting off walls, rocks and sandcastles and curving toward you a little after every bounce. While it spins your hits do only a third of their damage, so focus on dodging. When it stops it's dizzy for a moment: hit it then.
 
-Below half health its shell glows red and it gets faster, with wider bubble fans, a double slam, and a fifth attack: it calls crabs to its side. Beating it is worth 1,600 points, 50 to 60 gold and 5 to 6 gems, and clears the beach.
+Below half health its shell glows red and it gets faster, with wider bubble fans, a double slam, bubbles thrown out at every bounce of its spin, and a sixth attack: it calls crabs to its side. Beating it is worth 1,600 points, 50 to 60 gold and 5 to 6 gems, and clears the beach.
 
 ### Stage 5 boss: the Brewmaster
 
