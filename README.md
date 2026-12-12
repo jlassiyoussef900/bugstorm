@@ -198,7 +198,7 @@ Each stage has its own atmosphere. In the Hive, golden pollen drifts down throug
 | 1. The Hive | Dark blue tiles and 10 purple stone pillars and walls, with sticky honey pools and egg sacs that hatch runners | Hive Queen |
 | 2. Toxic Mire | Swampy green tiles crowded with 14 mossy blocks, with slowing sludge pits and erupting gas vents. Spitters, Hoppers and Bloaters take over from the Hive's bugs as the waves go on | Spore King |
 | 3. Deep Forest | A grassy woodland floor with flowers and fallen leaves, scattered with 20 tree stumps and fallen logs, with slowing spider webs and branches that crash down from the canopy. Spiderlings, Moths, Beetles and Mantises live here. The hardest stage yet: its first waves are almost as tough as the Mire's last ones | Spider Matriarch |
-| 4. Coral Beach | Warm sand strewn with shells, starfish and seaweed, with 13 sandcastle walls and barnacled rocks. The sea runs along the top, with slowing shallows and rogue waves that rush up the beach, and tide pools dot the sand. Fire Ants, Crabs, Jellyfish and Sandworms live here. The hardest stage: it starts where the Forest leaves off | Spider Matriarch, until the beach gets its own boss |
+| 4. Coral Beach | Warm sand strewn with shells, starfish and seaweed, with 13 sandcastle walls and barnacled rocks. The sea runs along the top, with slowing shallows and rogue waves that rush up the beach, and tide pools dot the sand. Fire Ants, Crabs, Jellyfish and Sandworms live here. The hardest stage: it starts where the Forest leaves off | King Crab |
 
 ### Stage 1 boss: the Hive Queen
 
@@ -230,6 +230,17 @@ A huge spider with a red hourglass on her back rules the Deep Forest. She has 32
 - **Leap:** she springs into the canopy, out of reach of your shots, and comes down where you were standing. A red dotted ring marks the spot and blinks faster as she falls. The landing costs you a heart if you're still in the ring, and throws out a ring of venom.
 
 Below half health she turns blood red, her hourglass glows yellow, and she gets faster, with more web balls, wider volleys, bigger broods and a denser venom ring. Beating her is worth 1,200 points, 40 to 48 gold and 4 to 5 gems, and clears the forest. Her webs dissolve with her.
+
+### Stage 4 boss: the King Crab
+
+A giant crowned crab rules Coral Beach. It has 420 health and four attacks:
+
+- **Bubbles:** three quick fans of big bubbles aimed at you, each fan offset from the last so the gaps move. Slip out sideways, or slash them with the sword.
+- **Scuttle:** a red dotted line shows the full run it's about to make, always mostly sideways, like a crab. Then it scuttles along it at high speed. A wall or a block stops it short.
+- **Claw slam:** a red dotted ring blinks round it, then it hammers the sand with both claws. The slam costs you a heart if you're inside the ring, and throws out a ring of shells.
+- **Call the tide:** it roars and the sea answers with a huge rogue wave that reaches much further up the beach than usual, almost to the bottom. Watch for the blinking line and get below it, or dash through the water at the last moment. The crab is at home in the water, so its own waves don't hurt it, but they still hit its bugs.
+
+Below half health its shell glows red and it gets faster, with wider bubble fans, a double slam, and a fifth attack: it calls crabs to its side. Beating it is worth 1,600 points, 50 to 60 gold and 5 to 6 gems, and clears the beach, the last stage.
 
 ## Project layout
 

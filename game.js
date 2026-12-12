@@ -122,6 +122,10 @@
       spr: SPR.matriarch, rage: SPR.matriarchRage, hp: 320, speed: 22, r: 12, score: 1200, color: PAL.p, fps: 6,
       gold: [1, 40, 48], gem: [1, 4, 5], boss: true, name: 'SPIDER MATRIARCH', mass: 20, kb: 0.08, ai: 'matriarch',
     },
+    kingcrab: {
+      spr: SPR.kingCrab, rage: SPR.kingCrabRage, hp: 420, speed: 20, r: 13, score: 1600, color: PAL.o, fps: 5,
+      gold: [1, 50, 60], gem: [1, 5, 6], boss: true, name: 'KING CRAB', mass: 20, kb: 0.08, ai: 'kingcrab',
+    },
   };
 
   // Weapons. kind: 'bullet' (projectiles), 'rail' (an instant beam that pierces
@@ -334,7 +338,8 @@
       },
     },
     {
-      name: 'CORAL BEACH', boss: 'matriarch', bossHp: 420, diff: 18, ambient: 'beach',
+      // The King Crab rules the beach, and can call the sea up after you.
+      name: 'CORAL BEACH', boss: 'kingcrab', bossHp: 420, diff: 18, ambient: 'beach',
       cast: [['crab', 84, 0], ['worm', 122, 0], ['ant', 154, 0], ['ant', 170, 0], ['jelly', 108, 30]],
       // The beach's own bugs; a few of the old swarm still turn up early on.
       roster: {
@@ -1408,15 +1413,18 @@
     }
   }
 
+  // Starts a rogue wave that will reach world y `reach`; the King Crab calls one too.
+  function startSurge(reach) {
+    surgeT = between(SURGE_GAP);
+    surge = { mode: 'warn', t: SURGE_WARN, reach, hitHero: false, hit: new Set() };
+    if (cam.y < surge.reach) sfx.surgeWarn();
+  }
+
   // A rogue wave: only while a wave is on, so the rest between waves is safe.
   function updateSurge(dt) {
     const p = player;
     if (!surge) {
-      if ((toSpawn > 0 || enemies.length > 0) && (surgeT -= dt) <= 0) {
-        surgeT = between(SURGE_GAP);
-        surge = { mode: 'warn', t: SURGE_WARN, reach: Math.round(between(SURGE_REACH)), hitHero: false, hit: new Set() };
-        if (cam.y < surge.reach) sfx.surgeWarn();
-      }
+      if ((toSpawn > 0 || enemies.length > 0) && (surgeT -= dt) <= 0) startSurge(Math.round(between(SURGE_REACH)));
       return;
     }
     surge.t -= dt;
@@ -1435,7 +1443,8 @@
     if (surge.mode === 'rush') {
       // Everything on the ground between the sea and the front is washed over once.
       for (const e of enemies.slice()) {
-        if (e.hidden || e.type.flying || surge.hit.has(e) || !enemies.includes(e)) continue;
+        // The King Crab is at home in the water.
+        if (e.hidden || e.type.flying || e.type.boss || surge.hit.has(e) || !enemies.includes(e)) continue;
         if (e.y + e.type.r < front) {
           surge.hit.add(e);
           burst(e.x, e.y, PAL.w, 5, 60);
@@ -3674,7 +3683,125 @@
     return still;
   }
 
-  const BOSS_AI = { queen: stepQueen, spore: stepSporeKing, matriarch: stepMatriarch };
+  // The King Crab: volleys of bubbles fanned at the player, a sideways scuttle
+  // along a red warning line, a claw slam that sends out a shockwave, or a call to
+  // the sea that brings a huge rogue wave up the beach. Enraged: faster, wider
+  // volleys, a double slam, and it also calls crabs to its side.
+  const KING_WINDUP = { bubbles: 0.6, scuttle: 0.8, slam: 0.75, tide: 0.7, brood: 0.7 };
+  const BUBBLE_VOLLEYS = 3;
+  const BUBBLE_GAP = 0.35; // seconds between volleys
+  const BUBBLE_CONE = 1.1; // radians a volley fans over
+  const SCUTTLE_SPEED = 210;
+  const SCUTTLE_TIME = 1.3;
+  const SCUTTLE_TILT = 0.4; // the scuttle aims at the player, but at most this far off sideways
+  const SLAM_R = 38; // the slam hurts the hero inside this
+  const TIDE_REACH = 245; // world y its rogue wave reaches
+
+  // The way a scuttle goes: toward the player, but always mostly sideways.
+  function scuttleAngle(e) {
+    const dx = player.x - e.x;
+    const dy = player.y - e.y;
+    const side = dx < 0 ? Math.PI : 0;
+    const off = Math.atan2(dy, Math.abs(dx) || 1);
+    const tilt = Math.max(-SCUTTLE_TILT, Math.min(SCUTTLE_TILT, off));
+    return side ? Math.PI - tilt : tilt;
+  }
+
+  function stepKingCrab(e, dt) {
+    const ai = e.ai;
+    const p = player;
+    const rage = e.enraged ? 1.3 : 1;
+    const still = { x: 0, y: 0 };
+
+    if (ai.mode === 'walk') {
+      const acts = ['bubbles', 'scuttle', 'slam'];
+      if (sea && !surge) acts.push('tide'); // only one wave at a time
+      if (e.enraged) acts.push('brood');
+      return bossWalk(e, acts, KING_WINDUP, rage);
+    }
+    if (ai.mode === 'windup') {
+      e.flash = Math.floor(ai.t * 12) % 2 ? 0.05 : 0;
+      if (ai.t > 0) return still;
+      if (ai.act === 'bubbles') {
+        ai.mode = 'bubbles';
+        ai.n = BUBBLE_VOLLEYS;
+        ai.t = 0;
+      } else if (ai.act === 'scuttle') {
+        const a = scuttleAngle(e);
+        ai.vx = Math.cos(a) * SCUTTLE_SPEED * (e.enraged ? 1.15 : 1);
+        ai.vy = Math.sin(a) * SCUTTLE_SPEED * (e.enraged ? 1.15 : 1);
+        ai.mode = 'dash'; // updateBoss and the block check stop a 'dash' at a wall or block
+        ai.t = SCUTTLE_TIME;
+        sfx.dash();
+      } else if (ai.act === 'slam') {
+        kingSlam(e);
+        ai.mode = e.enraged ? 'slam2' : 'recover';
+        ai.t = e.enraged ? 0.5 : 0.8;
+      } else if (ai.act === 'tide') {
+        if (sea && !surge) startSurge(TIDE_REACH);
+        burst(e.x, e.y, PAL.v, 16, 80);
+        sfx.roar();
+        ai.mode = 'recover';
+        ai.t = 0.6;
+      } else {
+        summonBrood(e, 3, ['crab']);
+        ai.mode = 'recover';
+        ai.t = 0.7;
+      }
+      return still;
+    }
+    if (ai.mode === 'bubbles') {
+      if (ai.t <= 0) {
+        const n = e.enraged ? 9 : 7;
+        const aim = Math.atan2(p.y - e.y, p.x - e.x);
+        const speed = SHOT_SPEED * 0.8;
+        for (let i = 0; i < n; i++) {
+          // Every other volley is offset half a gap, so the fans don't line up.
+          const a = aim - BUBBLE_CONE / 2 + (BUBBLE_CONE * (i + (ai.n % 2) * 0.5)) / (n - 1);
+          shots.push({ x: e.x + Math.cos(a) * 12, y: e.y + 2 + Math.sin(a) * 12, vx: Math.cos(a) * speed, vy: Math.sin(a) * speed, t: 0, bubble: true });
+        }
+        burst(e.x, e.y + 6, PAL.w, 6, 50);
+        sfx.spitSmall();
+        ai.t = BUBBLE_GAP / rage;
+        if (--ai.n <= 0) {
+          ai.mode = 'recover';
+          ai.t = 0.7;
+        }
+      }
+      return still;
+    }
+    if (ai.mode === 'slam2') {
+      if (ai.t <= 0) {
+        kingSlam(e);
+        ai.mode = 'recover';
+        ai.t = 0.8;
+      }
+      return still;
+    }
+    if (ai.mode === 'dash') {
+      if (Math.random() < 0.7) burst(e.x, e.y + 10, '#c9a468', 1, 40); // sand kicked up
+      if (ai.t <= 0) {
+        ai.mode = 'recover';
+        ai.t = 0.6;
+      }
+      return { x: ai.vx, y: ai.vy };
+    }
+    bossRecover(e, rage);
+    return still;
+  }
+
+  // Both claws hammer the sand: a shockwave ring, and the hero is hurt up close.
+  function kingSlam(e) {
+    fireRing(e, e.enraged ? 16 : 12, Math.random());
+    booms.push({ x: e.x, y: e.y + 6, r: SLAM_R, t: 0 });
+    burst(e.x, e.y + 8, '#c9a468', 22, 130);
+    shake = Math.max(shake, 8);
+    sfx.thud();
+    sfx.crash();
+    if (canHurt() && Math.hypot(player.x - e.x, player.y - e.y) < SLAM_R) hurtPlayer();
+  }
+
+  const BOSS_AI = { queen: stepQueen, spore: stepSporeKing, matriarch: stepMatriarch, kingcrab: stepKingCrab };
 
   // Globs land and become pools; standing in a pool hurts.
   function updateHazards(dt) {
@@ -5265,12 +5392,49 @@
       }
       ctx.globalAlpha = 1;
     }
+    // The King Crab: a red line along its scuttle, the full run it will make, and a
+    // ring round it before a slam.
+    for (const e of enemies) {
+      if (!e.ai || e.ai.mode !== 'windup' || e.type.ai !== 'kingcrab') continue;
+      ctx.fillStyle = PAL.r;
+      ctx.globalAlpha = Math.floor(clock * (e.ai.t < 0.3 ? 16 : 10)) % 2 ? 0.9 : 0.5;
+      if (e.ai.act === 'scuttle') {
+        const a = scuttleAngle(e);
+        const len = SCUTTLE_SPEED * SCUTTLE_TIME * (e.enraged ? 1.15 : 1);
+        for (let s = 16; s < len; s += 6) {
+          const x = e.x + Math.cos(a) * s;
+          const y = e.y + Math.sin(a) * s;
+          if (x < WALL || x > WORLD_W - WALL || y < WALL || y > WORLD_H - WALL) break;
+          ctx.fillRect(Math.round(x) - 1, Math.round(y) - 1, 2, 2);
+        }
+      } else if (e.ai.act === 'slam') {
+        dotRing(e.x, e.y, SLAM_R, 26);
+      }
+      ctx.globalAlpha = 1;
+    }
   }
 
   function drawShots() {
     for (const s of shots) {
       const x = Math.round(s.x);
       const y = Math.round(s.y);
+      if (s.bubble) {
+        // The King Crab's bubbles: a hollow ring with a glint, wobbling as it goes.
+        const w = Math.round(Math.sin(s.t * 9 + s.vx) * 0.8);
+        ctx.fillStyle = PAL.k;
+        ctx.fillRect(x - 2 + w, y - 3, 5, 7);
+        ctx.fillRect(x - 3 + w, y - 2, 7, 5);
+        ctx.fillStyle = PAL.v;
+        ctx.fillRect(x - 1 + w, y - 2, 3, 1);
+        ctx.fillRect(x - 1 + w, y + 2, 3, 1);
+        ctx.fillRect(x - 2 + w, y - 1, 1, 3);
+        ctx.fillRect(x + 2 + w, y - 1, 1, 3);
+        ctx.fillStyle = PAL.B;
+        ctx.fillRect(x - 1 + w, y - 1, 3, 3);
+        ctx.fillStyle = PAL.w;
+        ctx.fillRect(x - 1 + w, y - 1, 1, 1);
+        continue;
+      }
       ctx.fillStyle = PAL.k;
       ctx.fillRect(x - 2, y - 1, 5, 3);
       ctx.fillRect(x - 1, y - 2, 3, 5);
