@@ -243,14 +243,15 @@ Below half health its cap turns orange and it gets faster, with a two-armed spir
 
 ### Stage 3 boss: the Spider Matriarch
 
-A huge spider with a red hourglass on her back rules the Deep Forest. She has 480 health and four attacks:
+A huge spider with a red hourglass on her back rules the Deep Forest. She has 480 health and five attacks:
 
 - **Web balls:** she lobs balls of silk at you. Dotted white circles show where they'll land: one right on you and the rest around you. Each spreads into a sticky web that slows you like the forest's own webs, for 7 seconds.
 - **Venom volley:** three quick fans of venom aimed at you. Slip out sideways, or slash them with the sword.
 - **Brood:** she calls a swarm of spiderlings around her.
 - **Leap:** she springs into the canopy, out of reach of your shots, and comes down where you were standing. A red dotted ring marks the spot and blinks faster as she falls. The landing costs you a heart if you're still in the ring, and throws out a ring of venom.
+- **Silk reel:** she spits a strand of silk at you, trailing a thread back to her. If it catches you, she reels you in, dragging you toward her even while you run, and bites for a heart when you get close. Sidestep the strand, slash it with the sword, or use your skill (dash, grenade or slash wave) to snap the silk and break free.
 
-Below half health she turns blood red, her hourglass glows yellow, and she gets faster, with more web balls, wider volleys, bigger broods and a denser venom ring. Beating her is worth 1,200 points, 40 to 48 gold and 4 to 5 gems, and clears the forest. Her webs dissolve with her.
+Below half health she turns blood red, her hourglass glows yellow, and she gets faster, with more web balls, wider volleys, bigger broods, a denser venom ring, and a fan of venom after every bite. Beating her is worth 1,200 points, 40 to 48 gold and 4 to 5 gems, and clears the forest. Her webs dissolve with her.
 
 ### Stage 4 boss: the King Crab
 
