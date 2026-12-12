@@ -2470,6 +2470,7 @@
   let player, bullets, enemies, particles, pickups, coins;
   let shots; // enemy projectiles (boss and spitter acid)
   let lobs; // Spore King globs in flight: { sx, sy, tx, ty, t, dur }
+  let fissures; // Spore King mushroom eruptions along a line: { x, y, t, hit }
   let pools; // toxic puddles where lobs landed: { x, y, r, t }
   let beams; // railgun beams fading out: { x, y, x2, y2, t }
   let booms; // rocket blasts fading out: { x, y, r, t }
@@ -2819,6 +2820,7 @@
     coins = [];
     shots = [];
     lobs = [];
+    fissures = [];
     pools = [];
     runGold = 0;
     runGems = 0;
@@ -3272,6 +3274,7 @@
       // A boss's acid, globs and pools dissolve with it.
       shots.length = 0;
       lobs.length = 0;
+      fissures.length = 0;
       pools.length = 0;
       webs = webs.filter((w) => !w.life);
       shake = 12;
@@ -4196,8 +4199,21 @@
 
   // The Spore King: a spinning spore spiral, toxic globs lobbed at the player
   // (each leaves a pool), or a burrow that erupts under the player with a shockwave.
-  // Enraged: faster, a two-armed spiral, more globs.
-  const SPORE_WINDUP = { spiral: 0.6, lob: 0.6, burrow: 0.5 };
+  // Its own attack is the fissure: FISSURE_LINES lines fanned at the player over
+  // FISSURE_CONE, along which mushrooms burst from the ground one after another,
+  // FISSURE_STEP apart and FISSURE_DELAY later each. Each spot cracks for
+  // FISSURE_WARN, then erupts for FISSURE_UP, hurting the hero within FISSURE_HIT.
+  // A line stops at a wall or a block.
+  // Enraged: faster, a two-armed spiral, more globs, more fissure lines.
+  const SPORE_WINDUP = { spiral: 0.6, lob: 0.6, burrow: 0.5, fissure: 0.7 };
+  const FISSURE_LINES = 3;
+  const FISSURE_CONE = 0.8;
+  const FISSURE_STEP = 14;
+  const FISSURE_LEN = 16; // spots per line
+  const FISSURE_DELAY = 0.075;
+  const FISSURE_WARN = 0.45;
+  const FISSURE_UP = 0.4;
+  const FISSURE_HIT = 9;
   const POOL_R = 14; // toxic pool radius
   const POOL_LIFE = 6;
   const BLOAT_POOL_R = 11; // a bloater's death puddle: smaller and shorter-lived than the boss's
@@ -4214,7 +4230,7 @@
     const rage = e.enraged ? 1.3 : 1;
     const still = { x: 0, y: 0 };
 
-    if (ai.mode === 'walk') return bossWalk(e, ['spiral', 'lob', 'burrow'], SPORE_WINDUP, rage);
+    if (ai.mode === 'walk') return bossWalk(e, ['spiral', 'lob', 'burrow', 'fissure'], SPORE_WINDUP, rage);
     if (ai.mode === 'windup') {
       e.flash = Math.floor(ai.t * 12) % 2 ? 0.05 : 0;
       if (ai.t <= 0) {
@@ -4239,6 +4255,10 @@
           sfx.lob();
           ai.mode = 'recover';
           ai.t = 0.9;
+        } else if (ai.act === 'fissure') {
+          sporeFissure(e);
+          ai.mode = 'recover';
+          ai.t = 1.2;
         } else {
           // Burrow: sink out of reach, then hunt the player from underground.
           ai.mode = 'sink';
@@ -4314,6 +4334,25 @@
     }
     bossRecover(e, rage);
     return still;
+  }
+
+  // Lines of mushrooms race out from the King toward the player.
+  function sporeFissure(e) {
+    const n = FISSURE_LINES + (e.enraged ? 2 : 0);
+    const aim = Math.atan2(player.y + 4 - e.y, player.x - e.x);
+    for (let i = 0; i < n; i++) {
+      const a = aim - FISSURE_CONE / 2 + (FISSURE_CONE * i) / (n - 1);
+      for (let k = 0; k < FISSURE_LEN; k++) {
+        const d = 16 + k * FISSURE_STEP;
+        const x = e.x + Math.cos(a) * d;
+        const y = e.y + 6 + Math.sin(a) * d;
+        if (x < WALL + 4 || x > WORLD_W - WALL - 4 || y < WALL + 4 || y > WORLD_H - WALL - 4 || solidAt(x, y, 0)) break;
+        fissures.push({ x, y, t: -k * FISSURE_DELAY / (e.enraged ? 1.2 : 1), hit: false });
+      }
+    }
+    burst(e.x, e.y + 8, PAL.d, 18, 90);
+    shake = Math.max(shake, 5);
+    sfx.burrow();
   }
 
   // The Spider Matriarch: web balls lobbed round the player that spread into
@@ -4669,6 +4708,23 @@
 
   // Globs land and become pools; standing in a pool hurts.
   function updateHazards(dt) {
+    // The Spore King's fissures: each spot cracks, then a mushroom bursts up.
+    for (let i = fissures.length - 1; i >= 0; i--) {
+      const q = fissures[i];
+      const was = q.t;
+      q.t += dt;
+      if (was < FISSURE_WARN && q.t >= FISSURE_WARN) {
+        burst(q.x, q.y - 2, PAL.d, 5, 60);
+        burst(q.x, q.y - 4, PAL.g, 3, 40);
+        if (Math.random() < 0.3) sfx.thud();
+      }
+      if (q.t >= FISSURE_WARN && !q.hit && canHurt() && Math.hypot(player.x - q.x, player.y + 4 - q.y) < FISSURE_HIT) {
+        q.hit = true;
+        hurtPlayer();
+        if (state !== 'play') return;
+      }
+      if (q.t >= FISSURE_WARN + FISSURE_UP) fissures.splice(i, 1);
+    }
     for (let i = lobs.length - 1; i >= 0; i--) {
       const g = lobs[i];
       g.t += dt;
@@ -6401,6 +6457,39 @@
   // Where the Spore King's globs will land, and where it will erupt from underground.
   function drawSporeWarnings() {
     const fast = Math.floor(clock * 12) % 2;
+    // Fissures: a crack that widens while it warns, then a mushroom that shoots up
+    // and sinks back.
+    for (const q of fissures) {
+      if (q.t < 0) continue;
+      const x = Math.round(q.x);
+      const y = Math.round(q.y);
+      if (q.t < FISSURE_WARN) {
+        const w = 1 + Math.round((q.t / FISSURE_WARN) * 3);
+        ctx.fillStyle = PAL.k;
+        ctx.fillRect(x - w, y, w * 2 + 1, 1);
+        ctx.fillRect(x - Math.floor(w / 2), y - 1, w + 1, 1);
+        ctx.fillStyle = fast ? PAL.o : PAL.d;
+        ctx.fillRect(x, y, 1, 1);
+        continue;
+      }
+      const k = (q.t - FISSURE_WARN) / FISSURE_UP;
+      const h = Math.round(Math.sin(Math.min(1, k * 1.6) * Math.PI * 0.5) * 9 * (k > 0.7 ? (1 - k) / 0.3 : 1));
+      ctx.fillStyle = 'rgba(0,0,0,0.3)';
+      ctx.fillRect(x - 3, y, 7, 2);
+      if (h <= 0) continue;
+      ctx.fillStyle = PAL.k;
+      ctx.fillRect(x - 2, y - h, 5, h + 1);
+      ctx.fillStyle = PAL.w;
+      ctx.fillRect(x - 1, y - h + 1, 3, h);
+      ctx.fillStyle = PAL.k;
+      fillDisc(x, y - h, 4);
+      ctx.fillStyle = PAL.r;
+      fillDisc(x, y - h, 3);
+      ctx.fillStyle = PAL.w;
+      ctx.fillRect(x - 2, y - h - 1, 1, 1);
+      ctx.fillRect(x + 1, y - h - 2, 1, 1);
+      ctx.fillRect(x + 2, y - h, 1, 1);
+    }
     for (const g of lobs) {
       if (g.t < 0) continue;
       ctx.fillStyle = g.web ? PAL.w : PAL.g;
