@@ -157,7 +157,7 @@
     // melee: hits every bug within `reach` across an `arc` (radians) in front,
     // and cuts enemy shots out of the air.
     sword: {
-      name: 'SWORD', spr: SPR.sword, kind: 'melee', cd: 0.32, dmg: 2, reach: 22, arc: 2.2, pellets: 1, cone: 0,
+      name: 'SWORD', spr: SPR.sword, kind: 'melee', cd: 0.32, dmg: 2, reach: 26, arc: 2.2, pellets: 1, cone: 0,
       jitter: 0, kb: 220, muzzle: 12, shake: 2, sfx: 'swing', price: 150,
       stats: [3, 4, 1, 4], desc: ['SWING TO HIT EVERY BUG IN FRONT.', 'SLICES ENEMY SHOTS OUT OF THE AIR.'],
     },
