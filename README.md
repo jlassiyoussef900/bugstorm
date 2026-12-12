@@ -15,6 +15,8 @@ A top-down, wave-based arena shooter in pixel art. Bugs pour in from every edge 
 | ![The lobby, with the hero running from the bugs and the stage picker](media/lobby.png) | ![The Hive: bugs closing in between stone pillars and honey pools, under drifting pollen and light shafts](media/gameplay.png) |
 | **Stage 1 boss: the Hive Queen** | **Stage 2 boss: the Spore King** |
 | ![The Hive Queen firing a ring of acid](media/hive-queen.png) | ![The Spore King erupting beside its toxic pools](media/spore-king.png) |
+| **Stage 4: Coral Beach** | **Stage 4 boss: the King Crab** |
+| ![Coral Beach: a rogue wave rushes up the sand past crabs, jellyfish, a sandworm and fire ants](media/coral-beach.png) | ![The King Crab firing fans of bubbles at the hero](media/king-crab.png) |
 
 It is plain browser JavaScript drawn on a 2D canvas, with no dependencies and no build step.
 
