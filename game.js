@@ -2788,6 +2788,8 @@
       weapon: weaponKey,
       dash: 0, dashCd: 0, dashX: 0, dashY: 0, ghostT: 0, // dash: time left, cooldown, direction
       drunk: 0, // seconds left with the controls turned round (the Tavern's drops of drink)
+      reel: 0, // seconds left caught on the Spider Matriarch's silk (reelBy: her)
+      reelBy: null,
       hero: heroKey,
       dashMax: hero().cd * cdMul(), // minor skill cooldown after the COOLDOWNS stat
       charge: 0, ult: 0, lock: null, // ultimate: charge (0..ultNeed), time left, locked target
@@ -3275,6 +3277,7 @@
       shots.length = 0;
       lobs.length = 0;
       fissures.length = 0;
+      player.reel = 0;
       pools.length = 0;
       webs = webs.filter((w) => !w.life);
       shake = 12;
@@ -3556,6 +3559,12 @@
     p.dashCd = Math.max(0, p.dashCd - dt);
     if (was > 0 && p.dashCd === 0) sfx.dashReady();
     p.dash = Math.max(0, p.dash - dt);
+    if (dashQueued && p.dashCd === 0 && p.reel > 0) {
+      // Any skill snaps the Matriarch's silk.
+      p.reel = 0;
+      burst(p.x, p.y, PAL.w, 10, 70);
+      sfx.webSplat();
+    }
     if (dashQueued && p.dashCd === 0 && HEROES[p.hero].minor === 'grenade') {
       throwGrenade(p);
     } else if (dashQueued && p.dashCd === 0 && HEROES[p.hero].minor === 'wave') {
@@ -3825,6 +3834,7 @@
     // Drunk, the hero goes the opposite way to the keys (dashes too).
     const turn = p.drunk > 0 ? -1 : 1;
     p.drunk = Math.max(0, p.drunk - dt);
+    p.reel = Math.max(0, p.reel - dt);
     const dx = turn * ((held('right') ? 1 : 0) - (held('left') ? 1 : 0));
     const dy = turn * ((held('down') ? 1 : 0) - (held('up') ? 1 : 0));
     p.moving = dx !== 0 || dy !== 0;
@@ -4358,8 +4368,17 @@
   // The Spider Matriarch: web balls lobbed round the player that spread into
   // slowing webs, volleys of venom fanned at the player, a brood of spiderlings,
   // or a leap that lands on where the player stood with a ring of venom.
-  // Enraged: faster, more web balls, wider volleys, bigger broods and rings.
-  const MATRIARCH_WINDUP = { web: 0.6, fangs: 0.55, brood: 0.7, leap: 0.6 };
+  // Her own attack is the reel: a strand of silk (a shot with `silk`) spat at the
+  // player at SILK_SPEED; if it catches him, she reels him in at SILK_PULL for
+  // SILK_TIME and bites (a heart) once he is within SILK_BITE. Any skill snaps it.
+  // Enraged: faster, more web balls, wider volleys, bigger broods and rings, and a
+  // fan of venom after a bite.
+  const MATRIARCH_WINDUP = { web: 0.6, fangs: 0.55, brood: 0.7, leap: 0.6, reel: 0.65 };
+  const SILK_SPEED = 210;
+  const SILK_LIFE = 1.0; // seconds the strand flies before it falls slack
+  const SILK_PULL = 150; // the hero walks at 75, so he is dragged in at about half that
+  const SILK_TIME = 1.6;
+  const SILK_BITE = 22;
   const WEB_BALL_R = 18; // web ball's web radius
   const WEB_BALL_LIFE = 7; // seconds it lasts
   const FANG_VOLLEYS = 3;
@@ -4374,7 +4393,7 @@
     const rage = e.enraged ? 1.3 : 1;
     const still = { x: 0, y: 0 };
 
-    if (ai.mode === 'walk') return bossWalk(e, ['web', 'fangs', 'brood', 'leap'], MATRIARCH_WINDUP, rage);
+    if (ai.mode === 'walk') return bossWalk(e, ['web', 'fangs', 'brood', 'leap', 'reel'], MATRIARCH_WINDUP, rage);
     if (ai.mode === 'windup') {
       e.flash = Math.floor(ai.t * 12) % 2 ? 0.05 : 0;
       if (ai.t > 0) return still;
@@ -4399,6 +4418,12 @@
         ai.mode = 'fangs';
         ai.n = FANG_VOLLEYS;
         ai.t = 0;
+      } else if (ai.act === 'reel') {
+        const a = Math.atan2(p.y - e.y, p.x - e.x);
+        shots.push({ x: e.x + Math.cos(a) * 10, y: e.y + 2 + Math.sin(a) * 10, vx: Math.cos(a) * SILK_SPEED, vy: Math.sin(a) * SILK_SPEED, t: 0, silk: e });
+        sfx.spit();
+        ai.mode = 'reel';
+        ai.t = 0;
       } else if (ai.act === 'brood') {
         summonBrood(e, e.enraged ? 6 : 4, ['spiderling']);
         ai.mode = 'recover';
@@ -4415,6 +4440,42 @@
         e.hidden = true; // out of reach while airborne
         burst(e.x, e.y + 8, PAL.d, 10, 60);
         sfx.dash();
+      }
+      return still;
+    }
+    if (ai.mode === 'reel') {
+      if (p.reel > 0 && p.reelBy === e) {
+        // Caught: drag the hero in, round the blocks, and bite once he is close.
+        const dx = e.x - p.x;
+        const dy = e.y - p.y;
+        const d = Math.hypot(dx, dy) || 1;
+        if (d < SILK_BITE + e.type.r) {
+          p.reel = 0;
+          if (canHurt()) hurtPlayer();
+          if (state !== 'play') return still;
+          burst(p.x, p.y, PAL.r, 10, 80);
+          sfx.thud();
+          if (e.enraged) {
+            ai.mode = 'fangs';
+            ai.n = 1;
+            ai.t = 0.25;
+          } else {
+            ai.mode = 'recover';
+            ai.t = 0.8;
+          }
+          return still;
+        }
+        const step = Math.min(d, SILK_PULL * dt);
+        p.x += (dx / d) * step;
+        p.y += (dy / d) * step;
+        collide(p, PLAYER_RADIUS, 3);
+        return still;
+      }
+      // Still flying: wait. Missed, cut or snapped: done.
+      if (!shots.some((s) => s.silk === e)) {
+        p.reelBy = p.reel > 0 ? p.reelBy : null;
+        ai.mode = 'recover';
+        ai.t = 0.6;
       }
       return still;
     }
@@ -5447,7 +5508,7 @@
         s.y += s.vy * dt;
         inWall = s.x < WALL || s.x > WORLD_W - WALL || s.y < WALL || s.y > WORLD_H - WALL || solidAt(s.x, s.y, 4);
       }
-      if (inWall || s.t > SHOT_LIFE) {
+      if (inWall || s.t > (s.silk ? SILK_LIFE : SHOT_LIFE)) {
         if (inWall && s.keg) {
           // A keg bursts against the wall or a table: splinters and a splash of beer.
           burst(s.x, s.y, PAL.n, 8, 70);
@@ -5462,6 +5523,14 @@
       const hr = s.keg ? r + KEG_HIT : r;
       if (canHurt() && dx * dx + dy * dy < hr * hr) {
         shots.splice(i, 1);
+        if (s.silk) {
+          // The Matriarch's silk catches the hero instead of hurting him.
+          p.reel = SILK_TIME;
+          p.reelBy = s.silk;
+          burst(p.x, p.y, PAL.w, 8, 50);
+          sfx.webSplat();
+          continue;
+        }
         hurtPlayer();
         if (state !== 'play') return;
       }
@@ -6565,7 +6634,31 @@
   }
 
   function drawShots() {
+    // The Matriarch's silk: a thread from her to the strand in flight, or, once it
+    // has caught the hero, a taut line from her to him.
+    const p = player;
+    ctx.fillStyle = PAL.w;
+    if (p.reel > 0 && p.reelBy && enemies.includes(p.reelBy)) {
+      const m = p.reelBy;
+      lineOn(ctx, m.x, m.y + 2, p.x, p.y - 2);
+      ctx.fillStyle = PAL.l;
+      lineOn(ctx, m.x, m.y + 3, p.x, p.y - 1);
+    }
     for (const s of shots) {
+      if (!s.silk || !enemies.includes(s.silk)) continue;
+      ctx.fillStyle = 'rgba(244,244,244,0.6)';
+      lineOn(ctx, s.silk.x, s.silk.y + 2, s.x, s.y);
+    }
+    for (const s of shots) {
+      if (s.silk) {
+        ctx.fillStyle = PAL.k;
+        fillDisc(s.x, s.y, 3);
+        ctx.fillStyle = PAL.w;
+        fillDisc(s.x, s.y, 2);
+        ctx.fillStyle = PAL.l;
+        ctx.fillRect(Math.round(s.x), Math.round(s.y), 1, 1);
+        continue;
+      }
       const x = Math.round(s.x);
       const y = Math.round(s.y);
       if (s.sting) {
