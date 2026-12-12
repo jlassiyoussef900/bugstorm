@@ -4093,9 +4093,18 @@
     e.ai.t = (1.8 + Math.random() * 1.2) / rage;
   }
 
-  // The Hive Queen: an acid ring, a charge along a red warning line, or a brood call.
-  // Enraged: faster, double rings, bigger broods.
-  const QUEEN_WINDUP = { volley: 0.6, charge: 0.8, summon: 0.7 };
+  // The Hive Queen: an acid ring, a charge along a red warning line, a brood call,
+  // or her own stinger halo: HALO_N stingers (shots with `orbit`) circle her at
+  // HALO_R for HALO_HOLD, hurting on contact, then fly off one by one every
+  // HALO_GAP, each aimed at the hero where he is at that moment.
+  // Enraged: faster, double rings, bigger broods, more and quicker stingers.
+  const QUEEN_WINDUP = { volley: 0.6, charge: 0.8, summon: 0.7, halo: 0.7 };
+  const HALO_N = 8;
+  const HALO_R = 24;
+  const HALO_SPIN = 3.2; // radians a second
+  const HALO_HOLD = 1.3;
+  const HALO_GAP = 0.16;
+  const HALO_SPEED = SHOT_SPEED * 2.3;
 
   function stepQueen(e) {
     const ai = e.ai;
@@ -4105,7 +4114,7 @@
     const d = Math.hypot(dx, dy) || 1;
     const still = { x: 0, y: 0 };
 
-    if (ai.mode === 'walk') return bossWalk(e, ['volley', 'charge', 'summon'], QUEEN_WINDUP, rage);
+    if (ai.mode === 'walk') return bossWalk(e, ['volley', 'charge', 'summon', 'halo'], QUEEN_WINDUP, rage);
     if (ai.mode === 'windup') {
       e.flash = Math.floor(ai.t * 12) % 2 ? 0.05 : 0; // blink as a warning
       if (ai.t <= 0) {
@@ -4120,11 +4129,48 @@
           ai.mode = 'dash';
           ai.t = 0.9;
           sfx.dash();
+        } else if (ai.act === 'halo') {
+          const n = HALO_N + (e.enraged ? 4 : 0);
+          for (let i = 0; i < n; i++) {
+            const a = (i / n) * Math.PI * 2;
+            shots.push({ x: e.x + Math.cos(a) * HALO_R, y: e.y + Math.sin(a) * HALO_R, vx: 0, vy: 0, t: 0, sting: true, orbit: e, oa: a });
+          }
+          burst(e.x, e.y, PAL.y, 14, 70);
+          sfx.summon();
+          ai.mode = 'halo';
+          ai.t = HALO_HOLD / rage;
         } else {
           summonBrood(e, e.enraged ? 6 : 4);
           ai.mode = 'recover';
           ai.t = 0.6;
         }
+      }
+      return still;
+    }
+    if (ai.mode === 'halo') {
+      if (ai.t <= 0) {
+        // Fling the stinger nearest the hero's side, aimed at him now.
+        let best = null;
+        let bd = Infinity;
+        for (const s of shots) {
+          if (s.orbit !== e) continue;
+          const d = Math.hypot(player.x - s.x, player.y - s.y);
+          if (d < bd) {
+            bd = d;
+            best = s;
+          }
+        }
+        if (!best) {
+          ai.mode = 'recover';
+          ai.t = 0.7;
+          return still;
+        }
+        const a = Math.atan2(player.y - best.y, player.x - best.x);
+        best.orbit = null;
+        best.vx = Math.cos(a) * HALO_SPEED;
+        best.vy = Math.sin(a) * HALO_SPEED;
+        sfx.spitSmall();
+        ai.t = HALO_GAP / rage;
       }
       return still;
     }
@@ -5333,10 +5379,18 @@
     const r = PLAYER_RADIUS + 2;
     for (let i = shots.length - 1; i >= 0; i--) {
       const s = shots[i];
-      s.t += dt;
-      s.x += s.vx * dt;
-      s.y += s.vy * dt;
-      const inWall = s.x < WALL || s.x > WORLD_W - WALL || s.y < WALL || s.y > WORLD_H - WALL || solidAt(s.x, s.y, 4);
+      let inWall = false;
+      if (s.orbit) {
+        // A stinger of the queen's halo circles her until she flings it.
+        s.oa += HALO_SPIN * dt;
+        s.x = s.orbit.x + Math.cos(s.oa) * HALO_R;
+        s.y = s.orbit.y + Math.sin(s.oa) * HALO_R;
+      } else {
+        s.t += dt;
+        s.x += s.vx * dt;
+        s.y += s.vy * dt;
+        inWall = s.x < WALL || s.x > WORLD_W - WALL || s.y < WALL || s.y > WORLD_H - WALL || solidAt(s.x, s.y, 4);
+      }
       if (inWall || s.t > SHOT_LIFE) {
         if (inWall && s.keg) {
           // A keg bursts against the wall or a table: splinters and a splash of beer.
@@ -6425,6 +6479,20 @@
     for (const s of shots) {
       const x = Math.round(s.x);
       const y = Math.round(s.y);
+      if (s.sting) {
+        // A queen's stinger: a dark-edged yellow dart with a white tip, pointing the
+        // way it flies (round the halo while it circles her).
+        const a = s.orbit ? s.oa + Math.PI / 2 : Math.atan2(s.vy, s.vx);
+        const cx = Math.cos(a);
+        const cy = Math.sin(a);
+        ctx.fillStyle = PAL.k;
+        for (let k = -3; k <= 3; k++) ctx.fillRect(Math.round(s.x + cx * k) - 1, Math.round(s.y + cy * k) - 1, 3, 3);
+        for (let k = -3; k <= 3; k++) {
+          ctx.fillStyle = k >= 2 ? PAL.w : k === -1 ? PAL.k : PAL.y;
+          ctx.fillRect(Math.round(s.x + cx * k), Math.round(s.y + cy * k), 1, 1);
+        }
+        continue;
+      }
       if (s.keg) {
         // A keg rolling on its side: staves that turn as it rolls, and two hoops.
         ctx.fillStyle = 'rgba(0,0,0,0.3)';

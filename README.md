@@ -226,8 +226,9 @@ Wave 10 of each stage brings its boss instead of a swarm, with a health bar at t
 - **Acid ring:** a ring of projectiles fired in all directions.
 - **Charge:** a red dotted line marks where she'll rush.
 - **Brood call:** she summons grunts and runners around her.
+- **Stinger halo:** a ring of yellow stingers appears round her and circles her, hurting you if you touch it. After a moment she flings them at you one after another, each aimed at where you are right then, so keep moving sideways. The sword can cut stingers out of the halo.
 
-She blinks before each ability. Below half health she turns red, gets faster and fires double rings. Beating her is worth 500 points, 20 to 25 gold and 2 to 3 gems, and clears the stage.
+She blinks before each ability. Below half health she turns red, gets faster, fires double rings and grows a bigger halo that she empties faster. Beating her is worth 500 points, 20 to 25 gold and 2 to 3 gems, and clears the stage.
 
 ### Stage 2 boss: the Spore King
 
