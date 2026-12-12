@@ -221,7 +221,7 @@ Each stage has its own atmosphere. In the Hive, golden pollen drifts down throug
 
 ### Stage 1 boss: the Hive Queen
 
-Wave 10 of each stage brings its boss instead of a swarm, with a health bar at the top of the screen. The Hive Queen rules stage 1. She cycles between:
+Wave 10 of each stage brings its boss instead of a swarm, with a health bar at the top of the screen. The Hive Queen rules stage 1. She has 225 health and cycles between:
 
 - **Acid ring:** a ring of projectiles fired in all directions.
 - **Charge:** a red dotted line marks where she'll rush.
@@ -231,7 +231,7 @@ She blinks before each ability. Below half health she turns red, gets faster and
 
 ### Stage 2 boss: the Spore King
 
-A giant toadstool beetle that rules the Toxic Mire. It's tougher than the Queen and fights very differently:
+A giant toadstool beetle that rules the Toxic Mire. It has 345 health, much more than the Queen, and fights very differently:
 
 - **Spore spiral:** a rotating stream of spores. Keep moving around it to slip between them.
 - **Toxic lobs:** globs arc through the air toward you. Dotted green circles show where they'll land, and each leaves a **toxic pool** that hurts while you stand in it for a few seconds.
@@ -241,7 +241,7 @@ Below half health its cap turns orange and it gets faster, with a two-armed spir
 
 ### Stage 3 boss: the Spider Matriarch
 
-A huge spider with a red hourglass on her back rules the Deep Forest. She has 320 health and four attacks:
+A huge spider with a red hourglass on her back rules the Deep Forest. She has 480 health and four attacks:
 
 - **Web balls:** she lobs balls of silk at you. Dotted white circles show where they'll land: one right on you and the rest around you. Each spreads into a sticky web that slows you like the forest's own webs, for 7 seconds.
 - **Venom volley:** three quick fans of venom aimed at you. Slip out sideways, or slash them with the sword.
@@ -252,7 +252,7 @@ Below half health she turns blood red, her hourglass glows yellow, and she gets 
 
 ### Stage 4 boss: the King Crab
 
-A giant crowned crab rules Coral Beach. It has 420 health and four attacks:
+A giant crowned crab rules Coral Beach. It has 630 health and four attacks:
 
 - **Bubbles:** three quick fans of big bubbles aimed at you, each fan offset from the last so the gaps move. Slip out sideways, or slash them with the sword.
 - **Scuttle:** a red dotted line shows the full run it's about to make, always mostly sideways, like a crab. Then it scuttles along it at high speed. A wall or a block stops it short.
@@ -263,7 +263,7 @@ Below half health its shell glows red and it gets faster, with wider bubble fans
 
 ### Stage 5 boss: the Brewmaster
 
-A great wine-red stag beetle with a keg strapped to its back runs the Tavern. It has 520 health and four attacks:
+A great wine-red stag beetle with a keg strapped to its back runs the Tavern. It has 780 health and four attacks:
 
 - **Last orders:** it hurls three beer mugs in high arcs, one at the spot where you're standing and the others around it. Each mug's shadow grows where it will land, and it shatters there like a falling mug: a heart if you're under it, and broken glass left behind. Keep moving.
 - **Roll out the barrels:** it sends a fan of three kegs rolling at you. Kegs are bigger than shots, so they're harder to slip between, and they burst against tables, kegs and walls.
