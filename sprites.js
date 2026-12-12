@@ -674,6 +674,9 @@ const SPR = {
   iconRocket: makeSprite(ICON_ROCKET),
   grenadierBody: makeSprite(GRENADIER_BODY),
   swordsmanBody: makeSprite(SWORDSMAN_BODY),
+  // Solid violet copies of the Swordsman, for his afterimage during Shadow Storm.
+  shadowBody: makeSprite(SWORDSMAN_BODY, '#c46ae0'),
+  shadowLegs: makeSprite(PLAYER_LEGS[1], '#c46ae0'),
   iconSlash: makeSprite(ICON_SLASH),
   iconShadow: makeSprite(ICON_SHADOW),
   grenade: makeSprite(GRENADE),
