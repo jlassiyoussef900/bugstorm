@@ -478,6 +478,35 @@ const KING_CRAB = [
 // Enraged: the shell glows red and its spots turn orange.
 const KING_CRAB_RAGE = KING_CRAB.map((f) => f.map((row) => row.replace(/o/g, '#').replace(/r/g, 'o').replace(/#/g, 'r')));
 
+// The Brewmaster (the Tavern's boss): a great wine-red stag beetle with a keg
+// strapped to its back, hoops and staves showing. Its legs shuffle between frames.
+const BREWER_HALF = [
+  'kk...........',
+  'kpk..........',
+  '.kpk.....kkkk',
+  '..kpk..kkpppp',
+  '..kppkkpprppp',
+  '...kkppwrpppp',
+  '....kpppppppp',
+  '...kkkkkkkkkk',
+  'k.kpkllllllll',
+  '.kkpknNnNnNnN',
+  'k.kpknNnNnNnN',
+  '.kkpkllllllll',
+  'k.kpknNnNnNnN',
+  '.kkpknNnNnNnN',
+  'k.kpkllllllll',
+  '..kppkkkkkkkk',
+  '...kkpppppppp',
+  '.....kkkkkkkk',
+];
+const BREWER = [
+  mirror(BREWER_HALF),
+  mirror(BREWER_HALF.map((row, i) => (i >= 8 && i <= 14 ? (row[0] === 'k' ? '.k' : 'k.') + row.slice(2) : row))),
+];
+// Enraged: the shell glows red and its eyes and markings turn orange.
+const BREWER_RAGE = BREWER.map((f) => f.map((row) => row.replace(/r/g, 'o').replace(/p/g, 'r')));
+
 const MOTH = MOTH_HALF.map(mirror);
 const MANTIS = [
   mirror([...MANTIS_HALF, '..kD.k', '.kk..k']),
@@ -750,6 +779,8 @@ const SPR = {
   matriarchRage: makeEnemy(MATRIARCH_RAGE),
   kingCrab: makeEnemy(KING_CRAB),
   kingCrabRage: makeEnemy(KING_CRAB_RAGE),
+  brewer: makeEnemy(BREWER),
+  brewerRage: makeEnemy(BREWER_RAGE),
   heart: makeSprite(HEART),
   heartEmpty: makeSprite(HEART.map((r) => r.replace(/r/g, 'D'))),
 };

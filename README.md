@@ -219,7 +219,7 @@ Each stage has its own atmosphere. In the Hive, golden pollen drifts down throug
 | 2. Toxic Mire | Swampy green tiles crowded with 14 mossy blocks, with slowing sludge pits and erupting gas vents. Spitters, Hoppers and Bloaters take over from the Hive's bugs as the waves go on | Spore King |
 | 3. Deep Forest | A grassy woodland floor with flowers and fallen leaves, scattered with 20 tree stumps and fallen logs, with slowing spider webs and branches that crash down from the canopy. Spiderlings, Moths, Beetles and Mantises live here. The hardest stage yet: its first waves are almost as tough as the Mire's last ones | Spider Matriarch |
 | 4. Coral Beach | Warm sand strewn with shells, starfish and seaweed, with 13 sandcastle walls and barnacled rocks. The sea runs along the top, with slowing shallows and rogue waves that rush up the beach, and tide pools dot the sand. Fire Ants, Crabs, Jellyfish and Sandworms live here. It starts where the Forest leaves off | King Crab |
-| 5. The Tavern | Worn wooden floorboards round a big red rug, with two long bar counters lined with bottles, tables with mugs and candles, benches and kegs. Beer mugs fall and shatter into broken glass, and drops of strong drink leave you drunk with your controls flipped. Cockroaches, Barflies, Ale Slugs and Tapster Weevils live here. The hardest stage: it starts where the Beach leaves off | King Crab (for now) |
+| 5. The Tavern | Worn wooden floorboards round a big red rug, with two long bar counters lined with bottles, tables with mugs and candles, benches and kegs. Beer mugs fall and shatter into broken glass, and drops of strong drink leave you drunk with your controls flipped. Cockroaches, Barflies, Ale Slugs and Tapster Weevils live here. The hardest stage: it starts where the Beach leaves off | Brewmaster |
 
 ### Stage 1 boss: the Hive Queen
 
@@ -261,7 +261,18 @@ A giant crowned crab rules Coral Beach. It has 420 health and four attacks:
 - **Claw slam:** a red dotted ring blinks round it, then it hammers the sand with both claws. The slam costs you a heart if you're inside the ring, and throws out a ring of shells.
 - **Call the tide:** it roars and the sea answers with a huge rogue wave that reaches much further up the beach than usual, almost to the bottom. Watch for the blinking line and get below it, or dash through the water at the last moment. The crab is at home in the water, so its own waves don't hurt it, but they still hit its bugs.
 
-Below half health its shell glows red and it gets faster, with wider bubble fans, a double slam, and a fifth attack: it calls crabs to its side. Beating it is worth 1,600 points, 50 to 60 gold and 5 to 6 gems, and clears the beach, the last stage.
+Below half health its shell glows red and it gets faster, with wider bubble fans, a double slam, and a fifth attack: it calls crabs to its side. Beating it is worth 1,600 points, 50 to 60 gold and 5 to 6 gems, and clears the beach.
+
+### Stage 5 boss: the Brewmaster
+
+A great wine-red stag beetle with a keg strapped to its back runs the Tavern. It has 520 health and four attacks:
+
+- **Last orders:** it hurls three beer mugs in high arcs, one at the spot where you're standing and the others around it. Each mug's shadow grows where it will land, and it shatters there like a falling mug: a heart if you're under it, and broken glass left behind. Keep moving.
+- **Roll out the barrels:** it sends a fan of three kegs rolling at you. Kegs are bigger than shots, so they're harder to slip between, and they burst against tables, kegs and walls.
+- **A round on the house:** it stomps and drops of strong drink rain down around you, one right on you, each with its blinking amber ring. Get out of the rings, or dash, or you'll be fighting it drunk with your controls flipped.
+- **Belly slide:** a red dotted line points at you, then it slides along it at high speed on a wave of spilt beer, leaving a trail that makes you drunk if you step in it. A table or the wall stops it short.
+
+Below half health its shell glows red and it gets faster, with five mugs and five kegs at a time, more drops, a ring of shots with every stomp, and a fifth attack: it calls in a pack of cockroaches. Beating it is worth 2,000 points, 60 to 70 gold and 6 to 7 gems, and clears the Tavern, the last stage.
 
 ## Project layout
 
