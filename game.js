@@ -5581,6 +5581,7 @@
 
     drawText(ctx, 'BUGSTORM', W / 2 + 2, 14, PAL.r, 4, 'center');
     drawText(ctx, 'BUGSTORM', W / 2, 12, PAL.y, 4, 'center');
+    if (DEV) drawTextShadow(ctx, 'TEST BUILD - ALL UNLOCKED', 4, 4, PAL.o);
 
     // The picked stage's bugs give chase at 2x, each at its own pace. A flyer
     // (lift) bobs above the others, with a smaller shadow on the ground.
@@ -6307,6 +6308,25 @@
     drawCrosshair();
   }
 
+  // Test build. dev.html (kept out of git, so never published) sets
+  // window.BUGSTORM_DEV before this script loads, and on every load this unlocks
+  // everything there is, read from the tables, so content added later comes
+  // unlocked too: every stage, weapon, pet and hero, every promotion and the XP
+  // for the top level, and plenty of gold and gems for upgrades.
+  const DEV = !!window.BUGSTORM_DEV;
+  const DEV_GOLD = 99999;
+  const DEV_GEMS = 9999;
+  function devUnlockAll() {
+    unlocked = STAGES.length;
+    for (const k of WEAPON_ORDER) owned.add(k);
+    for (const k of PET_ORDER) petsOwned.add(k);
+    for (const k of HERO_ORDER) heroesOwned.add(k);
+    promo = PROMOTIONS.length;
+    xp = xpShown = xpCapTotal();
+    wallet = Math.max(wallet, DEV_GOLD);
+    gems = Math.max(gems, DEV_GEMS);
+  }
+
   // --------------------------------------------------------------- loop
   let last = performance.now();
   function frame(now) {
@@ -6316,6 +6336,7 @@
     render();
     requestAnimationFrame(frame);
   }
+  if (DEV) devUnlockAll();
   reset();
   state = 'lobby';
   requestAnimationFrame(frame);
