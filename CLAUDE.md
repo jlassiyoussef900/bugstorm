@@ -10,6 +10,8 @@ BUGSTORM is a top-down, wave-based arena shooter rendered as pixel art on a 2D c
 
 Open `index.html` in a browser. It works directly from `file://` because the scripts are classic `<script>` tags, not ES modules. There is nothing to build or install; reload the page to see a change.
 
+For testing, open `dev.html` instead: the owner's private test build. It is in `.gitignore`, so it exists only on their machine and is never published; recreate it as a copy of `index.html` if it goes missing. It sets `window.BUGSTORM_DEV` before `game.js` loads, and wraps `localStorage` so every key gets a `dev:` prefix, keeping its save apart from the normal one. With the flag set, `devUnlockAll()` runs at startup, on every load: it reads `STAGES`, `WEAPON_ORDER`, `PET_ORDER`, `HERO_ORDER` and `PROMOTIONS`, so new content is unlocked without touching it, sets the XP to the top level, and tops up gold and gems to `DEV_GOLD`/`DEV_GEMS`. The lobby shows TEST BUILD while `DEV` is on. When something new needs unlocking that these tables don't cover (a new kind of unlock), add it to `devUnlockAll`.
+
 ## Architecture
 
 Three files, loaded in this order by `index.html`:
