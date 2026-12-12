@@ -87,7 +87,7 @@
   // mass: weight when bugs push apart (default 1). kb: knockback taken (default 1).
   const TYPES = {
     grunt: { spr: SPR.grunt, hp: 2, speed: 32, r: 5, score: 10, color: PAL.r, fps: 6, gold: [0.3, 1, 1], gem: [0.006, 1, 1] },
-    runner: { spr: SPR.runner, hp: 1, speed: 62, r: 4, score: 15, color: PAL.o, fps: 12, gold: [0.4, 1, 1], gem: [0.008, 1, 1] },
+    runner: { spr: SPR.runner, hp: 1, speed: 54, r: 4, score: 15, color: PAL.o, fps: 12, gold: [0.4, 1, 1], gem: [0.008, 1, 1] },
     brute: { spr: SPR.brute, hp: 6, speed: 20, r: 8, score: 40, color: PAL.b, fps: 4, gold: [1, 3, 5], gem: [0.04, 1, 1] },
     // ranged: keeps its distance and spits aimed acid (updateSpitter) instead of charging in.
     spitter: { spr: SPR.spitter, hp: 3, speed: 30, r: 5, score: 25, color: PAL.g, fps: 5, gold: [0.5, 1, 2], gem: [0.025, 1, 1], ranged: true },
@@ -97,7 +97,7 @@
     bloater: { spr: SPR.bloater, hp: 5, speed: 16, r: 7, score: 35, color: PAL.g, fps: 2, gold: [0.7, 1, 3], gem: [0.03, 1, 1], burst: true, mass: 2 },
     // Deep Forest bugs. ai picks the update function (see updateEnemies).
     // pack: spawns this many at once, side by side.
-    spiderling: { spr: SPR.spiderling, hp: 1, speed: 95, r: 4, score: 10, color: PAL.l, fps: 14, gold: [0.25, 1, 1], gem: [0.005, 1, 1], ai: 'skitter', pack: 3 },
+    spiderling: { spr: SPR.spiderling, hp: 1, speed: 82, r: 4, score: 10, color: PAL.l, fps: 14, gold: [0.25, 1, 1], gem: [0.005, 1, 1], ai: 'skitter', pack: 3 },
     // Charges in a line; a charge that ends against a block or wall stuns it, and a stunned beetle takes double damage.
     beetle: { spr: SPR.beetle, hp: 8, speed: 18, r: 7, score: 45, color: PAL.v, fps: 4, gold: [0.8, 2, 4], gem: [0.035, 1, 1], ai: 'charge', mass: 2.5, kb: 0.5 },
     // flying: ignores blocks, and is drawn with its shadow on the ground below it.
@@ -105,7 +105,7 @@
     // Nearly invisible until it is close, then strikes with a short lunge.
     mantis: { spr: SPR.mantis, hp: 4, speed: 34, r: 5, score: 35, color: PAL.g, fps: 5, gold: [0.6, 1, 2], gem: [0.025, 1, 1], ai: 'mantis' },
     // Coral Beach bugs. Fire ants are plain chasers that come four at a time.
-    ant: { spr: SPR.ant, hp: 2, speed: 64, r: 3, score: 8, color: PAL.r, fps: 14, gold: [0.2, 1, 1], gem: [0.004, 1, 1], pack: 4 },
+    ant: { spr: SPR.ant, hp: 2, speed: 54, r: 3, score: 8, color: PAL.r, fps: 14, gold: [0.2, 1, 1], gem: [0.004, 1, 1], pack: 4 },
     // Sidles in zigzags, then snaps its claws at close range.
     crab: { spr: SPR.crab, hp: 6, speed: 40, r: 6, score: 30, color: PAL.o, fps: 8, gold: [0.6, 1, 3], gem: [0.025, 1, 1], ai: 'crab', mass: 1.5, kb: 0.6 },
     // Tunnels under the sand (out of reach), then bursts up beneath the hero.
@@ -113,7 +113,7 @@
     // Floats over blocks and waves in slow pulses, and lets go rings of stingers.
     jelly: { spr: SPR.jelly, hp: 3, speed: 26, r: 5, score: 30, color: PAL.v, fps: 3, gold: [0.5, 1, 2], gem: [0.025, 1, 1], ai: 'drift', flying: true },
     // Tavern bugs. Cockroaches are plain chasers that scuttle in three at a time.
-    roach: { spr: SPR.roach, hp: 2, speed: 52, r: 4, score: 10, color: PAL.n, fps: 14, gold: [0.25, 1, 1], gem: [0.005, 1, 1], pack: 3 },
+    roach: { spr: SPR.roach, hp: 2, speed: 48, r: 4, score: 10, color: PAL.n, fps: 14, gold: [0.25, 1, 1], gem: [0.005, 1, 1], pack: 3 },
     // Flies in drunken loops toward the hero, over the furniture.
     barfly: { spr: SPR.barfly, hp: 2, speed: 40, r: 5, score: 20, color: PAL.l, fps: 12, gold: [0.4, 1, 2], gem: [0.02, 1, 1], ai: 'weave', flying: true },
     // Slow and tough, and leaves a trail of beer that makes the hero drunk.
