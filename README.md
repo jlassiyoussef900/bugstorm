@@ -206,7 +206,7 @@ Pets are bought with gems on the **PETS** tab of the shop. You can have one pet 
 |---|---|---|
 | Firefly | 5 gems | +25% damage for every weapon, on top of your Damage stat |
 | Spark Wasp | 10 gems | Your ultimate charges 50% faster: every kill fills its meter by one and a half times the bug's points |
-| Reaper Moth | 15 gems | Executes any bug your hits leave at or below 10% of its health, bosses included, with a red strike line from the moth |
+| Reaper Moth | 15 gems | Executes any bug your hits leave at or below 10% of its health (but not bosses), with a red strike line from the moth |
 | Medic Ladybug | 20 gems | Heals 1 heart each time you clear a wave, if you're hurt |
 
 ### Stages
