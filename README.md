@@ -145,6 +145,7 @@ To change weapons, open **CHARACTER** from the lobby. It shows your hero holding
 | Sword | 150 | 2 per bug | fast | A melee swing that hits every bug in an arc in front of you and knocks them back hard. It also slices enemy acid and spores out of the air |
 | Rockets | 250 | 4 in a blast | slow | Explodes on the first bug it hits, or at the wall, hurting and throwing back everything nearby |
 | Railgun | 300 | 4 per bug | slow | An instant beam that pierces every bug in a line, up to the wall |
+| Heavy MG | 400 | 1.2 per shot | fast, once spun up | Big, hard-hitting rounds that punch through one bug into the one behind it and knock bugs back hard. It starts slow and spins up to full speed over a second of holding the trigger, then winds down when you let go |
 
 | Bug | Health | Speed | Appears from | Points | Gold | Gem chance |
 |---|---|---|---|---|---|---|
