@@ -125,6 +125,15 @@ const LAUNCHER = [
   '.k...k.........',
 ];
 
+// Heavy machine gun: a vented body, a thick barrel and an ammo box.
+const HMG = [
+  '.kkkkkkkkkkkkkk.',
+  'kdlDlDlDddddddlk',
+  'kdDDDDDDlllllllk',
+  'kDknnnkkkkkkkkk.',
+  '.k.kkk..........',
+];
+
 // Grip, cross-guard and blade, laid out like the guns.
 const SWORD = [
   '...k...........',
@@ -753,6 +762,7 @@ const SPR = {
   railgun: makeSprite(RAILGUN),
   launcher: makeSprite(LAUNCHER),
   sword: makeSprite(SWORD),
+  hmg: makeSprite(HMG),
   grunt: makeEnemy(GRUNT),
   runner: makeEnemy(RUNNER),
   brute: makeEnemy(BRUTE),

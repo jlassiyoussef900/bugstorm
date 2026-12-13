@@ -186,6 +186,13 @@
       jitter: 0, kb: 90, muzzle: 13, shake: 3, sfx: 'rail', price: 300,
       stats: [4, 2, 5, 3], desc: ['AN INSTANT BEAM THAT PIERCES', 'EVERY BUG IN A LINE.'],
     },
+    // Heavy rounds that pass through `pierce` bugs. spin: seconds of held fire to
+    // reach full rate; the cooldown eases from cdSlow down to cd as it spins up.
+    hmg: {
+      name: 'HEAVY MG', spr: SPR.hmg, kind: 'bullet', cd: 0.13, cdSlow: 0.35, spin: 1, dmg: 1.2, speed: 300, pellets: 1, cone: 0,
+      jitter: 0.07, life: 1.2, kb: 0.55, pierce: 1, heavy: true, muzzle: 15, shake: 2, sfx: 'hmg', price: 400,
+      stats: [3, 4, 4, 3], desc: ['HEAVY ROUNDS PUNCH THROUGH BUGS.', 'SPINS UP AS YOU HOLD THE TRIGGER.'],
+    },
   };
   // Pets are bought with gems in the shop. One can be equipped; it follows the hero
   // and gives its effect: dmg multiplies damage, execute kills a bug whose hp drops
@@ -631,6 +638,10 @@
     shoot: () => tone('square', 880, 220, 0.08, 0.04),
     // Short and soft, since the SMG fires about 14 times a second.
     smg: () => tone('square', 1100, 400, 0.04, 0.025),
+    hmg: () => {
+      tone('sawtooth', 180, 60, 0.09, 0.05);
+      tone('square', 500, 150, 0.04, 0.025);
+    },
     hit: () => tone('square', 300, 120, 0.06, 0.05),
     kill: () => tone('sawtooth', 400, 50, 0.2, 0.07),
     hurt: () => tone('sawtooth', 220, 40, 0.35, 0.1),
@@ -2788,6 +2799,7 @@
       x: WORLD_W / 2, y: WORLD_H / 2, hp: maxHp(), maxHp: maxHp(),
       t: 0, moving: false, aim: 0,
       cd: 0, inv: 0, recoil: 0, flash: 0,
+      spin: 0, // how far a spin-up weapon (the heavy MG) has spun up, 0 to 1
       buffs: { rapid: 0, spread: 0, speed: 0 }, // seconds left on each
       weapon: weaponKey,
       dash: 0, dashCd: 0, dashX: 0, dashY: 0, ghostT: 0, // dash: time left, cooldown, direction
@@ -3086,6 +3098,13 @@
 
   // Fires the player's weapon. Triple shot fires three of a single-shot weapon,
   // or three more pellets over a wider cone for one that already fires several.
+  // Seconds until the next shot. A spin-up weapon eases from cdSlow to cd.
+  function fireCd(w) {
+    const p = player;
+    const base = w.spin ? w.cdSlow + (w.cd - w.cdSlow) * p.spin : w.cd;
+    return base * p.fireMul * (p.buffs.rapid > 0 ? RAPID_FACTOR : 1) * (p.ult > 0 ? ULT_FIRE : 1);
+  }
+
   function fire() {
     const p = player;
     const w = WEAPONS[p.weapon];
@@ -3095,7 +3114,7 @@
     const spread = p.buffs.spread > 0;
     if (w.kind === 'melee') {
       swingSword(w, spread);
-      p.cd = w.cd * p.fireMul * (p.buffs.rapid > 0 ? RAPID_FACTOR : 1) * (p.ult > 0 ? ULT_FIRE : 1);
+      p.cd = fireCd(w);
       shake = Math.max(shake, w.shake);
       sfx[w.sfx]();
       return;
@@ -3121,9 +3140,10 @@
         life: w.life * (w.pellets > 1 ? 0.8 + Math.random() * 0.4 : 1),
         pellet: w.pellets > 1,
         rocket: w.kind === 'rocket', blast: w.blast,
+        pierce: w.pierce || 0, heavy: !!w.heavy, hit: w.pierce ? new Set() : null, // hit: bugs it already went through
       });
     }
-    p.cd = w.cd * p.fireMul * (p.buffs.rapid > 0 ? RAPID_FACTOR : 1) * (p.ult > 0 ? ULT_FIRE : 1);
+    p.cd = fireCd(w);
     p.recoil = 1;
     p.flash = 0.05;
     shake = Math.max(shake, w.shake);
@@ -3869,6 +3889,11 @@
     p.flash -= dt;
     p.swing = Math.max(0, p.swing - dt);
     p.recoil = Math.max(0, p.recoil - dt * 12);
+    const sw = WEAPONS[p.weapon];
+    if (sw.spin) {
+      // Holding fire spins the barrel up; letting go winds it down twice as fast.
+      p.spin = mouse.down || autoFire ? Math.min(1, p.spin + dt / sw.spin) : Math.max(0, p.spin - (dt * 2) / sw.spin);
+    }
     if ((mouse.down || autoFire) && p.cd <= 0) fire();
   }
 
@@ -3885,6 +3910,7 @@
         for (let j = enemies.length - 1; j >= 0; j--) {
           const e = enemies[j];
           if (e.hidden) continue; // burrowed: bullets pass over
+          if (b.hit && b.hit.has(e)) continue; // a piercing round already went through it
           const r = e.type.r + 1.5;
           const ex = e.x - b.x;
           const ey = e.y - b.y;
@@ -3892,8 +3918,14 @@
           if (b.rocket) {
             explode(b.x, b.y, b.dmg, b.blast, b.kb);
           } else {
-            burst(b.x, b.y, PAL.y, 3, 50);
+            burst(b.x, b.y, PAL.y, b.heavy ? 5 : 3, 50);
             hitEnemy(e, b.dmg, b.vx * b.kb, b.vy * b.kb);
+            if (b.pierce > 0) {
+              // Punch through and fly on to the next bug.
+              b.pierce--;
+              b.hit.add(e);
+              continue;
+            }
           }
           dead = true;
           break;
@@ -5791,7 +5823,7 @@
   // --------------------------------------------------------------- shop
   // A screen of its own, opened from the lobby: weapon rows on the left, the
   // picked weapon's details and the BUY / EQUIP button on the right.
-  const SHOP_LIST = { x: 8, y: 43, w: 118, h: 20, gap: 2 };
+  const SHOP_LIST = { x: 8, y: 43, w: 118, h: 15, gap: 2 };
   let shopSel = 0; // picked row, an index into WEAPON_ORDER
   let shopTab = 'weapons'; // 'weapons' (gold) or 'pets' (gems)
   let petSel = 0; // picked row on the PETS tab, an index into PET_ORDER
@@ -5923,7 +5955,7 @@
   // The hero and their loadout, opened from the lobby. For now the only slot is
   // the weapon: a grid of every weapon, where a click equips an owned one and
   // opens the shop on a locked one.
-  const CHAR_GRID = { x: 138, y: 44, w: 82, h: 24, gap: 4, cols: 2 };
+  const CHAR_GRID = { x: 138, y: 44, w: 82, h: 18, gap: 4, cols: 2 };
   let charMsg = null; // { text, color, t }: feedback after equipping or spending a point
   let charTab = 'weapons'; // right panel: 'weapons', 'stats' or 'heroes'
   const PROMO_BTN = { label: '', x: 214, y: 157, w: 92, h: 13, scale: 1 };
@@ -6396,6 +6428,18 @@
         ctx.fillRect(Math.round(b.x - nx * 2) - 1, Math.round(b.y - ny * 2) - 1, 3, 3);
         ctx.fillStyle = PAL.r;
         ctx.fillRect(Math.round(b.x) - 1, Math.round(b.y) - 1, 2, 2);
+        continue;
+      }
+      if (b.heavy) {
+        // A long, thick tracer.
+        ctx.fillStyle = PAL.o;
+        ctx.fillRect(Math.round(b.x - nx * 9) - 1, Math.round(b.y - ny * 9) - 1, 2, 2);
+        ctx.fillStyle = PAL.o;
+        ctx.fillRect(Math.round(b.x - nx * 6) - 1, Math.round(b.y - ny * 6) - 1, 3, 3);
+        ctx.fillStyle = PAL.y;
+        ctx.fillRect(Math.round(b.x - nx * 3) - 1, Math.round(b.y - ny * 3) - 1, 3, 3);
+        ctx.fillStyle = PAL.w;
+        ctx.fillRect(Math.round(b.x) - 1, Math.round(b.y) - 1, 3, 3);
         continue;
       }
       if (b.pellet) {
@@ -7233,15 +7277,15 @@
         ctx.fillStyle = PAL.y; // pointer notch
         ctx.fillRect(r.x + r.w, r.y + r.h / 2 - 2, 2, 4);
       }
-      ctx.drawImage(w.spr, r.x + 5, r.y + 5, w.spr.width * 2, w.spr.height * 2);
-      drawTextShadow(ctx, weaponLabel(k), r.x + 41, r.y + 3, sel ? PAL.y : PAL.w);
+      ctx.drawImage(w.spr, r.x + 5, r.y + 3, w.spr.width * 2, w.spr.height * 2);
+      drawTextShadow(ctx, weaponLabel(k), r.x + 41, r.y + 2, sel ? PAL.y : PAL.w);
       if (k === weaponKey) {
-        drawTextShadow(ctx, 'EQUIPPED', r.x + 41, r.y + 12, PAL.v);
+        drawTextShadow(ctx, 'EQUIPPED', r.x + 41, r.y + 9, PAL.v);
       } else if (owned.has(k)) {
-        drawTextShadow(ctx, 'OWNED', r.x + 41, r.y + 12, PAL.g);
+        drawTextShadow(ctx, 'OWNED', r.x + 41, r.y + 9, PAL.g);
       } else {
-        ctx.drawImage(SPR.coin[0], r.x + 41, r.y + 12);
-        drawTextShadow(ctx, String(w.price), r.x + 48, r.y + 12, wallet >= w.price ? PAL.y : PAL.o);
+        ctx.drawImage(SPR.coin[0], r.x + 41, r.y + 9);
+        drawTextShadow(ctx, String(w.price), r.x + 48, r.y + 9, wallet >= w.price ? PAL.y : PAL.o);
       }
     });
 
@@ -7347,22 +7391,22 @@
         ctx.fillRect(r.x + r.w, r.y + r.h / 2 - 2, 2, 4);
       }
       const f = p.spr[Math.floor(clock * 6) % 2];
-      ctx.drawImage(f, r.x + 20 - f.width, r.y + 10 - f.height, f.width * 2, f.height * 2);
-      drawTextShadow(ctx, p.name, r.x + 41, r.y + 3, sel ? PAL.y : PAL.w);
+      ctx.drawImage(f, r.x + 20 - f.width, r.y + 8 - f.height, f.width * 2, f.height * 2);
+      drawTextShadow(ctx, p.name, r.x + 41, r.y + 2, sel ? PAL.y : PAL.w);
       if (k === petKey) {
-        drawTextShadow(ctx, 'EQUIPPED', r.x + 41, r.y + 12, PAL.v);
+        drawTextShadow(ctx, 'EQUIPPED', r.x + 41, r.y + 9, PAL.v);
       } else if (petsOwned.has(k)) {
-        drawTextShadow(ctx, 'OWNED', r.x + 41, r.y + 12, PAL.g);
+        drawTextShadow(ctx, 'OWNED', r.x + 41, r.y + 9, PAL.g);
       } else {
-        ctx.drawImage(SPR.gem[0], r.x + 40, r.y + 11);
-        drawTextShadow(ctx, String(p.gems), r.x + 49, r.y + 12, gems >= p.gems ? PAL.v : PAL.o);
+        ctx.drawImage(SPR.gem[0], r.x + 40, r.y + 8);
+        drawTextShadow(ctx, String(p.gems), r.x + 49, r.y + 9, gems >= p.gems ? PAL.v : PAL.o);
       }
     });
     // Placeholder rows for pets to come.
     for (let i = PET_ORDER.length; i < WEAPON_ORDER.length; i++) {
       const r = shopRow(i);
       drawPanel(r.x, r.y, r.w, r.h, '#171a2a', '#1e2236');
-      drawTextShadow(ctx, 'MORE SOON', r.x + r.w / 2, r.y + 8, PAL.D, 1, 'center');
+      drawTextShadow(ctx, 'MORE SOON', r.x + r.w / 2, r.y + 5, PAL.D, 1, 'center');
     }
 
     const k = PET_ORDER[petSel];
@@ -7497,22 +7541,22 @@
       drawPanel(r.x, r.y, r.w, r.h, eq ? '#3b2d52' : hov ? '#2a2f4c' : has ? '#1e2236' : '#171a2a', eq ? PAL.p : PAL.D);
       if (eq) drawFrame(r.x, r.y, r.w, r.h, PAL.y);
       if (!has) ctx.globalAlpha = 0.3; // not owned yet: a faded silhouette
-      ctx.drawImage(wk.spr, r.x + 4, r.y + 7, wk.spr.width * 2, wk.spr.height * 2);
+      ctx.drawImage(wk.spr, r.x + 4, r.y + 4, wk.spr.width * 2, wk.spr.height * 2);
       ctx.globalAlpha = 1;
-      drawTextShadow(ctx, weaponLabel(k), r.x + 37, r.y + 5, eq ? PAL.y : has ? PAL.w : PAL.d);
+      drawTextShadow(ctx, weaponLabel(k), r.x + 37, r.y + 3, eq ? PAL.y : has ? PAL.w : PAL.d);
       if (eq) {
-        drawTextShadow(ctx, 'EQUIPPED', r.x + 37, r.y + 14, PAL.v);
+        drawTextShadow(ctx, 'EQUIPPED', r.x + 37, r.y + 10, PAL.v);
       } else if (has) {
-        drawTextShadow(ctx, hov ? 'EQUIP' : 'OWNED', r.x + 37, r.y + 14, PAL.g);
+        drawTextShadow(ctx, hov ? 'EQUIP' : 'OWNED', r.x + 37, r.y + 10, PAL.g);
       } else {
-        drawTextShadow(ctx, hov ? 'TO SHOP' : 'LOCKED', r.x + 37, r.y + 14, PAL.o);
+        drawTextShadow(ctx, hov ? 'TO SHOP' : 'LOCKED', r.x + 37, r.y + 10, PAL.o);
       }
     });
     // The grid's spare cell is a placeholder for later weapons.
     const spare = charSlot(WEAPON_ORDER.length);
     if (WEAPON_ORDER.length % CHAR_GRID.cols) {
       drawPanel(spare.x, spare.y, spare.w, spare.h, '#171a2a', '#1e2236');
-      drawTextShadow(ctx, 'MORE SOON', spare.x + spare.w / 2, spare.y + 10, PAL.D, 1, 'center');
+      drawTextShadow(ctx, 'MORE SOON', spare.x + spare.w / 2, spare.y + 7, PAL.D, 1, 'center');
     }
     drawTextShadow(ctx, shown.name + (shown === w ? ' - EQUIPPED' : ''), 138, 130, PAL.l);
     drawStats(shown, 138, 139);
