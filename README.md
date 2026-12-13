@@ -36,8 +36,8 @@ These are the default keys. Every keyboard action has two key slots that you can
 | Arrow keys / WASD | Move |
 | Mouse | Aim |
 | Left click (hold) | Shoot |
-| Space / Shift / Right click | Skill (the Ranger's dash, the Grenadier's grenade) |
-| Q / E | Ultimate (the Ranger's lock-on, the Grenadier's big rocket) |
+| Space / Shift / Right click | Skill (the Ranger's dash, the Grenadier's grenade, the Swordsman's sword wave) |
+| Q / E | Ultimate (the Ranger's lock-on, the Grenadier's big rocket, the Swordsman's shadow storm) |
 | P / Esc | Pause (resume or return to the lobby) |
 | M | Mute |
 
@@ -49,12 +49,12 @@ The game also pauses when the window loses focus.
 
 - The arena is bigger than the screen. The camera follows you and stops at the walls.
 - You start with 2 hearts, and can earn more by leveling up. Touching a bug costs one, gives you a moment of invulnerability and knocks nearby bugs back.
-- You play as the **Ranger** to begin with. A second hero, the **Grenadier**, can be unlocked later (see Heroes). Each hero has a skill and an ultimate.
+- You play as the **Ranger** to begin with. Two more heroes, the **Grenadier** and the **Swordsman**, can be unlocked later (see Heroes). Each hero has a skill and an ultimate.
 - **Dash** (Ranger's skill): a quick burst of speed (about 55 pixels) toward the way you're moving, or toward the mouse if you're standing still. Nothing can hurt you mid-dash, so you can dash through bugs, acid and spores. It recharges in 2.2 s. The slot in the bottom-left corner shows the cooldown and lights up when it's ready.
 - **Lock-on** (Ranger's ultimate): every bug you kill charges the meter beside the dash slot by its point value, so 300 points' worth fills it. When it flashes **READY**, press Q. For 6 seconds your hero locks onto the nearest bug on screen, aims and fires by himself, twice as fast as normal (on top of rapid fire), while you focus on moving and dashing. Red brackets mark the target and a yellow ring pulses around you. Kills during lock-on don't charge the next one, and the charge resets each run.
 - The game is played stage by stage. Each stage has 10 waves, and the 10th is the stage boss. Beat it to clear the stage and unlock the next one, then choose **NEXT STAGE** or go back to the lobby. In the lobby, use the arrows to pick any unlocked stage. Each stage starts with full hearts.
 - Each wave is bigger than the last, bugs spawn faster and move a little quicker, up to a quarter faster than their base speed, so you can still outrun most of them. A wave ends when every bug is dead. Later stages start harder.
-- **Obstacles:** each arena has solid blocks in a fixed layout: stone, tree stumps and logs, or sandcastle walls and rocks. Neither you nor the bugs can walk through them, so they break up your escape routes. They also block bullets, railgun beams and enemy acid, so you can take cover behind them, but so can the bugs. Bugs steer round a block when they bump into it, and a charging Hive Queen that slams into one is stunned as if she hit the wall. The Spore King's lobbed globs, the Spider Matriarch's web balls and her leap all go over them, and so do Moths.
+- **Obstacles:** each arena has solid blocks in a fixed layout: stone, tree stumps and logs, sandcastle walls and rocks, or the Tavern's bar counters, tables, benches and kegs. Neither you nor the bugs can walk through them, so they break up your escape routes. They also block bullets, railgun beams and enemy acid, so you can take cover behind them, but so can the bugs. Bugs steer round a block when they bump into it, and a charging Hive Queen that slams into one is stunned as if she hit the wall. The Spore King's lobbed globs, the Spider Matriarch's web balls and her leap all go over them, and so do the flying bugs: Moths, Jellyfish and Barflies.
 - **Hive hazards** (The Hive):
   - **Honey pools** are four sticky amber puddles that slow you to about half speed, like the Mire's sludge. A dash crosses at full speed.
   - **Egg sacs** are four clusters of pale eggs. While a wave is still pouring in, each sac now and then swells, wobbles and flashes white for about a second and a half, then hatches 2 runners. Shoot or slash a sac (4 health) to destroy it first, for 5 points. A hatched or destroyed sac leaves a broken husk that grows back after 14 s. Sacs never hatch between waves or during the boss fight, and you can't walk through them.
@@ -73,11 +73,11 @@ The game also pauses when the window loses focus.
   - **Broken glass**: every mug shatters into a patch of glinting shards that costs you a heart if you step in it. The glass blinks and is swept away after 9 seconds. A dash crosses it safely.
   - **Drops of strong drink** fall near you every 2.5 to 4.5 seconds, each marked by a wide blinking amber ring for about a second. If you're inside the ring when it lands, it splashes yellow drink all over your screen, which trickles down and fades over a couple of seconds, and you're **drunk** for 3.5 seconds: your movement keys (and your dash) go the opposite way, the screen swims with double vision, and stars spin round your head. Aiming and shooting still work as normal. Step out of the ring or dash through the drop to stay sober. Every drop also leaves a **puddle** of drink that lasts 5 seconds, shrinking as it dries: step in one and you get the same splash and the same 3.5 seconds of flipped controls.
 - **Barrels** drop into the arena at random spots during a run, one every 5 to 9 seconds, up to 4 at a time. You can't walk through them, but any weapon breaks them (3 hits with the blaster). A broken barrel drops a power-up orb (40%), a heal (25%, only while you're hurt; otherwise you get a power-up instead) or nothing (35%). Walk over an orb to collect it before it blinks out. Bugs don't drop orbs.
-- Bugs drop gold coins: Grunts and Runners sometimes, Brutes always (3 to 5). Get close and coins fly to you. Your gold is kept between runs. It's shown in the top-right corner during a run and in the shop, where you spend it on weapons, and the game-over screen shows what you earned that run.
+- Bugs drop gold coins: small bugs sometimes, tough ones more often and more of them (the bug table below lists each one's drop), and bosses a big pile. Get close and coins fly to you. Your gold is kept between runs. It's shown in the top-right corner during a run and in the shop, where you spend it on weapons, and the game-over screen shows what you earned that run.
 - Every run earns experience (XP), and the further you get, the more you earn. Each wave you survive is worth more than the last, and later stages pay more per wave. Clearing a stage adds a bonus of 100 XP times the stage number, so clearing stage 2 is worth 200. You still keep the XP from a run you die in or leave from the pause menu.
 - Your level and XP bar are on the **CHARACTER** screen. After a run, a blinking **!** on the lobby's CHARACTER button means you have new XP or unspent stat points. Open it and the XP you earned fills into the bar, and **LEVEL UP!** flashes when you reach a new level. Level 2 takes 100 XP, and each level after that needs 50 more than the one before. The level cap starts at 10: once you reach it, XP stops counting until you promote your hero (see Leveling up).
 - Very rarely a bug drops a **gem** instead, with a chime and a cyan flash. Gems hover and twinkle on the floor and wait 20 s before vanishing. Grab them! They're a second, rare currency that buys **pets** in the shop. Each boss always drops a few. Your gems show under your gold during a run and in the shop, and the end-of-run screens show how many you found.
-- Your best score (shown when a run ends), gold, gems, XP, stat points, promotions, weapons and their upgrades, pets, keys and audio settings are saved in the browser.
+- Your best score (shown when a run ends), gold, gems, XP, stat points, promotions, heroes, weapons and their upgrades, pets, keys and audio settings are saved in the browser.
 - When you die, choose **PLAY AGAIN** or go back to the **LOBBY**.
 
 | Orb | Effect |
@@ -286,7 +286,7 @@ Below half health its shell glows red and it gets faster, with five mugs and fiv
 | `game.js` | Everything else: input, audio, update loop and rendering |
 | `media/` | Screenshots and the GIFs used in this README |
 
-Sprites are drawn as text grids in `sprites.js`, one character per pixel, and sound effects are generated with WebAudio, so the repository has no image or audio files. [`CLAUDE.md`](CLAUDE.md) explains the architecture in more detail.
+Sprites are drawn as text grids in `sprites.js`, one character per pixel, and sound effects are generated with WebAudio, so the game itself uses no image or audio files (the images in `media/` are only for this README). [`CLAUDE.md`](CLAUDE.md) explains the architecture in more detail.
 
 ## Contributing
 
