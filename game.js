@@ -186,6 +186,13 @@
       jitter: 0, kb: 90, muzzle: 13, shake: 3, sfx: 'rail', price: 300,
       stats: [4, 2, 5, 3], desc: ['AN INSTANT BEAM THAT PIERCES', 'EVERY BUG IN A LINE.'],
     },
+    // flame: puffs of fire (see sprayFlame) that pass through bugs and set them
+    // alight: burn seconds, losing burnDmg every BURN_TICK. cone: random spread.
+    flamer: {
+      name: 'FLAMER', spr: SPR.flamer, kind: 'flame', cd: 0.05, dmg: 0.25, speed: 150, life: 0.4, pellets: 1, cone: 0.35,
+      jitter: 0, kb: 0.04, burn: 2.5, burnDmg: 0.5, muzzle: 14, shake: 0, sfx: 'flame', price: 350,
+      stats: [3, 5, 1, 5], desc: ['A ROARING CONE OF FIRE.', 'SETS EVERY BUG IT TOUCHES ALIGHT.'],
+    },
     // Heavy rounds that pass through `pierce` bugs. spin: seconds of held fire to
     // reach full rate; the cooldown eases from cdSlow down to cd as it spins up.
     hmg: {
@@ -638,6 +645,11 @@
     shoot: () => tone('square', 880, 220, 0.08, 0.04),
     // Short and soft, since the SMG fires about 14 times a second.
     smg: () => tone('square', 1100, 400, 0.04, 0.025),
+    // A low roar; fire() plays it on every third puff, so it runs on without stacking up.
+    flame: () => {
+      tone('sawtooth', 70 + Math.random() * 50, 40, 0.16, 0.03);
+      tone('triangle', 300 + Math.random() * 200, 120, 0.1, 0.015);
+    },
     hmg: () => {
       tone('sawtooth', 180, 60, 0.09, 0.05);
       tone('square', 500, 150, 0.04, 0.025);
@@ -2482,7 +2494,7 @@
 
   // -------------------------------------------------------------- state
   let state = 'lobby'; // lobby | play | pause | over
-  let player, bullets, enemies, particles, pickups, coins;
+  let player, bullets, flames, enemies, particles, pickups, coins;
   let shots; // enemy projectiles (boss and spitter acid)
   let lobs; // Spore King globs in flight: { sx, sy, tx, ty, t, dur }
   let fissures; // Spore King mushroom eruptions along a line: { x, y, t, hit }
@@ -2832,6 +2844,7 @@
     ultQueued = false;
     booms = [];
     bullets = [];
+    flames = [];
     enemies = [];
     particles = [];
     pickups = [];
@@ -3119,6 +3132,13 @@
       sfx[w.sfx]();
       return;
     }
+    if (w.kind === 'flame') {
+      sprayFlame(w, mx, my, spread);
+      p.cd = fireCd(w);
+      p.flameN = (p.flameN || 0) + 1;
+      if (p.flameN % 3 === 1) sfx[w.sfx]();
+      return;
+    }
     let offsets = spread ? [-SPREAD_ANGLE, 0, SPREAD_ANGLE] : [0];
     if (w.pellets > 1) {
       const n = w.pellets + (spread ? 3 : 0);
@@ -3192,7 +3212,9 @@
   }
 
   // Damages a bug and pushes it by (kx, ky), scaled by its kb. Kills it at 0 hp.
-  function hitEnemy(e, dmg, kx, ky) {
+  // soft: a small, rapid hit (flames and burning) that skips the hit sound and
+  // flashes only briefly, so a bug in the stream doesn't stay white or buzz.
+  function hitEnemy(e, dmg, kx, ky, soft = false) {
     if (e.mode === 'stun') dmg *= BEETLE_STUN_DMG; // a dazed beetle's shell is open
     if (e.ai && e.ai.mode === 'spin') dmg *= SPIN_ARMOR; // a spinning King Crab is all shell
     e.hp -= dmg;
@@ -3208,15 +3230,96 @@
     }
     // The boss takes a constant stream of hits; a short flash keeps her
     // sprite visible and leaves the long ability-warning blink readable.
-    e.flash = e.type.boss ? 0.025 : 0.08;
+    e.flash = soft || e.type.boss ? 0.025 : 0.08;
     const kb = e.type.kb ?? 1;
     e.kx += kx * kb;
     e.ky += ky * kb;
     if (e.hp <= 1e-6) {
       enemies.splice(enemies.indexOf(e), 1);
       killEnemy(e);
-    } else {
+    } else if (!soft) {
       sfx.hit();
+    }
+  }
+
+  // Flamethrower: puffs of fire that slow, swell and burn out. A puff passes
+  // through bugs, hitting each once and setting it alight, and stops at blocks
+  // and walls. Triple shot sprays two puffs over a wider cone.
+  const BURN_TICK = 0.5; // seconds between a burning bug's damage ticks
+  const FLAME_DRAG = 3; // how fast a puff slows down
+
+  function sprayFlame(w, x, y, spread) {
+    const n = spread ? 2 : 1;
+    const cone = w.cone * (spread ? 1.6 : 1);
+    for (let i = 0; i < n; i++) {
+      const a = player.aim + (Math.random() - 0.5) * cone;
+      const s = w.speed * (0.85 + Math.random() * 0.3);
+      flames.push({
+        x, y, vx: Math.cos(a) * s, vy: Math.sin(a) * s, t: 0, life: w.life * (0.85 + Math.random() * 0.3),
+        dmg: w.dmg * player.dmg, burn: w.burn, burnDmg: w.burnDmg * player.dmg, kb: w.kb,
+        hit: new Set(), // bugs and barrels this puff has already burnt
+      });
+    }
+  }
+
+  function flameR(f) {
+    return 2 + Math.round((4 * f.t) / f.life);
+  }
+
+  function updateFlames(dt) {
+    const drag = Math.exp(-FLAME_DRAG * dt);
+    for (let i = flames.length - 1; i >= 0; i--) {
+      const f = flames[i];
+      f.t += dt;
+      f.vx *= drag;
+      f.vy *= drag;
+      f.x += f.vx * dt;
+      f.y += f.vy * dt;
+      const inWall = f.x < WALL || f.x > WORLD_W - WALL || f.y < WALL || f.y > WORLD_H - WALL;
+      if (f.t >= f.life || inWall || solidAt(f.x, f.y, 4)) {
+        flames.splice(i, 1);
+        continue;
+      }
+      const r = flameR(f);
+      for (let j = enemies.length - 1; j >= 0; j--) {
+        const e = enemies[j];
+        if (e.hidden || f.hit.has(e)) continue;
+        const rr = e.type.r + r;
+        if ((e.x - f.x) ** 2 + (e.y - f.y) ** 2 > rr * rr) continue;
+        f.hit.add(e);
+        // Catching fire again restarts the burn; it doesn't stack.
+        e.burn = f.burn;
+        e.burnDmg = f.burnDmg;
+        if (!(e.burnT > 0)) e.burnT = BURN_TICK;
+        hitEnemy(e, f.dmg, f.vx * f.kb, f.vy * f.kb, true);
+      }
+      for (const b of barrelsNear(f.x, f.y, r)) {
+        if (f.hit.has(b)) continue;
+        f.hit.add(b);
+        hitBarrel(b, f.dmg);
+      }
+    }
+    // Burning bugs give off embers and lose burnDmg every BURN_TICK until the fire goes out.
+    for (let j = enemies.length - 1; j >= 0; j--) {
+      const e = enemies[j];
+      if (!(e.burn > 0)) continue;
+      if (e.hidden) {
+        e.burn = 0; // burrowing or leaping out of reach puts the fire out
+        continue;
+      }
+      e.burn -= dt;
+      if (Math.random() < dt * 14) {
+        particles.push({
+          x: e.x + (Math.random() - 0.5) * e.type.r * 1.6, y: e.y - Math.random() * e.type.r,
+          vx: (Math.random() - 0.5) * 10, vy: -18 - Math.random() * 16,
+          life: 0.35, max: 0.35, color: Math.random() < 0.5 ? PAL.o : PAL.y, size: 1,
+        });
+      }
+      e.burnT -= dt;
+      if (e.burnT <= 0) {
+        e.burnT += BURN_TICK;
+        hitEnemy(e, e.burnDmg, 0, 0, true);
+      }
     }
   }
 
@@ -5776,6 +5879,7 @@
       updatePlayer(dt);
       updateCamera(dt);
       updateBullets(dt);
+      updateFlames(dt);
       updateGrenades(dt);
       updateSlashWaves(dt);
       updatePickups(dt);
@@ -6458,6 +6562,21 @@
     }
   }
 
+  // Flame puffs: a white-hot core that yellows and reddens as the puff swells,
+  // then thins to smoke.
+  function drawFlames() {
+    for (const f of flames) {
+      const k = f.t / f.life;
+      const r = flameR(f);
+      ctx.fillStyle = k < 0.55 ? PAL.o : k < 0.8 ? PAL.r : 'rgba(86, 108, 134, 0.6)';
+      fillDisc(f.x, f.y, r);
+      if (k < 0.55) {
+        ctx.fillStyle = k < 0.2 ? PAL.w : PAL.y;
+        fillDisc(f.x, f.y, Math.max(1, r - 2));
+      }
+    }
+  }
+
   // Grenades fly in an arc over a shadow; a blinking ring marks where they land.
   function drawGrenades() {
     for (const gr of grenades) {
@@ -6587,6 +6706,7 @@
     drawFallingBranches();
 
     drawBullets();
+    drawFlames();
     drawGrenades();
     drawSlashWaves();
     drawCuts();
