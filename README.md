@@ -38,6 +38,7 @@ These are the default keys. Every keyboard action has two key slots that you can
 | Left click (hold) | Shoot |
 | Space / Shift / Right click | Skill (the Ranger's dash, the Grenadier's grenade, the Swordsman's sword wave) |
 | Q / E | Ultimate (the Ranger's lock-on, the Grenadier's big rocket, the Swordsman's shadow storm) |
+| R | Reload early (guns reload on their own when the magazine runs dry) |
 | P / Esc | Pause (resume or return to the lobby) |
 | M | Mute |
 
@@ -97,7 +98,7 @@ Your hero starts out weak. Every level after the first gives you a stat point. S
 |---|---|---|---|
 | Hearts | 2 hearts | +1 heart | 7 hearts |
 | Fire rate | 83% attack speed | a little faster | 125% |
-| Cooldowns | 2.9 s dash, 390 charge for lock-on | -10% | 1.8 s dash, 240 charge |
+| Cooldowns | 2.9 s dash, 390 charge for lock-on, reloads and overheats 130% as long | -10% | 1.8 s dash, 240 charge, reloads and overheats 80% as long |
 | Damage | 100% | +10% | 150%, for every weapon |
 
 ### Heroes
@@ -129,7 +130,7 @@ Level 20 is the highest. It gives 19 points, one short of maxing all four stats,
 
 You start with the Blaster. Spend your gold on more weapons in the **SHOP**, which you open from the lobby. Click a weapon to see its description and its damage, fire rate, range and crowd-control ratings, then press **BUY** (it's equipped straight away) or **EQUIP** for one you already own. Press **BACK** or Esc to leave.
 
-Weapons start out weak, at 80% of the damage below and 83% of their fire rate. Each weapon you own can be **UPGRADED** 5 times with gold in the shop, for 50, 80, 120, 180 and 250 gold. Each upgrade adds 6% damage and makes it fire a little faster. A fully upgraded weapon (shown as **+5**) does 110% damage at 105% fire rate. Your hero's stats and pet stack on top. The shop shows a weapon's current damage and fire rate next to what the next upgrade gives, and its upgrades are saved.
+Weapons start out weak, at 80% of the damage below and 83% of their fire rate. Each weapon you own can be **UPGRADED** 5 times with gold in the shop, for 50, 80, 120, 180 and 250 gold. Each upgrade adds 6% damage and makes it fire a little faster. Each upgrade also adds 10% to the magazine (at least one more round), or to how long the flamer fires before it overheats. A fully upgraded weapon (shown as **+5**) does 110% damage at 105% fire rate. Your hero's stats and pet stack on top. The shop shows a weapon's current damage and fire rate next to what the next upgrade gives, and its upgrades are saved.
 
 To change weapons, open **CHARACTER** from the lobby. It shows your hero holding the equipped weapon, along with your level, XP and abilities. Next to the hero, the **WEAPONS** tab is a grid of every weapon: click one you own to equip it, or click a locked one to jump to it in the shop. Hover over a weapon to compare its ratings. Your weapons and your choice are saved.
 
@@ -137,16 +138,18 @@ To change weapons, open **CHARACTER** from the lobby. It shows your hero holding
 |---|---|
 | ![The weapon shop, with all eight weapons listed and the shotgun +2 picked and its upgrade shown](media/shop.png) | ![The character screen, with the hero holding the sword and the STATS tab open](media/character.png) |
 
-| Weapon | Price | Damage (at 100%) | Fire rate | How it works |
-|---|---|---|---|---|
-| Blaster | free | 1 per shot | very fast | The starting gun: a steady stream of bullets |
-| SMG | 100 | 0.5 per shot | fastest | More than twice the blaster's fire rate at half the damage, with a looser spread and a shorter range. Melts swarms of small bugs |
-| Shotgun | 120 | 1 per pellet, 6 pellets | slow | Fans 6 pellets that only reach a short way. Brutal up close |
-| Sword | 150 | 2 per bug | fast | A melee swing that hits every bug in an arc in front of you and knocks them back hard. It also slices enemy acid and spores out of the air |
-| Rockets | 250 | 4 in a blast | slow | Explodes on the first bug it hits, or at the wall, hurting and throwing back everything nearby |
-| Railgun | 300 | 4 per bug | slow | An instant beam that pierces every bug in a line, up to the wall |
-| Flamer | 350 | 0.25 per puff, then 0.5 every half second while burning | a constant stream | A short, roaring cone of fire that passes through every bug in front of you. Each bug it touches catches fire and keeps burning for 2.5 s after it leaves the flames. Catching fire again restarts the burn. Blocks and walls stop the flames, and a bug that burrows or leaps away puts its fire out |
-| Heavy MG | 400 | 1.2 per shot | fast, once spun up | Big, hard-hitting rounds that punch through one bug into the one behind it and knock bugs back hard. It starts slow and spins up to full speed over a second of holding the trigger, then winds down when you let go |
+Every gun has a magazine. When it runs dry the gun reloads on its own, and **R** reloads early. You can't shoot while reloading, and the corner of the screen shows the rounds left or the reload filling up. The sword never runs out. The flamer has no magazine but heats up while you hold the trigger and cools when you let go: if it fills up it overheats and won't fire until it has cooled right down. While lock-on runs, shots are free and the flamer doesn't heat up. The reload times below are at 100%; the COOLDOWNS stat changes them (see Hero stats).
+
+| Weapon | Price | Damage (at 100%) | Fire rate | Magazine | How it works |
+|---|---|---|---|---|---|
+| Blaster | free | 1 per shot | very fast | 16, 0.7 s reload | The starting gun: a steady stream of bullets |
+| SMG | 100 | 0.5 per shot | fastest | 30, 0.9 s reload | More than twice the blaster's fire rate at half the damage, with a looser spread and a shorter range. Melts swarms of small bugs |
+| Shotgun | 120 | 1 per pellet, 6 pellets | slow | 6 shells, 0.9 s reload | Fans 6 pellets that only reach a short way. Brutal up close |
+| Sword | 150 | 2 per bug | fast | none | A melee swing that hits every bug in an arc in front of you and knocks them back hard. It also slices enemy acid and spores out of the air |
+| Rockets | 250 | 4 in a blast | slow | 3, 1.1 s reload | Explodes on the first bug it hits, or at the wall, hurting and throwing back everything nearby |
+| Railgun | 300 | 4 per bug | slow | 4, 1 s reload | An instant beam that pierces every bug in a line, up to the wall |
+| Flamer | 350 | 0.25 per puff, then 0.5 every half second while burning | a constant stream | overheats after 3 s of fire, then cools for 1.5 s | A short, roaring cone of fire that passes through every bug in front of you. Each bug it touches catches fire and keeps burning for 2.5 s after it leaves the flames. Catching fire again restarts the burn. Blocks and walls stop the flames, and a bug that burrows or leaps away puts its fire out |
+| Heavy MG | 400 | 1.2 per shot | fast, once spun up | 40, 1.4 s reload | Big, hard-hitting rounds that punch through one bug into the one behind it and knock bugs back hard. It starts slow and spins up to full speed over a second of holding the trigger, then winds down when you let go |
 
 | Bug | Health | Speed | Appears from | Points | Gold | Gem chance |
 |---|---|---|---|---|---|---|
