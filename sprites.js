@@ -134,6 +134,15 @@ const HMG = [
   '.k.kkk..........',
 ];
 
+// Flamethrower: a red fuel tank, a pipe and a nozzle with its pilot light.
+const FLAMER = [
+  '.kkkkkkkkkkkkk.',
+  'kdrrrrklllllldk',
+  'kdroorkDDDDDDok',
+  'kDkkkkkkkkkkkk.',
+  '.k.............',
+];
+
 // Grip, cross-guard and blade, laid out like the guns.
 const SWORD = [
   '...k...........',
@@ -763,6 +772,7 @@ const SPR = {
   launcher: makeSprite(LAUNCHER),
   sword: makeSprite(SWORD),
   hmg: makeSprite(HMG),
+  flamer: makeSprite(FLAMER),
   grunt: makeEnemy(GRUNT),
   runner: makeEnemy(RUNNER),
   brute: makeEnemy(BRUTE),

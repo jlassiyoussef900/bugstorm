@@ -135,7 +135,7 @@ To change weapons, open **CHARACTER** from the lobby. It shows your hero holding
 
 | The weapon shop | The character screen |
 |---|---|
-| ![The weapon shop, with the shotgun +2 picked and its upgrade shown](media/shop.png) | ![The character screen, with the hero holding the sword and the STATS tab open](media/character.png) |
+| ![The weapon shop, with all eight weapons listed and the shotgun +2 picked and its upgrade shown](media/shop.png) | ![The character screen, with the hero holding the sword and the STATS tab open](media/character.png) |
 
 | Weapon | Price | Damage (at 100%) | Fire rate | How it works |
 |---|---|---|---|---|
@@ -145,6 +145,7 @@ To change weapons, open **CHARACTER** from the lobby. It shows your hero holding
 | Sword | 150 | 2 per bug | fast | A melee swing that hits every bug in an arc in front of you and knocks them back hard. It also slices enemy acid and spores out of the air |
 | Rockets | 250 | 4 in a blast | slow | Explodes on the first bug it hits, or at the wall, hurting and throwing back everything nearby |
 | Railgun | 300 | 4 per bug | slow | An instant beam that pierces every bug in a line, up to the wall |
+| Flamer | 350 | 0.25 per puff, then 0.5 every half second while burning | a constant stream | A short, roaring cone of fire that passes through every bug in front of you. Each bug it touches catches fire and keeps burning for 2.5 s after it leaves the flames. Catching fire again restarts the burn. Blocks and walls stop the flames, and a bug that burrows or leaps away puts its fire out |
 | Heavy MG | 400 | 1.2 per shot | fast, once spun up | Big, hard-hitting rounds that punch through one bug into the one behind it and knock bugs back hard. It starts slow and spins up to full speed over a second of holding the trigger, then winds down when you let go |
 
 | Bug | Health | Speed | Appears from | Points | Gold | Gem chance |
