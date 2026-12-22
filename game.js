@@ -3123,8 +3123,9 @@
   }
 
   // ------------------------------------------------------------- update
+  // Where the hero holds his weapon: mid-torso (the hero sprites are 16 tall).
   function gunPivot() {
-    return { x: player.x, y: player.y + 2 };
+    return { x: player.x, y: player.y - 1 };
   }
 
   // Fires the player's weapon. Triple shot fires three of a single-shot weapon,
@@ -6155,7 +6156,7 @@
     drawShadow(x, py + 5, 9);
     drawHero(heroKey, x, py, legs, bob, flip);
     const gun = WEAPONS[weaponKey].spr;
-    drawSprite(gun, flip ? x + 2 - gun.width : x - 2, py + 1 + bob, flip);
+    drawSprite(gun, flip ? x + 2 - gun.width : x - 2, py - 2 + bob, flip);
   }
 
   function drawRoomPrompt() {
@@ -10038,7 +10039,7 @@
     ctx.fillRect(px - 14, LOBBY_GROUND - 2, 28, 3);
     drawHeroScaled(heroKey, px, LOBBY_GROUND, 3, [1, 0, 2, 0][step], bob);
     const gun = WEAPONS[weaponKey].spr;
-    ctx.drawImage(gun, px - 6, LOBBY_GROUND - 18 + bob, gun.width * 3, gun.height * 3);
+    ctx.drawImage(gun, px - 6, LOBBY_GROUND - 27 + bob, gun.width * 3, gun.height * 3);
     ctx.restore();
   }
 
@@ -10460,7 +10461,7 @@
     const s = 3; // the hero is 16 tall: 48 here, as big as the old one at 4x
     const bob = (Math.floor(clock * 2) % 2) * s; // idle breathing, one art pixel
     drawHeroScaled(heroKey, cx, ground, s, 0, bob);
-    ctx.drawImage(w.spr, cx - 2 * s, ground - 6 * s + bob, w.spr.width * s, w.spr.height * s);
+    ctx.drawImage(w.spr, cx - 2 * s, ground - 9 * s + bob, w.spr.width * s, w.spr.height * s);
     if (petKey) {
       // The equipped pet hovers at the hero's shoulder, at 2x.
       const f = PETS[petKey].spr[Math.floor(clock * 8) % 2];
