@@ -796,6 +796,16 @@ const KEEPER = [
   'kkkkkkkkkkkkkk',
 ];
 
+// ---------------------------------------------------------------- boss trophies
+// 9x9, one per boss, standing on the bottom row of the hideout's trophy case.
+const TROPHIES = {
+  queen: ['.........', '.........', 'y...y...y', 'yy.yyy.yy', 'yyyyyyyyy', 'yryyvyyry', 'yyyyyyyyy', 'ooooooooo', '.........'],
+  spore: ['..rrrrr..', '.rrwrrrr.', 'rrrrrwrrr', 'rwrrrrrwr', 'rrrrrrrrr', '.ppppppp.', '...lll...', '...lll...', '..lllll..'],
+  matriarch: ['..wwwww..', '..wwwwl..', '...wwwl..', '...wwl...', '....wl...', '....wl...', '...wl....', '...r.....', '.........'],
+  kingcrab: ['.o.....o.', 'oro...oro', 'orro.orro', '.orrorro.', '..orrro..', '...ooo...', '...rrr...', '..rrrrr..', '.........'],
+  brewer: ['....n....', '....n....', '....n....', '..yyyyy..', 'yyyyyyyy.', 'yoyyyyyy.', '......yy.', '......yo.', '.........'],
+};
+
 const SPR = {
   coin: COIN.map((f) => makeSprite(f)),
   barrel: makeSprite(BARREL),
@@ -811,6 +821,7 @@ const SPR = {
   gunsmith: makeSprite(GUNSMITH),
   tinkerer: makeSprite(TINKERER),
   keeper: makeSprite(KEEPER),
+  trophies: Object.fromEntries(Object.entries(TROPHIES).map(([k, rows]) => [k, makeSprite(rows)])),
   barrelHit: makeSprite(BARREL, PAL.w),
   gem: GEM.map((f) => makeSprite(f)),
   orbHeal: makeOrb('g', ICON_HEAL),

@@ -2537,6 +2537,19 @@
   }
   selected = unlocked - 1;
   buildFloor(STAGES[selected].theme);
+  // Bosses beaten, by stage index (the hideout's trophy case). A save from before this
+  // was kept counts every stage before the furthest one unlocked.
+  const beaten = new Set();
+  try {
+    const b = localStorage.getItem('bugstorm.beaten');
+    if (b === null) for (let i = 0; i < unlocked - 1; i++) beaten.add(i);
+    else for (const i of JSON.parse(b)) if (Number.isInteger(i) && i >= 0 && i < STAGES.length) beaten.add(i);
+  } catch (err) { /* storage unavailable or bad JSON */ }
+  function saveBeaten() {
+    try {
+      localStorage.setItem('bugstorm.beaten', JSON.stringify([...beaten]));
+    } catch (err) { /* storage unavailable */ }
+  }
 
   // The wallet persists across runs (for spending later); saved on every pickup.
   let wallet = 0;
@@ -2958,6 +2971,8 @@
       localStorage.setItem('bugstorm.gold', String(wallet));
     } catch (err) { /* storage unavailable */ }
     saveGems();
+    beaten.add(stageIdx);
+    saveBeaten();
     clearXp = XP_CLEAR * (stageIdx + 1);
     runXp += clearXp;
     bankXp();
@@ -5950,8 +5965,9 @@
     { kind: 'table', x: 118, y: 148, w: 14, h: 6 },
     { kind: 'firepit', x: 169, y: 140, w: 30, h: 10 },
     { kind: 'firewood', x: 212, y: 152, w: 20, h: 8 },
-    { kind: 'crates', x: 278, y: 156, w: 30, h: 12 },
-    { kind: 'barrel', x: 256, y: 162, w: 14, h: 6 },
+    { kind: 'trophies', x: 250, y: 138, w: 60, h: 8 },
+    { kind: 'crates', x: 14, y: 158, w: 30, h: 12 },
+    { kind: 'barrel', x: 48, y: 164, w: 14, h: 6 },
   ];
   const HIDE_RUG = { x: 76, y: 122, w: 80, h: 44 }; // painted on the floor; walkable
   const HIDE_FIRE = { x: 184, y: 142 }; // the fire's heart, for its light
@@ -6305,7 +6321,7 @@
       p.img = SPR.barrel;
       return;
     }
-    const size = { armchair: [22, 26], table: [14, 24], firepit: [30, 34], firewood: [20, 14], crates: [30, 26] }[p.kind];
+    const size = { armchair: [22, 26], table: [14, 24], firepit: [30, 34], firewood: [20, 14], crates: [30, 26], trophies: [60, 30] }[p.kind];
     p.img = document.createElement('canvas');
     p.img.width = size[0];
     p.img.height = size[1];
@@ -6380,6 +6396,22 @@
       }
       line(3, 33, 14, 3, PAL.D); // the front legs, over the stones
       line(27, 33, 16, 3, PAL.D);
+    } else if (p.kind === 'trophies') {
+      // A glass-fronted cabinet: a cornice, a row of five slots (the trophies and
+      // their plaques are drawn live: drawTrophies), and two doors below.
+      box(0, 0, 60, 30, PAL.k);
+      box(1, 1, 58, 2, '#9a7350');
+      box(1, 1, 58, 1, '#b48a63');
+      box(1, 3, 58, 26, PAL.n);
+      for (let i = 0; i < 5; i++) box(2 + i * 11, 4, 12, 11, PAL.k); // neighbours share a side
+      for (let i = 0; i < 5; i++) box(3 + i * 11, 5, 10, 9, '#241a14');
+      box(1, 16, 58, 1, PAL.N);
+      box(1, 20, 58, 1, PAL.N);
+      for (const dx of [2, 31]) {
+        box(dx, 21, 27, 7, PAL.N);
+        box(dx + 1, 22, 25, 5, PAL.n);
+        box(dx + (dx === 2 ? 24 : 1), 24, 1, 1, PAL.y);
+      }
     } else if (p.kind === 'firewood') {
       // Split logs stacked end-on: three, two, one.
       const end = (x, y) => {
@@ -6593,6 +6625,7 @@
         ctx.drawImage(p.img, t.x, t.y);
         if (p.kind === 'firepit') drawHideFire(t.x + 15, t.y + 27);
         if (p.kind === 'table') drawCandleFlame(t.x + 11, t.y + 1);
+        if (p.kind === 'trophies') drawTrophies(t.x, t.y);
       },
     }));
     items.push({ y: hide.y, draw: drawHideHero });
@@ -6623,6 +6656,38 @@
     }
     ctx.fillStyle = PAL.w;
     ctx.fillRect(x - 1, y - 4, 2, 3);
+  }
+
+  // The trophy case's slots, one per stage: the boss's trophy behind the glass once it
+  // is beaten (with a glint now and then), else an empty slot with a dim question
+  // mark. A plaque under each slot: brass when won.
+  const QMARK = ['yy.', '..y', '.y.', '...', '.y.'];
+  function drawTrophies(x, y) {
+    STAGES.forEach((st, i) => {
+      if (i >= 5) return; // the case has five slots
+      const sx = x + 3 + i * 11;
+      const won = beaten.has(i);
+      if (won) {
+        const img = SPR.trophies[st.boss];
+        ctx.drawImage(img, sx, y + 14 - img.height);
+        const ph = (hideClock * 0.4 + i * 0.37) % 1; // a glint sweeps across now and then
+        if (ph < 0.12) {
+          ctx.fillStyle = 'rgba(255,255,255,0.6)';
+          ctx.fillRect(sx + Math.floor((ph / 0.12) * 10), y + 5, 1, 9);
+        }
+      } else {
+        ctx.fillStyle = PAL.D;
+        QMARK.forEach((row, ry) => {
+          for (let rx = 0; rx < 3; rx++) if (row[rx] === 'y') ctx.fillRect(sx + 4 + rx, y + 7 + ry, 1, 1);
+        });
+      }
+      ctx.fillStyle = 'rgba(180,220,255,0.12)'; // the glass
+      ctx.fillRect(sx, y + 5, 10, 9);
+      ctx.fillStyle = 'rgba(255,255,255,0.3)';
+      ctx.fillRect(sx + 8, y + 6, 1, 3);
+      ctx.fillStyle = won ? PAL.y : PAL.D;
+      ctx.fillRect(sx + 2, y + 17, 6, 2);
+    });
   }
 
   function drawCandleFlame(x, y) {
@@ -9006,6 +9071,8 @@
   const DEV_GEMS = 9999;
   function devUnlockAll() {
     unlocked = STAGES.length;
+    for (let i = 0; i < STAGES.length; i++) beaten.add(i);
+    saveBeaten();
     for (const k of WEAPON_ORDER) owned.add(k);
     for (const k of PET_ORDER) petsOwned.add(k);
     for (const k of HERO_ORDER) heroesOwned.add(k);
