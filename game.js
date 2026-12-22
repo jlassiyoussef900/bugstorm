@@ -8187,24 +8187,27 @@
 
   // A seated patron: body over bent legs on a stool, facing fx (1 right, -1 left),
   // with a mug in hand while sipping or toasting.
-  function drawPatron(k, x, y, fx, c, s, mugX, mugY) {
-    const spr = SPR.patrons[k];
+  // A seated patron (14x12 on folk legs, x and y the body's corner): their mouth
+  // moves while their line types out or they laugh (or, toHero, while the table's
+  // line to the hero does).
+  function drawPatron(k, x, y, fx, c, s, mugX, mugY, toHero) {
     const flip = fx < 0;
     const sipping = c.sip[s] < 0;
     const shake = c.laugh > 0 ? Math.round(Math.sin(c.laugh * 40 + s)) : 0;
     const lean = c.refill > 0 ? fx : 0;
     const tilt = sipping ? -fx : 0;
-    drawSprite(SPR.seatedLegs, x, y + 10, flip);
-    drawSprite(spr, x + tilt + lean, y + shake - (c.convo && c.t * BUBBLE_TYPE < 24 && talkerIs(c, s) ? Math.floor(c.t * 6) % 2 : 0), flip);
+    const talking = toHero || c.laugh > 0 || (c.convo && talkerIs(c, s) && c.t * BUBBLE_TYPE < c.convo[c.line][1].length);
+    drawSprite(SPR.folkSeated, x, y + 12, flip);
+    drawSprite(SPR.patrons[k][talking && !sipping ? Math.floor(roomClock * 8) % 2 : 0], x + tilt + lean, y + shake, flip);
     // The mug: on the table, at the lips, or raised to the middle for a toast.
     let mx = mugX;
     let my = mugY;
     if (c.toast > 0) {
-      mx = x + (fx > 0 ? 11 : -2);
-      my = y + 1 - (c.toast < 0.9 && c.toast > 0.6 ? 1 : 0);
+      mx = x + (fx > 0 ? 12 : -2);
+      my = y + 2 - (c.toast < 0.9 && c.toast > 0.6 ? 1 : 0);
     } else if (sipping) {
-      mx = x + (fx > 0 ? 9 : 0);
-      my = y + 3;
+      mx = x + (fx > 0 ? 10 : 0);
+      my = y + 4;
     }
     drawMug(mx, my, c.refill > 0);
   }
@@ -8233,7 +8236,8 @@
     const top = propTop(p);
     const near = walker.near && walker.near.key === 't' + i;
     ctx.drawImage(p.img, top.x, top.y);
-    const py = top.y + 4;
+    const py = top.y + 2;
+    const speaker = t.seats[0] ? 0 : 1; // who answers the hero
     t.seats.forEach((k, s) => {
       if (!k) {
         drawMug(top.x + 13, top.y + 5, false); // a mug left for no one
@@ -8241,8 +8245,8 @@
       }
       let fx = s ? -1 : 1;
       if (near) fx = walker.x < top.x + (s ? PUB_W - 5 : 5) ? -1 : 1;
-      const x = s ? top.x + PUB_W - 11 : top.x - 1;
-      drawPatron(k, x, py, fx, c, s, top.x + (s ? 27 : 13), top.y + 5);
+      const x = s ? top.x + PUB_W - 11 : top.x - 3;
+      drawPatron(k, x, py, fx, c, s, top.x + (s ? 27 : 13), top.y + 5, s === speaker && tavTalking('t' + i));
     });
     drawCandleFlame(top.x + 22, top.y + 1);
     if (c.toast > 0 && c.toast < 0.9 && c.toast > 0.6) {
@@ -8257,28 +8261,29 @@
   // The hunter at the bar, leaning on it with his mug, turned to the storyteller.
   function drawRegular() {
     const c = tavChat[TAV_TABLES.length];
-    const x = TAV_REGULAR.x - 6;
-    const y = TAV_REGULAR.y - 13;
+    const x = TAV_REGULAR.x - 7;
+    const y = TAV_REGULAR.y - 16;
     const shake = c.laugh > 0 ? Math.round(Math.sin(c.laugh * 40)) : 0;
-    drawShadow(TAV_REGULAR.x, TAV_REGULAR.y - 1, 9);
-    drawSprite(SPR.playerLegs[0], x, y + 10, true);
-    drawSprite(SPR.patrons.purple, x, y + shake + (c.convo && talkerIs(c, 1) && c.t * BUBBLE_TYPE < 20 ? Math.floor(c.t * 6) % 2 : 0), true);
     const sipping = c.sip[1] < 0 || c.toast > 0;
-    drawMug(sipping ? x - 1 : x - 5, sipping ? y + 2 : TAV_COUNTER_Y - 1, c.refill > 0);
+    const talking = c.laugh > 0 || (c.convo && talkerIs(c, 1) && c.t * BUBBLE_TYPE < c.convo[c.line][1].length);
+    drawShadow(TAV_REGULAR.x, TAV_REGULAR.y - 1, 9);
+    drawSprite(SPR.folkLegs[0], x, y + 12, true);
+    drawSprite(SPR.patrons.purple[talking && !sipping ? Math.floor(roomClock * 8) % 2 : 0], x, y + shake, true);
+    drawMug(sipping ? x - 1 : x - 5, sipping ? y + 4 : TAV_COUNTER_Y - 1, c.refill > 0);
   }
 
   // The server with her tray, on the hero's legs.
   function drawServer() {
     const sv = tavServer;
-    const x = sv.x - 6;
-    const y = sv.y - 15;
+    const x = sv.x - 7;
+    const y = sv.y - 16;
     let legs = 0;
     if (sv.moving) legs = [1, 0, 2, 0][Math.floor(sv.t * 8) % 4];
     drawShadow(sv.x, sv.y - 1, 9);
-    drawSprite(SPR.playerLegs[legs], x, y + 12, sv.face < 0);
-    drawSprite(SPR.barmaid, x, y + (sv.moving ? Math.floor(sv.t * 8) % 2 : 0), false);
+    drawSprite(SPR.folkSkirt[legs], x, y + 12, sv.face < 0);
+    drawSprite(SPR.server[tavTalking('server') ? Math.floor(roomClock * 8) % 2 : 0], x, y + (sv.moving ? Math.floor(sv.t * 8) % 2 : 0), sv.face < 0);
     // The tray, held up at one side, with what is left on it.
-    const tx = sv.face > 0 ? x + 9 : x - 5;
+    const tx = sv.face > 0 ? x + 11 : x - 7;
     ctx.fillStyle = PAL.k;
     ctx.fillRect(tx, y + 5, 10, 2);
     ctx.fillStyle = PAL.l;
@@ -8846,7 +8851,8 @@
     // The storyteller behind the bar, wiping a mug.
     const st = TAV_NPCS[0];
     const bob = Math.floor(roomClock * 1.5) % 2;
-    drawSprite(st.spr, st.x - 7, TAV_COUNTER_Y + 4 - st.spr.height + bob, false);
+    const stf = st.spr[tavTalking('storyteller') ? Math.floor(roomClock * 8) % 2 : 0];
+    drawSprite(stf, st.x - 7, TAV_COUNTER_Y + 4 - stf.height + bob, false);
     ctx.drawImage(tavFront, 0, 0);
     const wipe = Math.round(Math.sin(roomClock * 6) * 2);
     ctx.fillStyle = PAL.k;
@@ -8882,7 +8888,7 @@
         if (p.kind === 'booth') {
           const bk = TAV_NPCS[1];
           const bb = Math.floor(roomClock * 1.5 + 0.6) % 2;
-          drawSprite(bk.spr, bk.x - 7, t.y - 10 + bb, false);
+          drawSprite(bk.spr[tavTalking('banker') ? Math.floor(roomClock * 8) % 2 : 0], bk.x - 7, t.y - 10 + bb, false);
         }
         ctx.drawImage(p.img, t.x, t.y);
         if (p.kind === 'booth') {
