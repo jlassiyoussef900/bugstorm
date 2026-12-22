@@ -19,6 +19,8 @@ const PAL = {
   D: '#333c57', // dark grey
   n: '#74523a', // bark
   N: '#4a3222', // bark shade
+  s: '#e8a87c', // skin
+  S: '#b0704e', // skin shade
 };
 
 function makeSprite(rows, solid) {
@@ -730,6 +732,70 @@ const COIN = [
   ['.kk.', 'kwyk', 'kyyk', 'kyok', '.kk.'],
 ];
 
+// ---------------------------------------------------------------- hideout sellers
+// 14x18, drawn standing behind their counters, which hide the lower rows.
+// The top 9 rows are each seller's face in their panel's header.
+const GUNSMITH = [
+  '....kkkkkk....',
+  '...kDDDDDDk...',
+  '..kDDDDDDDDk..',
+  '.kkkkkkkkkkkk.',
+  '..kssssssssk..',
+  '..kskssssksk..',
+  '..kssssssssk..',
+  '..kNnnSSnnNk..',
+  '..kNnnnnnnNk..',
+  '...kNnnnnNk...',
+  '.kkkkNNNNkkkk.',
+  'kdddyddddddddk',
+  'kddddydddddddk',
+  'kdddddyddddddk',
+  'kddddddydddddk',
+  'kdddddddyddddk',
+  'kDDDDDDDDyDDDk',
+  'kkkkkkkkkkkkkk',
+];
+const TINKERER = [
+  '....kkkkkk....',
+  '...koooooook..',
+  '..kkkkkkkkkk..',
+  '..kvwkookwvk..',
+  '..kkkkkkkkkk..',
+  '..kssssssssk..',
+  '..kssssssssk..',
+  '..ksssrrsssk..',
+  '...kssssssk...',
+  '....kkkkkk....',
+  '.kkbbkkkkbbkk.',
+  'kbbknnnnnnkbbk',
+  'kbbknnnnnnkbbk',
+  'kbbknnlnnnkbbk',
+  'kbbknnlnnnkbbk',
+  'kssknnnnnnkssk',
+  'kkkknNNNNnkkkk',
+  'kkkkkkkkkkkkkk',
+];
+const KEEPER = [
+  '.....kkkk.....',
+  '...kkppppkk...',
+  '..kppppppppk..',
+  '.kppkkkkkkppk.',
+  '.kpkSSSSSSkpk.',
+  '.kpkSySSySkpk.',
+  '.kpkSSSSSSkpk.',
+  '.kpkkSSSSkkpk.',
+  '.kppkkkkkkppk.',
+  'kppppppppppppk',
+  'kpGGGGGGGGGGpk',
+  'kpGgGGGGGGgGpk',
+  'kpGgGGGGGGgGpk',
+  'kpGGGGGGGGGGpk',
+  'kSSGGGGGGGGSSk',
+  'kpGGGGyGGGGGpk',
+  'kpGGGGGGGGGGpk',
+  'kkkkkkkkkkkkkk',
+];
+
 const SPR = {
   coin: COIN.map((f) => makeSprite(f)),
   barrel: makeSprite(BARREL),
@@ -742,6 +808,9 @@ const SPR = {
   reaper: REAPER.map((f) => makeSprite(f)),
   wasp: WASP.map((f) => makeSprite(f)),
   ladybug: LADYBUG.map((f) => makeSprite(f)),
+  gunsmith: makeSprite(GUNSMITH),
+  tinkerer: makeSprite(TINKERER),
+  keeper: makeSprite(KEEPER),
   barrelHit: makeSprite(BARREL, PAL.w),
   gem: GEM.map((f) => makeSprite(f)),
   orbHeal: makeOrb('g', ICON_HEAL),

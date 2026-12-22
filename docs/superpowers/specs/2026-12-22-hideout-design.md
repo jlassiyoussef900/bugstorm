@@ -31,7 +31,8 @@ The work is split into three branches. Each one leaves the game playable.
   - Gunsmith: a counter with a gun rack on the wall behind it.
   - Tinkerer: a workbench with an anvil and a vice.
   - Pet keeper: a row of cages stacked on crates.
-- **Exit:** a ladder hatch in the bottom-left corner.
+- **Exit:** a ladder up the left wall, with daylight falling through the hatch at its top.
+  Stepping onto the foot of the ladder leaves.
 - **Entry:** the lobby's SHOP button is renamed HIDEOUT and opens the room. The hero appears
   at the ladder.
 - **Movement:** the bound movement keys, read through `held()`, at about the hero's speed in
@@ -76,8 +77,9 @@ The work is split into three branches. Each one leaves the game playable.
 ### `sprites.js`
 
 - Three sellers with two idle frames each: Gunsmith (a bearded survivor with a bandolier),
-  Tinkerer (goggles and an apron), Pet keeper (a hood and a net). Each also gets a 16x16 face
-  for the panel header.
+  Tinkerer (goggles and an apron), Pet keeper (a hood and a cloak). The panel header shows
+  the top 9 rows of the seller's sprite (the head) at 2x. In this branch a seller "breathes"
+  by bobbing 1px; branch 2 adds real idle animations.
 - Props: a counter, a gun rack, a workbench with an anvil, a cage, a ladder hatch, a crate,
   sandbags and a lantern. Every colour used must be a `PAL` key.
 
