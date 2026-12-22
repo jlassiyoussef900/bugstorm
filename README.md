@@ -128,7 +128,7 @@ Level 20 is the highest. It gives 19 points, one short of maxing all four stats,
 
 ### Weapons
 
-You start with the Blaster. Spend your gold in the **HIDEOUT**, a cozy underground bunker you open from the lobby: string lights along the beams, roots in the earth walls, and a crackling fire with a kettle on it beside a rug, an armchair and a table with steaming mugs. Walk around it with the movement keys, step up to a seller's counter and press **F** (or Enter), or click the seller, to see what they have:
+You start with the Blaster. Spend your gold in the **HIDEOUT**, a cozy underground bunker you open from the lobby: string lights along the beams, roots in the earth walls, and a crackling fire with a kettle on it beside a rug, an armchair and a table with steaming mugs. A glass trophy case by the fire keeps a trophy for every boss you've beaten: the Hive Queen's crown, a Spore King cap, a Matriarch fang, a King Crab claw and the Brewmaster's tankard. Bosses you haven't beaten yet show as empty slots with a question mark. Walk around it with the movement keys, step up to a seller's counter and press **F** (or Enter), or click the seller, to see what they have:
 
 - The **Gunsmith** sells weapons for gold. Click a weapon to see its description and its damage, fire rate, range and crowd-control ratings, then press **BUY** (it's equipped straight away) or **EQUIP** for one you already own.
 - The **Tinkerer** upgrades the weapons you own (see below).
