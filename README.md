@@ -32,7 +32,7 @@ The **tavern** is your base between runs. Walk around it with the movement keys 
 - **The stage door**, at the top, opens with the brass **device** beside it. Use the device to pick a stage: a window shows the stage's floor with its bugs chasing your hero, along with its boss (and its trophy, once you've beaten it). Browse with the arrows or the left and right keys. Press **GO** and the door swings open, light pours out, and your hero walks through into the stage.
 - **The storyteller** tends the bar on the left. He has tales for another night.
 - **The banker** keeps the **BANK** door in the bottom right, which leads down to the hideout and its shops.
-- **The ARMORY** door, top right, is where you pick your hero, equip your weapon and spend stat points. A blinking **!** beside it means you have new XP or unspent points.
+- **The ARMORY** door, top right, leads to the armory, where you change your loadout (see The armory). A blinking **!** beside the door means you have new XP or unspent points.
 - The **WANTED** board has a poster for each boss, stamped once you've beaten it.
 
 Walk out through the front door at the bottom (or press Esc) to go back to the title screen.
@@ -86,7 +86,7 @@ The game also pauses when the window loses focus.
 - **Barrels** drop into the arena at random spots during a run, one every 5 to 9 seconds, up to 4 at a time. You can't walk through them, but any weapon breaks them (3 hits with the blaster). A broken barrel drops a power-up orb (40%), a heal (25%, only while you're hurt; otherwise you get a power-up instead) or nothing (35%). Walk over an orb to collect it before it blinks out. Bugs don't drop orbs.
 - Bugs drop gold coins: small bugs sometimes, tough ones more often and more of them (the bug table below lists each one's drop), and bosses a big pile. Get close and coins fly to you. Your gold is kept between runs. It's shown in the top-right corner during a run and in the hideout, where you spend it on weapons and upgrades, and the game-over screen shows what you earned that run.
 - Every run earns experience (XP), and the further you get, the more you earn. Each wave you survive is worth more than the last, and later stages pay more per wave. Clearing a stage adds a bonus of 100 XP times the stage number, so clearing stage 2 is worth 200. You still keep the XP from a run you die in or leave from the pause menu.
-- Your level and XP bar are on the **CHARACTER** screen. After a run, a blinking **!** beside the tavern's armory door means you have new XP or unspent stat points. Open it and the XP you earned fills into the bar, and **LEVEL UP!** flashes when you reach a new level. Level 2 takes 100 XP, and each level after that needs 50 more than the one before. The level cap starts at 10: once you reach it, XP stops counting until you promote your hero (see Leveling up).
+- Your level and XP bar are with the **Trainer** in the armory. After a run, a blinking **!** beside the tavern's armory door (and over the Trainer) means you have new XP or unspent stat points. Talk to him and the XP you earned fills into the bar, and **LEVEL UP!** flashes when you reach a new level. Level 2 takes 100 XP, and each level after that needs 50 more than the one before. The level cap starts at 10: once you reach it, XP stops counting until you promote your hero (see Leveling up).
 - Very rarely a bug drops a **gem** instead, with a chime and a cyan flash. Gems hover and twinkle on the floor and wait 20 s before vanishing. Grab them! They're a second, rare currency that buys **pets** from the pet keeper in the hideout. Each boss always drops a few. Your gems show under your gold during a run and in the hideout, and the end-of-run screens show how many you found.
 - Your best score (shown when a run ends), gold, gems, XP, stat points, promotions, heroes, weapons and their upgrades, pets, keys and audio settings are saved in the browser.
 - When you die, choose **PLAY AGAIN** or go back to the **TAVERN**.
@@ -102,7 +102,7 @@ Power-ups stack. Collecting one you already have adds 8 more seconds, and its ti
 
 ### Leveling up
 
-Your hero starts out weak. Every level after the first gives you a stat point. Spend points on the **STATS** tab of the **CHARACTER** screen, which opens on that tab when you have points to spend. Click **+** next to a stat to raise it by one rank. Each stat goes up to rank 5, and changes take effect from your next run.
+Your hero starts out weak. Every level after the first gives you a stat point. Spend points with the **Trainer** in the armory. Click **+** next to a stat to raise it by one rank. Each stat goes up to rank 5, and changes take effect from your next run.
 
 | Stat | Rank 0 (start) | Each rank | Rank 5 |
 |---|---|---|---|
@@ -113,7 +113,7 @@ Your hero starts out weak. Every level after the first gives you a stat point. S
 
 ### Heroes
 
-The **HEROES** tab of the **CHARACTER** screen lists the heroes. Click a hero you own to play as them. Your level, stats, weapons and pet are shared by every hero, and your choice is saved.
+The **mirror** in the armory lists the heroes. Click a hero you own to play as them. Your level, stats, weapons and pet are shared by every hero, and your choice is saved.
 
 | Hero | Skill (Space) | Ultimate (Q) | How to get |
 |---|---|---|---|
@@ -127,7 +127,7 @@ The Swordsman has no dash either: the sword wave is his answer to a crowd in fro
 
 ### Promotion
 
-At the level cap, XP stops counting. To keep leveling, promote your hero with gold, using the **PROMOTE** button at the bottom of the STATS tab:
+At the level cap, XP stops counting. To keep leveling, promote your hero with gold, using the **PROMOTE** button at the bottom of the Trainer's panel:
 
 | Promotion | Cost | New level cap |
 |---|---|---|
@@ -148,11 +148,20 @@ The sellers keep busy while you shop: the Gunsmith polishes a shotgun and holds 
 
 Weapons start out weak, at 80% of the damage below and 83% of their fire rate. Each weapon you own can be **UPGRADED** 5 times by the Tinkerer, for 50, 80, 120, 180 and 250 gold. Each upgrade adds 6% damage and makes it fire a little faster. A fully upgraded weapon (shown as **+5**) does 110% damage at 105% fire rate. Your hero's stats and pet stack on top. The Tinkerer shows a weapon's current damage and fire rate next to what the next upgrade gives, and its upgrades are saved.
 
-To change weapons, go through the tavern's **ARMORY** door to the character screen. It shows your hero holding the equipped weapon, along with your level, XP and abilities. Next to the hero, the **WEAPONS** tab is a grid of every weapon: click one you own to equip it, or click a locked one to jump to it at the Gunsmith. Hover over a weapon to compare its ratings. Your weapons and your choice are saved.
+### The armory
 
-| The hideout | The character screen |
+Through the tavern's **ARMORY** door is a stone room where you change your loadout. Walk up to a station and press **F** (or click it):
+
+- **The weapon rack** holds every weapon you own except the one in your hands. Its panel is a grid of every weapon: click one you own to equip it, or click a locked one to jump to it at the Gunsmith (closing the Gunsmith's panel brings you back to the rack). Hover over a weapon to compare its ratings.
+- **The mirror** shows your reflection as you walk past. Use it to switch heroes or buy new ones (see Heroes).
+- **The pet perches** are where the pets you own doze while you're out. Click a pet to take it along, or click the one with you to leave it home.
+- **The Trainer** stands by his straw dummy, jabbing it now and then. Talk to him to watch new XP fill in, spend stat points and promote your hero (see Leveling up). He calls you over when you come in with something to show him.
+
+Every panel shows your hero with the equipped weapon and pet, your level and XP, and your abilities. Your choices are saved. Walk out through the door at the bottom (or press Esc) to go back to the tavern.
+
+| The hideout | The armory |
 |---|---|
-| ![The hideout: string lights, the three sellers behind their bannered counters with the Tinkerer greeting the hero, a crackling fire pit, and a rug with an armchair and a table of steaming mugs](media/shop.png) | ![The character screen, with the hero holding the sword and the STATS tab open](media/character.png) |
+| ![The hideout: string lights, the three sellers behind their bannered counters with the Tinkerer greeting the hero, a crackling fire pit, and a rug with an armchair and a table of steaming mugs](media/shop.png) | ![The armory: the weapon rack, the mirror, pets dozing on their perches, and the Trainer by his dummy calling the hero over](media/character.png) |
 
 | Weapon | Price | Damage (at 100%) | Fire rate | How it works |
 |---|---|---|---|---|
@@ -217,7 +226,7 @@ The Tavern has four bugs of its own:
 
 ### Pets
 
-Pets are bought with gems from the **Pet keeper** in the hideout. You can have one pet out at a time: it flies at your hero's shoulder during runs and shows next to them on the character screen. At the keeper, **EQUIP** swaps pets and **UNEQUIP** sends yours home. Pets and your choice are saved.
+Pets are bought with gems from the **Pet keeper** in the hideout. You can have one pet out at a time: it flies at your hero's shoulder during runs and in the tavern, hideout and armory. At the keeper, **EQUIP** swaps pets and **UNEQUIP** sends yours home; the armory's perches do the same. Pets and your choice are saved.
 
 | Pet | Price | Effect |
 |---|---|---|

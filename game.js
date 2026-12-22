@@ -551,7 +551,6 @@
     else if (ROOMS[state] && bound('interact', e.code)) roomInteract();
     if (state === 'title' && (e.code === 'Enter' || e.code === 'NumpadEnter')) enterFromTitle();
     if (e.code === 'Escape' && ROOMS[state]) roomEscape();
-    else if (e.code === 'Escape' && state === 'character') enterTavern('armory');
     else if (e.code === 'Escape' && state === 'settings') state = 'title';
     else if (bound('pause', e.code) || e.code === 'Escape') togglePause();
     if (bound('mute', e.code)) setMuted(!muted);
@@ -2499,7 +2498,7 @@
   let decalFadeT = 0;
 
   // -------------------------------------------------------------- state
-  let state = 'title'; // title | tavern | hideout | character | settings | play | pause | over | clear
+  let state = 'title'; // title | tavern | hideout | armory | settings | play | pause | over | clear
   let player, bullets, flames, enemies, particles, pickups, coins;
   let shots; // enemy projectiles (boss and spitter acid)
   let lobs; // Spore King globs in flight: { sx, sy, tx, ty, t, dur }
@@ -5882,8 +5881,6 @@
       else if (pressed(BTN.settings)) state = 'settings';
     } else if (ROOMS[state]) {
       updateRoom(dt);
-    } else if (state === 'character') {
-      updateCharacter(dt);
     } else if (state === 'settings') {
       updateSettings();
     } else if (state === 'pause') {
@@ -5999,7 +5996,7 @@
     const r = ROOMS[state];
     if (r.tick) r.tick(dt);
     if (roomPanel) {
-      r.panel.update();
+      r.panel.update(dt);
       return;
     }
     if (r.busy && r.busy(dt)) return; // the room is moving the hero itself
@@ -7058,8 +7055,14 @@
 
   function leaveHideout() {
     roomPanel = null;
-    if (hideFrom === 'tavern') fadeTo(() => enterTavern('bank')); // up the ladder to the banker
-    else state = hideFrom;
+    if (hideFrom === 'tavern') {
+      fadeTo(() => enterTavern('bank')); // up the ladder to the banker
+    } else if (hideFrom === 'armory') {
+      enterArmory('rack'); // back to the rack, its panel open on what was bought
+      openRoomPanel('rack');
+    } else {
+      state = hideFrom;
+    }
   }
 
   // sel: the row to show first; by default the equipped weapon (the keeper keeps his last row).
@@ -7801,7 +7804,7 @@
     lines: TAV_LINES,
     bubbleY: 43,
     doors: [
-      { box: { x: TAV_ARMORY_DOOR.x + 2, y: 0, w: TAV_ARMORY_DOOR.w - 4, h: TAV_TOP + 2 }, go: () => fadeTo(openCharacter) },
+      { box: { x: TAV_ARMORY_DOOR.x + 2, y: 0, w: TAV_ARMORY_DOOR.w - 4, h: TAV_TOP + 2 }, go: () => fadeTo(() => enterArmory('door')) },
       { box: { x: 302, y: 138, w: 20, h: 40 }, go: () => fadeTo(() => openHideout('tavern')) },
       { box: { x: 148, y: TAV_BOTTOM - 2, w: 24, h: 10 }, go: () => fadeTo(() => { state = 'title'; }) },
     ],
@@ -7826,6 +7829,414 @@
         roomPanel = null;
       },
       key: stagePanelKey,
+    },
+  };
+
+  // -------------------------------------------------------------- armory
+  // Behind the tavern's armory door: a stone room where the hero walks up to a
+  // station to change his loadout. The weapon rack equips weapons, the mirror picks
+  // the hero, the perches hold the pets, and the trainer (by his straw dummy) spends
+  // stat points, fills in new XP and promotes. Each opens the loadout panel on its
+  // own view (charTab). The door at the bottom leads back to the tavern.
+  const ARM_WALL = 60;
+  const ARM_TOP = 68;
+  const ARM_BOTTOM = 174;
+  const ARM_STARTS = {
+    door: { x: 160, y: 160, face: 1 },
+    rack: { x: 56, y: 96, face: -1 }, // back from the gunsmith
+  };
+  const ARM_STATIONS = [
+    { key: 'rack', name: 'WEAPON RACK', job: 'EQUIP A WEAPON', x: 56, color: PAL.o, verb: 'WEAPONS', tab: 'weapons' },
+    { key: 'mirror', name: 'MIRROR', job: 'PICK YOUR HERO', x: 133, color: PAL.v, verb: 'HEROES', tab: 'heroes' },
+    { key: 'perches', name: 'PET PERCHES', job: 'TAKE A PET ALONG', x: 208, color: PAL.y, verb: 'PETS', tab: 'pets' },
+    { key: 'trainer', name: 'TRAINER', job: 'STATS AND PROMOTION', x: 263, spr: SPR.trainer, color: PAL.r, verb: 'TRAIN', tab: 'stats', bubbleY: 44 },
+  ];
+  const ARM_LINES = {
+    trainer: ['DROP AND GIVE ME TWENTY.', 'AGAIN. FASTER.', 'PAIN IS A GOOD TEACHER.', 'THE DUMMY NEVER COMPLAINS.', 'STAND UP STRAIGHT.'],
+  };
+  const ARM_RACK = { x: 14, y: 8, cols: 4 }; // weapon slots: 20 wide, 16 high
+  const ARM_PERCHES = [182, 198, 214, 230]; // x of each perch bar, at y 40
+  const ARM_PROPS = [
+    { kind: 'trainer', x: 256, y: 81, w: 14, h: 6 },
+    { kind: 'dummy', x: 282, y: 80, w: 12, h: 6 },
+    { kind: 'armor', x: 16, y: 124, w: 16, h: 6 },
+    { kind: 'barrel', x: 40, y: 152, w: 16, h: 8 },
+    { kind: 'bench', x: 104, y: 136, w: 44, h: 6 },
+    { kind: 'shields', x: 270, y: 150, w: 34, h: 8 },
+    { kind: 'wheel', x: 196, y: 134, w: 22, h: 6 },
+  ];
+  const ARM_TORCHES = [108, 160, 252];
+  const armBack = document.createElement('canvas');
+  (function buildArmory() {
+    armBack.width = W;
+    armBack.height = H;
+    const g = armBack.getContext('2d');
+    const box = (x, y, w, h, c) => {
+      g.fillStyle = c;
+      g.fillRect(x, y, w, h);
+    };
+    // Flagstones, staggered, with cracks.
+    box(0, ARM_WALL, W, H - ARM_WALL, '#2e3242');
+    for (let y = ARM_WALL, row = 0; y < H; y += 12, row++) {
+      for (let x = -((row % 2) * 9); x < W; x += 18) {
+        const c = ['#3a3f52', '#363b4d', '#40465a'][Math.floor(Math.random() * 3)];
+        box(x + 1, y + 1, 17, 11, c);
+        box(x + 1, y + 1, 17, 1, '#4a5066');
+        if (Math.random() < 0.2) for (let i = 0, cx = x + 4 + Math.floor(Math.random() * 10), cy = y + 3; i < 5; i++) box(cx + (i % 2), cy + i, 1, 1, '#2a2e3e');
+      }
+    }
+    // The wall: stone blocks, a beam along the top, a skirting of darker stone.
+    box(0, 0, W, ARM_WALL, '#2e3242');
+    for (let y = 4, row = 0; y < ARM_WALL; y += 8, row++) {
+      for (let x = -((row % 2) * 10); x < W; x += 20) {
+        box(x + 1, y + 1, 19, 7, ['#4a5066', '#454b60', '#50566c'][Math.floor(Math.random() * 3)]);
+        box(x + 1, y + 1, 19, 1, '#5a6078');
+      }
+    }
+    box(0, 0, W, 5, PAL.k);
+    box(0, 0, W, 4, PAL.N);
+    box(0, 0, W, 1, PAL.n);
+    box(0, ARM_WALL - 6, W, 6, '#262a38');
+    box(0, ARM_WALL - 6, W, 1, '#3a3f52');
+    box(0, ARM_WALL, W, 2, 'rgba(0,0,0,0.4)');
+    box(0, ARM_WALL + 2, W, 2, 'rgba(0,0,0,0.2)');
+    // The weapon rack: a frame of boards with two pegs per slot (the weapons are live).
+    const r = ARM_RACK;
+    box(r.x - 2, r.y - 2, r.cols * 20 + 4, 40, PAL.k);
+    box(r.x - 1, r.y - 1, r.cols * 20 + 2, 38, PAL.N);
+    for (let row = 0; row < 2; row++) {
+      box(r.x, r.y + 2 + row * 18, r.cols * 20, 14, '#5e4028');
+      box(r.x, r.y + 2 + row * 18, r.cols * 20, 1, '#7a5a3e');
+      for (let c = 0; c < r.cols; c++) {
+        box(r.x + c * 20 + 4, r.y + 7 + row * 18, 2, 2, PAL.l);
+        box(r.x + c * 20 + 14, r.y + 7 + row * 18, 2, 2, PAL.l);
+      }
+    }
+    // The mirror: a tall glass in a gold frame, on feet.
+    box(119, 9, 28, 51, PAL.k);
+    box(120, 10, 26, 49, PAL.o);
+    box(121, 11, 24, 47, PAL.y);
+    box(122, 12, 22, 45, PAL.k);
+    box(123, 13, 20, 43, '#2a3a55');
+    box(124, 14, 1, 10, '#4a6a8a');
+    box(126, 14, 1, 5, '#4a6a8a');
+    box(117, 58, 6, 3, PAL.k);
+    box(143, 58, 6, 3, PAL.k);
+    box(129, 5, 8, 5, PAL.k); // a little crest on top
+    box(130, 6, 6, 3, PAL.y);
+    // The perches: a branch along the wall with a bar hanging for each pet.
+    box(174, 22, 68, 4, PAL.k);
+    box(175, 23, 66, 2, PAL.n);
+    box(175, 23, 66, 1, '#9a7350');
+    for (const px of ARM_PERCHES) {
+      box(px - 4, 25, 1, 15, PAL.D);
+      box(px + 4, 25, 1, 15, PAL.D);
+      box(px - 5, 40, 11, 2, PAL.k);
+      box(px - 4, 40, 9, 1, PAL.n);
+      box(px - 3, 48, 7, 2, '#c8a06a'); // a seed tray below
+      box(px - 3, 47, 7, 1, PAL.k);
+    }
+    // A target on the wall by the trainer, with two arrows in it.
+    for (let ring = 0; ring < 4; ring++) {
+      const rr = 13 - ring * 3;
+      for (let dy = -rr; dy <= rr; dy++) {
+        const hw = Math.floor(Math.sqrt(rr * rr - dy * dy));
+        box(286 - hw, 28 + dy, hw * 2 + 1, 1, ring === 0 ? PAL.k : ring % 2 ? PAL.w : PAL.r);
+      }
+    }
+    for (const [ax, ay] of [[284, 26], [290, 31]]) {
+      for (let i = 0; i < 7; i++) box(ax - i, ay - Math.floor(i / 2), 1, 1, PAL.n);
+      box(ax - 8, ay - 5, 2, 2, PAL.w);
+    }
+    // A long banner in the middle of the wall, and a sign over the target.
+    box(152, 8, 16, 36, PAL.k);
+    box(153, 9, 14, 33, PAL.r);
+    box(153, 9, 14, 2, PAL.p);
+    for (let i = 0; i < 9; i++) {
+      box(155 + i, 18 + i, 1, 1, PAL.y);
+      box(164 - i, 18 + i, 1, 1, PAL.y);
+    }
+    box(153, 42, 3, 3, PAL.r);
+    box(160, 42, 3, 4, PAL.r);
+    box(164, 42, 3, 3, PAL.r);
+    // The way back to the tavern: a lit gap and a mat at the bottom.
+    box(146, 175, 28, 5, '#1a1c2c');
+    box(148, 176, 24, 4, 'rgba(255,220,150,0.35)');
+    box(148, 166, 24, 9, '#5a2a24');
+    for (let x = 150; x < 172; x += 3) box(x, 167, 1, 7, '#7a3a30');
+    // A worn training mat under the dummy.
+    box(248, 90, 58, 26, '#3b4a2a');
+    box(249, 91, 56, 24, '#4a5a32');
+    for (let x = 252; x < 304; x += 8) box(x, 91, 1, 24, '#3b4a2a');
+  })();
+
+  function buildArmProp(p) {
+    if (p.kind === 'trainer') return; // drawn live
+    const size = { dummy: [16, 28], armor: [16, 30], barrel: [16, 22], bench: [44, 10], shields: [34, 18], wheel: [22, 22] }[p.kind];
+    p.img = document.createElement('canvas');
+    p.img.width = size[0];
+    p.img.height = size[1];
+    const g = p.img.getContext('2d');
+    const box = (x, y, w, h, c) => {
+      g.fillStyle = c;
+      g.fillRect(x, y, w, h);
+    };
+    if (p.kind === 'dummy') {
+      // A straw dummy on a post: a sack head, a stuffed body with a rope belt.
+      box(7, 14, 3, 14, PAL.k);
+      box(8, 14, 1, 14, PAL.n);
+      box(3, 25, 11, 3, PAL.k);
+      box(4, 26, 9, 1, PAL.N);
+      box(4, 0, 9, 8, PAL.k);
+      box(5, 1, 7, 6, '#c8a06a');
+      box(6, 3, 1, 1, PAL.k);
+      box(10, 3, 1, 1, PAL.k);
+      box(7, 5, 3, 1, PAL.n);
+      box(1, 8, 15, 10, PAL.k);
+      box(2, 9, 13, 8, '#d8b878');
+      box(2, 9, 13, 1, '#e8d8a0');
+      for (let i = 0; i < 6; i++) box(3 + i * 2, 11 + (i % 3), 1, 2, '#b8985a');
+      box(2, 14, 13, 1, PAL.n);
+      box(0, 9, 2, 3, '#d8b878'); // straw sticking out of the arms
+      box(15, 10, 1, 3, '#d8b878');
+    } else if (p.kind === 'armor') {
+      // A suit of armour on a stand.
+      box(7, 26, 2, 4, PAL.k);
+      box(3, 28, 10, 2, PAL.k);
+      box(4, 0, 8, 9, PAL.k);
+      box(5, 1, 6, 7, PAL.l);
+      box(5, 4, 6, 1, PAL.k); // the visor slit
+      box(7, 0, 2, 1, PAL.r);
+      box(1, 9, 14, 11, PAL.k);
+      box(2, 10, 12, 9, PAL.l);
+      box(2, 10, 12, 1, PAL.w);
+      box(7, 11, 2, 7, PAL.d);
+      box(0, 10, 2, 8, PAL.d);
+      box(14, 10, 2, 8, PAL.d);
+      box(3, 20, 4, 7, PAL.k);
+      box(9, 20, 4, 7, PAL.k);
+      box(4, 20, 2, 6, PAL.d);
+      box(10, 20, 2, 6, PAL.d);
+    } else if (p.kind === 'barrel') {
+      // A barrel of spears and swords.
+      box(1, 10, 14, 12, PAL.k);
+      box(2, 11, 12, 10, '#8a6444');
+      box(2, 13, 12, 1, PAL.D);
+      box(2, 18, 12, 1, PAL.D);
+      for (const [x, top, c] of [[4, 0, PAL.l], [7, 2, PAL.n], [10, 1, PAL.l], [12, 4, PAL.n]]) {
+        box(x, top, 1, 11 - top, c);
+        box(x - 1, top, 3, 2, c === PAL.l ? PAL.w : PAL.d);
+      }
+      box(2, 10, 12, 1, '#2a1d15');
+    } else if (p.kind === 'wheel') {
+      // A grindstone in a wooden frame (the stone turns live) with a bucket.
+      box(2, 8, 3, 14, PAL.k);
+      box(17, 8, 3, 14, PAL.k);
+      box(3, 8, 1, 13, PAL.n);
+      box(18, 8, 1, 13, PAL.n);
+      box(0, 18, 22, 4, PAL.k);
+      box(1, 19, 20, 2, '#9a7350');
+      box(15, 3, 6, 6, PAL.k); // the bucket
+      box(16, 4, 4, 4, PAL.d);
+      box(16, 4, 4, 1, PAL.B);
+    } else if (p.kind === 'bench') {
+      box(0, 0, 44, 5, PAL.k);
+      box(1, 1, 42, 3, '#9a7350');
+      box(1, 1, 42, 1, '#b48a63');
+      box(3, 5, 3, 5, PAL.k);
+      box(38, 5, 3, 5, PAL.k);
+      box(4, 5, 1, 4, PAL.N);
+      box(39, 5, 1, 4, PAL.N);
+    } else {
+      // Shields leaning on the wall... on the floor: three round shields.
+      [[0, PAL.b], [11, PAL.r], [22, PAL.g]].forEach(([x, c]) => {
+        box(x + 2, 2, 8, 14, PAL.k);
+        box(x, 4, 12, 10, PAL.k);
+        box(x + 1, 3, 10, 12, PAL.k);
+        box(x + 2, 4, 8, 10, c);
+        box(x + 1, 5, 10, 8, c);
+        box(x + 5, 8, 2, 2, PAL.y);
+        box(x + 2, 4, 8, 1, 'rgba(255,255,255,0.3)');
+      });
+    }
+  }
+  for (const p of ARM_PROPS) buildArmProp(p);
+
+  // In from the tavern (door), or back from the gunsmith with the rack open (rack).
+  function enterArmory(spot) {
+    const p = ARM_STARTS[spot];
+    enterRoom('armory', p.x, p.y);
+    walker.face = p.face;
+  }
+
+  function armoryNear() {
+    if (walker.y > 104) return null;
+    if (walker.x < 104 && walker.y < 92) return ARM_STATIONS[0];
+    if (Math.abs(walker.x - 133) < 16 && walker.y < 90) return ARM_STATIONS[1];
+    if (Math.abs(walker.x - 208) < 34 && walker.y < 90) return ARM_STATIONS[2];
+    if (Math.abs(walker.x - 268) < 32) return ARM_STATIONS[3];
+    return null;
+  }
+
+  function armoryBox(n) {
+    if (n.key === 'rack') return { x: 10, y: 4, w: 92, h: 46 };
+    if (n.key === 'mirror') return { x: 116, y: 4, w: 34, h: 58 };
+    if (n.key === 'perches') return { x: 172, y: 20, w: 72, h: 30 };
+    return { x: 250, y: 58, w: 26, h: 32 };
+  }
+
+  // A station's panel opens on its view; the trainer's also fills in new XP.
+  function openStation(key) {
+    const s = ARM_STATIONS.find((x) => x.key === key);
+    charTab = s.tab;
+    charMsg = null;
+    charFlash = 0;
+    sfx.xpTick();
+    if (key !== 'trainer') return;
+    xpGain = xp - Math.floor(xpShown);
+    if (xpGain > 0) {
+      xpDelay = 0.5;
+      xpRate = Math.max(40, xpGain / 1.6);
+      xpGainT = 2;
+    }
+  }
+
+  function drawArmoryRoom() {
+    ctx.drawImage(armBack, 0, 0);
+    // Torches, flickering.
+    ARM_TORCHES.forEach((lx, i) => {
+      const n = (Math.sin(roomClock * 13 + i * 2.1) + Math.sin(roomClock * 7.3 + i * 5)) / 2;
+      ctx.globalAlpha = 0.85 + 0.15 * n;
+      ctx.drawImage(hideGlow, lx - HIDE_GLOW_R, 20 - HIDE_GLOW_R);
+      ctx.globalAlpha = 1;
+      ctx.fillStyle = PAL.k;
+      ctx.fillRect(lx - 2, 22, 5, 8);
+      ctx.fillStyle = PAL.n;
+      ctx.fillRect(lx - 1, 22, 3, 7);
+      ctx.fillStyle = n < -0.3 ? PAL.r : PAL.o;
+      ctx.fillRect(lx - 2, 16 - Math.round(n), 5, 6);
+      ctx.fillStyle = PAL.y;
+      ctx.fillRect(lx - 1, 17 - Math.round(n), 3, 4);
+      ctx.fillStyle = PAL.w;
+      ctx.fillRect(lx, 19, 1, 2);
+    });
+    // The rack: every owned weapon but the one in hand, two to a slot's pegs.
+    WEAPON_ORDER.forEach((k, i) => {
+      if (!owned.has(k) || k === weaponKey || i >= ARM_RACK.cols * 2) return;
+      const spr = WEAPONS[k].spr;
+      const sx = ARM_RACK.x + (i % ARM_RACK.cols) * 20 + 10 - Math.floor(spr.width / 2);
+      const sy = ARM_RACK.y + 7 + Math.floor(i / ARM_RACK.cols) * 18;
+      ctx.drawImage(spr, sx, sy);
+    });
+    // The mirror shows the hero while he's near it.
+    const off = walker.x - 133;
+    if (Math.abs(off) < 60) {
+      ctx.save();
+      ctx.beginPath();
+      ctx.rect(123, 13, 20, 43);
+      ctx.clip();
+      ctx.globalAlpha = 0.55 * (1 - Math.abs(off) / 60);
+      const mx = 133 + off * 0.25;
+      const flip = walker.face > 0;
+      drawSprite(SPR.playerLegs[0], mx - 6, 46, flip);
+      drawSprite(hero().body, mx - 6, 36, flip);
+      ctx.globalAlpha = 1;
+      ctx.restore();
+    }
+    // The perches: a pet you own but haven't taken along dozes on its bar.
+    PET_ORDER.forEach((k, i) => {
+      const px = ARM_PERCHES[i];
+      if (px === undefined || !petsOwned.has(k) || k === petKey) return;
+      const spr = PETS[k].spr[0];
+      const breathe = Math.floor(roomClock * 1.2 + i) % 2;
+      drawSprite(spr, px - Math.floor(spr.width / 2), 40 - spr.height + breathe, false);
+      if ((roomClock + i * 0.7) % 3 < 1) drawText(ctx, 'Z', px + 3, 28 - Math.round(((roomClock + i * 0.7) % 3) * 4), PAL.l);
+    });
+    // Props, the trainer and the hero, the lower ones in front.
+    const punch = roomClock % 2.4; // the trainer jabs the dummy now and then
+    const items = ARM_PROPS.map((p) => ({
+      y: p.y + p.h,
+      draw: () => {
+        if (p.kind === 'trainer') {
+          const s = ARM_STATIONS[3];
+          const lunge = punch < 0.25 ? 2 : 0;
+          drawShadow(s.x, p.y + p.h - 2, 10);
+          drawSprite(s.spr, s.x - 7 + lunge, p.y + p.h - s.spr.height, false);
+          return;
+        }
+        const t = propTop(p);
+        if (p.kind === 'wheel') {
+          ctx.drawImage(p.img, t.x, t.y);
+          // The stone, turning: a disc with two spokes that go round.
+          ctx.fillStyle = PAL.k;
+          fillDisc(t.x + 11, t.y + 11, 7);
+          ctx.fillStyle = '#6a7a90';
+          fillDisc(t.x + 11, t.y + 11, 6);
+          const a = roomClock * 4;
+          for (const off of [0, Math.PI / 2]) {
+            pixelLine(Math.round(t.x + 11 - Math.cos(a + off) * 5), Math.round(t.y + 11 - Math.sin(a + off) * 5), Math.round(t.x + 11 + Math.cos(a + off) * 5), Math.round(t.y + 11 + Math.sin(a + off) * 5), PAL.d);
+          }
+          ctx.fillStyle = PAL.k;
+          ctx.fillRect(t.x + 10, t.y + 10, 3, 3);
+          return;
+        }
+        const wob = p.kind === 'dummy' && punch > 0.2 && punch < 0.8 ? Math.round(Math.sin((punch - 0.2) * 30) * 2 * (1 - (punch - 0.2) / 0.6)) : 0;
+        ctx.drawImage(p.img, t.x + wob, t.y);
+      },
+    }));
+    items.push({ y: walker.y, draw: drawWalker });
+    items.sort((a, b) => a.y - b.y);
+    for (const it of items) it.draw();
+    drawRoomPet();
+    ctx.drawImage(hideShade, 0, 0);
+  }
+
+  // A blinking ! over the trainer while there's XP to show or points to spend.
+  function drawArmoryLabels() {
+    if (!xpPending() && pointsFree(xp) <= 0) return;
+    const x = ARM_STATIONS[3].x + 9;
+    const y = 60;
+    ctx.fillStyle = PAL.k;
+    ctx.fillRect(x - 1, y - 1, 8, 9);
+    ctx.fillStyle = blink() ? PAL.y : PAL.o;
+    ctx.fillRect(x, y, 6, 7);
+    drawText(ctx, '!', x + 2, y + 1, PAL.k);
+  }
+
+  ROOMS.armory = {
+    bounds: { left: 8, right: W - 8, top: ARM_TOP, bottom: ARM_BOTTOM },
+    props: ARM_PROPS,
+    npcs: ARM_STATIONS,
+    lines: ARM_LINES,
+    bubbleY: 44,
+    doors: [{ box: { x: 148, y: ARM_BOTTOM - 2, w: 24, h: 10 }, go: () => fadeTo(() => enterTavern('armory')) }],
+    nearOf: armoryNear,
+    npcBox: armoryBox,
+    enter() {
+      // Back with something to show: the trainer calls the hero over.
+      if (xpPending() || pointsFree(xp) > 0) {
+        bubble = { s: ARM_STATIONS[3], text: 'SHOW ME WHAT YOU LEARNED.', age: 0 };
+        bubbleLast.trainer = bubble.text;
+      }
+    },
+    petFrom(key) {
+      const i = PET_ORDER.indexOf(key);
+      return ARM_PERCHES[i] !== undefined ? { x: ARM_PERCHES[i], y: 36 } : null;
+    },
+    draw: drawArmoryRoom,
+    drawLabels: drawArmoryLabels,
+    drawHud() {
+      drawWallet(W - 6, 5);
+      drawGems(W - 6, 14);
+    },
+    leave: () => fadeTo(() => enterTavern('armory')),
+    panel: {
+      open: openStation,
+      update: updateLoadout,
+      draw: drawLoadout,
+      close() {
+        roomPanel = null;
+      },
     },
   };
 
@@ -7937,18 +8348,13 @@
   }
 
   // ---------------------------------------------------------- character
-  // The hero and their loadout, opened from the lobby. For now the only slot is
-  // the weapon: a grid of every weapon, where a click equips an owned one and
-  // opens the shop on a locked one.
+  // The loadout panels of the armory's stations (charTab picks the view): the
+  // weapon grid, where a click equips an owned weapon and opens the gunsmith on a
+  // locked one; the heroes; the pets; and the stats, with promotion.
   const CHAR_GRID = { x: 138, y: 44, w: 82, h: 18, gap: 4, cols: 2 };
   let charMsg = null; // { text, color, t }: feedback after equipping or spending a point
-  let charTab = 'weapons'; // right panel: 'weapons', 'stats' or 'heroes'
+  let charTab = 'weapons'; // right panel: 'weapons', 'stats', 'heroes' or 'pets'
   const PROMO_BTN = { label: '', x: 214, y: 157, w: 92, h: 13, scale: 1 };
-  const CHAR_TABS = {
-    weapons: { label: 'WEAPONS', x: 136, y: 31, w: 40, h: 11 },
-    stats: { label: 'STATS', x: 178, y: 31, w: 40, h: 11 },
-    heroes: { label: 'HEROES', x: 220, y: 31, w: 40, h: 11 },
-  };
   // One card per hero on the HEROES tab, with gold and gem buttons on a locked one.
   function heroCard(i) {
     return { x: 138, y: 44 + i * 43, w: 168, h: 41 };
@@ -7975,38 +8381,42 @@
   }
   let charFlash = 0; // seconds left on the ring that pops round the hero on equip
 
+  // One row per pet on the pets view.
+  function petRow(i) {
+    return { x: 138, y: 45 + i * 28, w: 168, h: 26 };
+  }
+
   function charSlot(i) {
     const c = i % CHAR_GRID.cols;
     const r = Math.floor(i / CHAR_GRID.cols);
     return { x: CHAR_GRID.x + c * (CHAR_GRID.w + CHAR_GRID.gap), y: CHAR_GRID.y + r * (CHAR_GRID.h + CHAR_GRID.gap), w: CHAR_GRID.w, h: CHAR_GRID.h };
   }
 
-  // Opening the screen starts filling in any XP earned since it was last seen.
-  function openCharacter() {
-    charMsg = null;
-    charFlash = 0;
-    state = 'character';
-    // Points to spend or a promotion to buy: open on them.
-    charTab = pointsFree(xp) > 0 || (xpLevel(xp).max && nextPromo()) ? 'stats' : 'weapons';
-    xpGain = xp - Math.floor(xpShown);
-    if (xpGain > 0) {
-      xpDelay = 0.5;
-      xpRate = Math.max(40, xpGain / 1.6);
-      xpGainT = 2;
-    }
-  }
 
-  function updateCharacter(dt) {
+  function updateLoadout(dt) {
     updateXpBar(dt); // a gain still filling in keeps going here
     if (charMsg && (charMsg.t -= dt) <= 0) charMsg = null;
     charFlash = Math.max(0, charFlash - dt);
     if (pressed(BTN.menuBack)) {
-      enterTavern('armory');
+      roomPanel = null;
       return;
     }
-    for (const k in CHAR_TABS) if (pressed(CHAR_TABS[k]) && charTab !== k) {
-      charTab = k;
-      sfx.xpTick();
+    if (charTab === 'pets') {
+      PET_ORDER.forEach((k, i) => {
+        if (!petsOwned.has(k) || !pressed(petRow(i))) return;
+        const p = PETS[k];
+        if (k === petKey) {
+          equipPet(null);
+          sfx.xpTick();
+          charMsg = { text: p.name + ' STAYS HOME', color: PAL.l, t: 1.5 };
+        } else {
+          equipPet(k);
+          sfx.power();
+          charFlash = 0.3;
+          charMsg = { text: p.name + ' COMES ALONG', color: p.color, t: 1.5 };
+        }
+      });
+      return;
     }
     if (charTab === 'heroes') {
       HERO_ORDER.forEach((k, i) => {
@@ -8062,7 +8472,7 @@
     WEAPON_ORDER.forEach((k, i) => {
       if (!pressed(charSlot(i))) return;
       if (!owned.has(k)) {
-        openHideout('character', 'gunsmith', i);
+        openHideout('armory', 'gunsmith', i);
       } else if (k !== weaponKey) {
         equip(k);
         sfx.power();
@@ -9474,9 +9884,28 @@
     ctx.globalAlpha = 1;
   }
 
-  function drawCharacter() {
-    drawMenuBackdrop('CHARACTER');
+  // The loadout panel over the dimmed armory: a header with the station, then the
+  // hero on the left and the station's view on the right.
+  function drawLoadout() {
+    const st = ARM_STATIONS.find((x) => x.key === roomPanel);
     const w = WEAPONS[weaponKey];
+    ctx.fillStyle = 'rgba(11,12,20,0.8)';
+    ctx.fillRect(0, 0, W, 23);
+    ctx.fillStyle = st.color;
+    ctx.fillRect(0, 23, W, 1);
+    drawButton(BTN.menuBack);
+    drawPanel(52, 2, 30, 20, '#141627', st.color);
+    if (st.spr) {
+      ctx.drawImage(st.spr, 0, 0, 14, 9, 53, 3, 28, 18);
+    } else {
+      const icon = st.key === 'rack' ? w.spr : st.key === 'mirror' ? hero().body : PETS[petKey || PET_ORDER[0]].spr[0];
+      const k = icon.width <= 14 ? 2 : 1;
+      ctx.drawImage(icon, 67 - Math.floor((icon.width * k) / 2), 12 - Math.floor((icon.height * k) / 2), icon.width * k, icon.height * k);
+    }
+    drawTextShadow(ctx, st.name, 88, 3, st.color, 2);
+    drawTextShadow(ctx, st.job, 88, 16, PAL.l);
+    drawWallet(W - 6, 5);
+    drawGems(W - 6, 14);
 
     // Left: level and XP, then the hero at 4x on a spotlit stand, holding the equipped weapon.
     drawPanel(8, 28, 118, 144, '#1e2236', PAL.D);
@@ -9525,22 +9954,10 @@
     // Right: the weapon slots, then the stats of the hovered (or equipped) weapon.
     drawPanel(132, 28, 180, 144, '#1e2236', PAL.D);
     const free = pointsFree();
-    for (const k in CHAR_TABS) {
-      const t = CHAR_TABS[k];
-      const on = k === charTab;
-      drawPanel(t.x, t.y, t.w, t.h, on ? '#3b2d52' : hover(t) ? '#2a2f4c' : '#171a2a', on ? PAL.p : PAL.D);
-      drawTextShadow(ctx, t.label, t.x + t.w / 2, t.y + 3, on ? PAL.y : PAL.d, 1, 'center');
-    }
-    if (free > 0) {
-      // Unspent points: a blinking count on the STATS tab.
-      const t = CHAR_TABS.stats;
-      const label = String(free);
-      const bw = textWidth(label) + 4;
-      ctx.fillStyle = PAL.k;
-      ctx.fillRect(t.x + t.w - bw + 2, t.y - 3, bw + 2, 9);
-      ctx.fillStyle = blink() ? PAL.y : PAL.o;
-      ctx.fillRect(t.x + t.w - bw + 3, t.y - 2, bw, 7);
-      drawText(ctx, label, t.x + t.w - bw + 5, t.y - 1, PAL.k);
+    drawTextShadow(ctx, { weapons: 'YOUR WEAPONS', heroes: 'YOUR HEROES', pets: 'YOUR PETS', stats: 'YOUR STATS' }[charTab], 138, 34, PAL.d);
+    if (charTab === 'pets') {
+      drawPetsTab();
+      return;
     }
     if (charTab === 'stats') {
       drawStatsTab(free);
@@ -9699,6 +10116,29 @@
   }
 
   // The STATS tab: a row per stat with its value, rank pips and a + to spend a point.
+  // The pets view: a row per pet, the equipped one framed; a click takes an owned
+  // one along or leaves it on its perch.
+  function drawPetsTab() {
+    PET_ORDER.forEach((k, i) => {
+      const r = petRow(i);
+      const p = PETS[k];
+      const has = petsOwned.has(k);
+      const eq = k === petKey;
+      const hov = has && hover(r);
+      drawPanel(r.x, r.y, r.w, r.h, eq ? '#3b2d52' : hov ? '#2a2f4c' : has ? '#1e2236' : '#171a2a', eq ? PAL.p : PAL.D);
+      if (eq) drawFrame(r.x, r.y, r.w, r.h, PAL.y);
+      if (!has) ctx.globalAlpha = 0.3;
+      const f = p.spr[Math.floor(clock * 8) % 2];
+      ctx.drawImage(f, r.x + 13 - f.width, r.y + 13 - f.height, f.width * 2, f.height * 2);
+      ctx.globalAlpha = 1;
+      drawTextShadow(ctx, p.name, r.x + 28, r.y + 5, eq ? PAL.y : has ? p.color : PAL.d);
+      drawTextShadow(ctx, p.effect, r.x + 28, r.y + 15, has ? PAL.l : PAL.D);
+      const status = eq ? (hov ? 'LEAVE' : 'WITH YOU') : has ? (hov ? 'TAKE' : 'OWNED') : 'AT THE KEEPER';
+      drawTextShadow(ctx, status, r.x + r.w - 5, r.y + 5, eq ? PAL.v : has ? PAL.g : PAL.o, 1, 'right');
+    });
+    drawTextShadow(ctx, 'ADOPT PETS FROM THE PET KEEPER', 222, 160, PAL.d, 1, 'center');
+  }
+
   function drawStatsTab(free) {
     drawTextShadow(ctx, free + (free === 1 ? ' POINT' : ' POINTS'), 306, 34, free > 0 ? PAL.y : PAL.d, 1, 'right');
     STATS.forEach((st, i) => {
@@ -9852,8 +10292,6 @@
       drawTitle();
     } else if (ROOMS[state]) {
       drawRoom();
-    } else if (state === 'character') {
-      drawCharacter();
     } else if (state === 'settings') {
       drawSettings();
     } else {
