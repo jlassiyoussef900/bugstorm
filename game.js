@@ -5956,11 +5956,65 @@
   let hideFrom = 'lobby'; // the screen leaving returns to
   let hideShortcut = false; // opened on a panel from the character screen: closing it goes back there
 
+  // What each seller says when the hero walks up to them (one line at random, never
+  // the same twice running). Only characters the 3x5 font has: no commas or question marks.
+  const SELLER_LINES = {
+    gunsmith: ['NEED FIREPOWER', 'LOCKED AND LOADED.', 'BUGS HATE THIS ONE.', 'NO REFUNDS. EVER.'],
+    tinkerer: ['BRING IT HERE!', 'I CAN MAKE IT BETTER.', 'MIND THE SPARKS!', 'ONE MORE BOLT...'],
+    keeper: ['ADOPT A BUDDY!', 'THEY DONT BITE. MOSTLY.', 'SHH. THEY ARE NAPPING.', 'FRESH FROM THE SWAMP.'],
+  };
+  const BUBBLE_TIME = 2.8; // seconds a speech bubble stays up
+  const BUBBLE_TYPE = 30; // letters per second as it types out
+  const HAMMER_GAP = 0.9; // the tinkerer strikes the anvil this often
+  const FEED_GAP = 4.5; // the keeper tosses a seed into a cage this often
+  const SEED_TIME = 0.6; // a seed's flight
+  const POLISH_GAP = 6; // the gunsmith polishes, then holds the gun up for its last 1.2 s
+  // The room's own clock: it only runs while the hero walks, so everything freezes under a panel.
+  let hideClock = 0;
+  let hideBubble = null; // { s, text, age }
+  const hideLast = {}; // each seller's last line, so it isn't said twice running
+  // near: the seller the hero stood at last frame, so walking up to one starts a line.
+  const hideFx = { sparks: [], seeds: [], shake: HIDE_CAGES.map(() => 0), strike: 0, feed: 0, near: null };
+
   // The room, built once: the back layer (wall, floor, beams and what hangs on the
   // stalls' walls) goes under the sellers, the front layer (the counters and what
   // stands on them) over them. Props get their own images for the depth sort.
   const hideBack = document.createElement('canvas');
   const hideFront = document.createElement('canvas');
+  // A lantern's pool of light: a dithered disc, brighter in the middle.
+  const HIDE_GLOW_R = 26;
+  const hideGlow = (() => {
+    const c = document.createElement('canvas');
+    c.width = c.height = HIDE_GLOW_R * 2 + 1;
+    const g = c.getContext('2d');
+    for (let dy = -HIDE_GLOW_R; dy <= HIDE_GLOW_R; dy++) {
+      for (let dx = -HIDE_GLOW_R; dx <= HIDE_GLOW_R; dx++) {
+        const d = Math.hypot(dx, dy);
+        if (d >= HIDE_GLOW_R || (dx + dy) % 2 !== 0) continue;
+        g.fillStyle = d < 14 ? 'rgba(255,205,117,0.12)' : 'rgba(255,205,117,0.06)';
+        g.fillRect(dx + HIDE_GLOW_R, dy + HIDE_GLOW_R, 1, 1);
+      }
+    }
+    return c;
+  })();
+  const HIDE_LANTERNS = [43, 131, 219, 307]; // x of each lantern (a post's x + 3); the flame is at y 19-24
+  // A cage, 13x16: the ring on top, then the bars over a dark inside.
+  const cageImg = (() => {
+    const c = document.createElement('canvas');
+    c.width = 13;
+    c.height = 16;
+    const g = c.getContext('2d');
+    const box = (x, y, w, h, col) => {
+      g.fillStyle = col;
+      g.fillRect(x, y, w, h);
+    };
+    box(5, 0, 3, 2, PAL.d);
+    box(0, 2, 13, 14, PAL.k);
+    box(1, 3, 11, 12, '#241a14');
+    box(1, 3, 11, 2, PAL.d);
+    for (let x = 2; x < 12; x += 3) box(x, 5, 1, 10, PAL.l);
+    return c;
+  })();
   (function buildHideout() {
     hideBack.width = hideFront.width = W;
     hideBack.height = hideFront.height = H;
@@ -6000,16 +6054,9 @@
     box(0, 3, W, 9, PAL.k);
     box(0, 4, W, 7, PAL.N);
     box(0, 4, W, 2, PAL.n);
-    // A lantern on each post, in a dithered pool of light.
+    // A lantern on each post (its light and flame flicker: drawHideLanterns).
     for (const x of POSTS) {
       const lx = x + 3;
-      const ly = 22;
-      for (let dy = -26; dy <= 26; dy++) {
-        for (let dx = -26; dx <= 26; dx++) {
-          const d = Math.hypot(dx, dy);
-          if (d < 26 && (dx + dy) % 2 === 0) box(lx + dx, ly + dy, 1, 1, d < 14 ? 'rgba(255,205,117,0.12)' : 'rgba(255,205,117,0.06)');
-        }
-      }
       box(lx, 11, 1, 7, PAL.D);
       box(lx - 2, 18, 5, 8, PAL.k);
       box(lx - 1, 19, 3, 6, PAL.y);
@@ -6054,13 +6101,7 @@
     // Keeper: a shelf of cages.
     box(ks - 34, 48, 68, 4, PAL.k);
     box(ks - 33, 48, 66, 2, PAL.n);
-    for (const c of HIDE_CAGES) {
-      box(c.x, c.y, 13, 14, PAL.k);
-      box(c.x + 1, c.y + 1, 11, 12, '#241a14');
-      box(c.x + 1, c.y + 1, 11, 2, PAL.d);
-      for (let x = c.x + 2; x < c.x + 12; x += 3) box(x, c.y + 3, 1, 10, PAL.l);
-      box(c.x + 5, c.y - 2, 3, 2, PAL.d);
-    }
+    // (The cages themselves are drawn every frame, so they can rattle.)
 
     // Front layer: the counters, then what stands on them.
     g = hideFront.getContext('2d');
@@ -6170,6 +6211,12 @@
     hide.t = 0;
     hide.moving = false;
     hide.near = s || null;
+    hideBubble = null;
+    hideFx.near = s || null; // opened straight onto a seller: no greeting
+    hideFx.sparks = [];
+    hideFx.seeds = [];
+    hideFx.strike = Math.floor((hideClock + HAMMER_GAP * 0.25) / HAMMER_GAP);
+    hideFx.feed = Math.floor(hideClock / FEED_GAP);
     shopMsg = null;
     shopSparks = [];
     shopShake = 0;
@@ -6263,6 +6310,7 @@
       return;
     }
     hide.near = SELLERS.find((s) => Math.abs(hide.x - s.x) < 36 && hide.y < HIDE_FLOOR + 18) || null;
+    updateHideLife(dt);
     if (hide.near && pressed(sellerBox(hide.near))) openPanel(hide.near.key);
   }
 
@@ -6289,12 +6337,18 @@
 
   function drawHideoutRoom() {
     ctx.drawImage(hideBack, 0, 0);
+    drawHideLanterns();
+    HIDE_CAGES.forEach((c, i) => {
+      const sh = hideFx.shake[i] > 0 ? Math.round(Math.sin(hideFx.shake[i] * 60)) : 0;
+      ctx.drawImage(cageImg, c.x + sh, c.y - 2);
+    });
     // The sellers behind their counters, breathing out of step.
     SELLERS.forEach((s, i) => {
-      const bob = Math.floor(clock * 1.5 + i * 0.6) % 2;
+      const bob = Math.floor(hideClock * 1.5 + i * 0.6) % 2;
       drawSprite(s.spr, s.x - 7, HIDE_SELLER_Y - s.spr.height + bob, false);
     });
     ctx.drawImage(hideFront, 0, 0);
+    drawSellersAtWork();
     // Props and the hero, the lower ones in front.
     const items = HIDE_PROPS.map((p) => ({
       y: p.y + p.h,
@@ -6305,17 +6359,172 @@
     for (const it of items) it.draw();
   }
 
-  // Over a seller's head: the INTERACT key in a keycap, then their name.
-  function drawHidePrompt(s) {
+  // Under the hero's feet: the INTERACT key in a keycap, then TALK.
+  function drawHidePrompt() {
     const key = actionKey('interact');
     const kw = textWidth(key) + 6;
-    const tw = kw + 4 + textWidth(s.name);
-    const x = Math.round(s.x - tw / 2);
-    const y = 46 - (blink() ? 0 : 1);
+    const tw = kw + 4 + textWidth('TALK');
+    const x = Math.round(Math.max(5, Math.min(W - 5 - tw, hide.x - tw / 2)));
+    const y = Math.round(hide.y) + 9 - (blink() ? 0 : 1);
     drawPanel(x - 3, y - 3, tw + 6, 13, '#171a2a', PAL.D);
     drawPanel(x, y - 1, kw, 9, PAL.D, PAL.d);
     drawText(ctx, key, x + 3, y + 1, PAL.w);
-    drawTextShadow(ctx, s.name, x + kw + 4, y + 1, s.color);
+    drawTextShadow(ctx, 'TALK', x + kw + 4, y + 1, hide.near.color);
+  }
+
+  // A speech bubble over a seller's head, typing its line out, then fading.
+  function drawBubble(b) {
+    const w = textWidth(b.text) + 8;
+    const x = Math.round(Math.max(2, Math.min(W - 2 - w, b.s.x - w / 2)));
+    const y = 43;
+    const tx = b.s.x; // the tail points down at the seller
+    ctx.globalAlpha = Math.min(1, (BUBBLE_TIME - b.age) / 0.3);
+    ctx.fillStyle = PAL.k;
+    ctx.fillRect(x + 1, y, w - 2, 11);
+    ctx.fillRect(x, y + 1, w, 9);
+    ctx.fillRect(tx - 2, y + 11, 5, 1);
+    ctx.fillRect(tx - 1, y + 12, 3, 1);
+    ctx.fillStyle = PAL.w;
+    ctx.fillRect(x + 1, y + 1, w - 2, 9);
+    ctx.fillRect(tx - 1, y + 10, 3, 2);
+    ctx.fillRect(tx, y + 12, 1, 1);
+    ctx.fillStyle = PAL.k;
+    ctx.fillRect(tx, y + 13, 1, 1);
+    const n = Math.min(b.text.length, Math.floor(b.age * BUBBLE_TYPE));
+    drawText(ctx, b.text.slice(0, n), x + 4, y + 3, PAL.k);
+    ctx.globalAlpha = 1;
+  }
+
+  // Lantern light, flickering: each lantern's pool of light and flame wavers on its own.
+  function drawHideLanterns() {
+    HIDE_LANTERNS.forEach((lx, i) => {
+      const n = (Math.sin(hideClock * 13 + i * 2.1) + Math.sin(hideClock * 7.3 + i * 5)) / 2; // -1..1
+      ctx.globalAlpha = 0.8 + 0.2 * n;
+      ctx.drawImage(hideGlow, lx - HIDE_GLOW_R, 22 - HIDE_GLOW_R);
+      ctx.globalAlpha = 1;
+      ctx.fillStyle = n < -0.4 ? PAL.o : PAL.y;
+      ctx.fillRect(lx - 1, 19, 3, 6);
+      ctx.fillStyle = n > 0 ? PAL.w : PAL.y;
+      ctx.fillRect(lx, n > 0.5 ? 19 : 20, 1, 2);
+    });
+  }
+
+  // A 1px line of pixels from (x0, y0) to (x1, y1).
+  function pixelLine(x0, y0, x1, y1, color) {
+    ctx.fillStyle = color;
+    const n = Math.max(Math.abs(x1 - x0), Math.abs(y1 - y0), 1);
+    for (let i = 0; i <= n; i++) ctx.fillRect(Math.round(x0 + ((x1 - x0) * i) / n), Math.round(y0 + ((y1 - y0) * i) / n), 1, 1);
+  }
+
+  // Idle life on the counters: the gunsmith polishes a shotgun and holds it up to
+  // the light, the tinkerer hammers at the anvil, the keeper tosses seed into the cages.
+  function drawSellersAtWork() {
+    const [gs, ts, ks] = SELLERS.map((s) => s.x);
+    // Gunsmith.
+    const gun = SPR.shotgun;
+    const pc = hideClock % POLISH_GAP;
+    if (pc < POLISH_GAP - 1.2) {
+      ctx.drawImage(gun, gs - 9, 70);
+      const rx = gs - 5 + Math.round(Math.sin(hideClock * 9) * 4);
+      ctx.fillStyle = PAL.k;
+      ctx.fillRect(rx - 1, 68, 5, 4);
+      ctx.fillStyle = PAL.l;
+      ctx.fillRect(rx, 69, 3, 2);
+      ctx.fillStyle = PAL.w;
+      ctx.fillRect(rx, 69, 3, 1);
+    } else {
+      ctx.drawImage(gun, gs - 9, 67);
+      ctx.fillStyle = PAL.s; // his hands on it
+      ctx.fillRect(gs - 6, 70, 2, 2);
+      ctx.fillRect(gs + 2, 70, 2, 2);
+      if (Math.floor(hideClock * 6) % 2) {
+        ctx.fillStyle = PAL.w; // a glint along the barrel
+        ctx.fillRect(gs + 4, 66, 1, 3);
+        ctx.fillRect(gs + 3, 67, 3, 1);
+      }
+    }
+    // Tinkerer: the hammer rises slowly and comes down fast.
+    const hp = (hideClock % HAMMER_GAP) / HAMMER_GAP;
+    const lift = hp < 0.75 ? Math.round((hp / 0.75) * 7) : Math.round(((1 - hp) / 0.25) * 7);
+    const hx = ts + 13; // over the near end of the anvil
+    const hy = 63 - lift; // the head's top: 63 when down on the anvil, 56 at the top
+    pixelLine(ts + 6, 67, hx - 1, hy + 3, PAL.s); // his arm
+    pixelLine(hx - 1, hy + 3, hx + 1, hy + 1, PAL.n); // the handle
+    ctx.fillStyle = PAL.k;
+    ctx.fillRect(hx - 1, hy - 1, 7, 5);
+    ctx.fillStyle = PAL.d;
+    ctx.fillRect(hx, hy, 5, 3);
+    ctx.fillStyle = PAL.l;
+    ctx.fillRect(hx, hy, 5, 1);
+    // Keeper: a hand up while a seed is in the air.
+    if (hideFx.seeds.length) {
+      ctx.fillStyle = PAL.S;
+      ctx.fillRect(ks + 6, 63, 2, 2);
+    }
+    for (const sd of hideFx.seeds) {
+      const k = Math.min(1, sd.t / SEED_TIME);
+      const x = sd.x0 + (sd.x1 - sd.x0) * k;
+      const y = sd.y0 + (sd.y1 - sd.y0) * k - Math.sin(k * Math.PI) * 14;
+      ctx.fillStyle = PAL.y;
+      ctx.fillRect(Math.round(x), Math.round(y), 2, 1);
+    }
+    for (const p of hideFx.sparks) {
+      ctx.fillStyle = p.color;
+      ctx.fillRect(Math.round(p.x), Math.round(p.y), 1, 1);
+    }
+  }
+
+  // Runs the room's life while the hero walks: the clock, the bubble, the sparks
+  // from the anvil (with a quiet clink when the hero is close) and the seeds.
+  function updateHideLife(dt) {
+    hideClock += dt;
+    // A new line each time the hero walks up to a seller.
+    const s = hide.near;
+    if (s && s !== hideFx.near) {
+      const lines = SELLER_LINES[s.key].filter((l) => l !== hideLast[s.key]);
+      const text = lines[Math.floor(Math.random() * lines.length)];
+      hideLast[s.key] = text;
+      hideBubble = { s, text, age: 0 };
+      tone('triangle', 520, 700, 0.06, 0.03);
+    }
+    hideFx.near = s;
+    if (hideBubble && (hideBubble.age += dt) >= BUBBLE_TIME) hideBubble = null;
+    // The anvil: sparks on every strike.
+    const strike = Math.floor((hideClock + HAMMER_GAP * 0.25) / HAMMER_GAP);
+    if (strike !== hideFx.strike) {
+      hideFx.strike = strike;
+      const ax = SELLERS[1].x + 15;
+      for (let i = 0; i < 8; i++) {
+        hideFx.sparks.push({ x: ax, y: 65, vx: (Math.random() * 2 - 1) * 45, vy: -30 - Math.random() * 45, life: 0.25 + Math.random() * 0.25, color: [PAL.y, PAL.o, PAL.w][i % 3] });
+      }
+      if (Math.abs(hide.x - SELLERS[1].x) < 90) {
+        tone('square', 1900, 1300, 0.05, 0.012);
+        tone('triangle', 950, 700, 0.09, 0.012);
+      }
+    }
+    for (let i = hideFx.sparks.length - 1; i >= 0; i--) {
+      const p = hideFx.sparks[i];
+      p.x += p.vx * dt;
+      p.y += p.vy * dt;
+      p.vy += 180 * dt;
+      if ((p.life -= dt) <= 0) hideFx.sparks.splice(i, 1);
+    }
+    // The cages: a seed to a random cage now and then, which rattles when it lands.
+    const feed = Math.floor(hideClock / FEED_GAP);
+    if (feed !== hideFx.feed) {
+      hideFx.feed = feed;
+      const c = Math.floor(Math.random() * HIDE_CAGES.length);
+      const cg = HIDE_CAGES[c];
+      hideFx.seeds.push({ c, t: 0, x0: SELLERS[2].x + 6, y0: 62, x1: cg.x + 6, y1: cg.y + 8 });
+    }
+    for (let i = hideFx.seeds.length - 1; i >= 0; i--) {
+      const sd = hideFx.seeds[i];
+      if ((sd.t += dt) >= SEED_TIME) {
+        hideFx.shake[sd.c] = 0.3;
+        hideFx.seeds.splice(i, 1);
+      }
+    }
+    hideFx.shake = hideFx.shake.map((v) => Math.max(0, v - dt));
   }
 
   function drawHideout() {
@@ -6326,7 +6535,8 @@
       return;
     }
     drawTextShadow(ctx, 'EXIT', 23, 108, PAL.g, 1, 'center');
-    if (hide.near) drawHidePrompt(hide.near);
+    if (hideBubble) drawBubble(hideBubble);
+    if (hide.near) drawHidePrompt();
     drawWallet(W - 6, 5);
     drawGems(W - 6, 14);
   }
