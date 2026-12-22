@@ -798,6 +798,33 @@ const BANKER = [
   'kpppppyyyyyppk',
   'kkkkkkkkkkkkkk',
 ];
+// The armory's trainer, a scarred drill sergeant, standing: 14x24.
+const TRAINER = [
+  '....kkkkkk....',
+  '...kDDDDDDk...',
+  '..kDssssssDk..',
+  '..kskssssksk..',
+  '..kssrsssssk..',
+  '..kssSSSSssk..',
+  '...kssssssk...',
+  '..kkksssskkk..',
+  '.kssGGGGGGssk.',
+  'kssGggggggGssk',
+  'kssGggggggGssk',
+  'kssGggggggGssk',
+  'kssGggggggGssk',
+  '.kkGGGGGGGGkk.',
+  '..kyyykyyyyk..',
+  '..kDDDDDDDDk..',
+  '..kDDDDDDDDk..',
+  '..kDDDkkDDDk..',
+  '..kDDDkkDDDk..',
+  '..kDDDkkDDDk..',
+  '..kDDDkkDDDk..',
+  '..kNNNkkNNNk..',
+  '.kNNNNkkNNNNk.',
+  '.kkkkkkkkkkkk.',
+];
 // A dog asleep on the tavern's rug, 15x7, two frames: its tail thumps.
 const DOG = [
   [
@@ -888,6 +915,7 @@ const SPR = {
   storyteller: makeSprite(STORYTELLER),
   banker: makeSprite(BANKER),
   dog: DOG.map((f) => makeSprite(f)),
+  trainer: makeSprite(TRAINER),
   trophies: Object.fromEntries(Object.entries(TROPHIES).map(([k, rows]) => [k, makeSprite(rows)])),
   barrelHit: makeSprite(BARREL, PAL.w),
   gem: GEM.map((f) => makeSprite(f)),

@@ -1,6 +1,6 @@
 # The tavern hub: a lobby you walk around
 
-Status: design approved 2026-12-22, not built yet.
+Status: built 2026-12-22 (PRs #81, #82 and the armory PR).
 
 ## Goal
 
