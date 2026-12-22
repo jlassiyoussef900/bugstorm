@@ -134,7 +134,7 @@ You start with the Blaster. Spend your gold in the **HIDEOUT**, an underground b
 - The **Tinkerer** upgrades the weapons you own (see below).
 - The **Pet keeper** sells pets for gems (see Pets).
 
-The sellers keep busy while you shop: the Gunsmith polishes a shotgun and holds it up to the light, the Tinkerer hammers sparks off his anvil, and the Pet keeper tosses seed into the cages. Each one greets you with a line when you walk up. Press **BACK** or Esc to step away from a seller, and climb the ladder in the corner (or press Esc) to go back to the lobby.
+The sellers keep busy while you shop: the Gunsmith polishes a shotgun and holds it up to the light, the Tinkerer hammers sparks off his anvil, and the Pet keeper tosses seed into the cages. Each one greets you with a line when you walk up. The weapons you own hang on the rack behind the Gunsmith (all but the one in your hands), the pets you haven't adopted yet flutter in locked cages behind the Pet keeper, and your own pet follows you around the room, flying out of its cage when you pick it. Press **BACK** or Esc to step away from a seller, and climb the ladder in the corner (or press Esc) to go back to the lobby.
 
 Weapons start out weak, at 80% of the damage below and 83% of their fire rate. Each weapon you own can be **UPGRADED** 5 times by the Tinkerer, for 50, 80, 120, 180 and 250 gold. Each upgrade adds 6% damage and makes it fire a little faster. A fully upgraded weapon (shown as **+5**) does 110% damage at 105% fire rate. Your hero's stats and pet stack on top. The Tinkerer shows a weapon's current damage and fire rate next to what the next upgrade gives, and its upgrades are saved.
 
@@ -142,7 +142,7 @@ To change weapons, open **CHARACTER** from the lobby. It shows your hero holding
 
 | The hideout | The character screen |
 |---|---|
-| ![The hideout: the Gunsmith, the Tinkerer and the Pet keeper behind their counters, and the hero walking up to them](media/shop.png) | ![The character screen, with the hero holding the sword and the STATS tab open](media/character.png) |
+| ![The hideout: owned weapons on the Gunsmith's rack, the Tinkerer greeting the hero, pets in cages behind the Pet keeper, and a firefly following the hero](media/shop.png) | ![The character screen, with the hero holding the sword and the STATS tab open](media/character.png) |
 
 | Weapon | Price | Damage (at 100%) | Fire rate | How it works |
 |---|---|---|---|---|
