@@ -469,6 +469,7 @@
     { key: 'right', name: 'MOVE RIGHT', def: ['KeyD', 'ArrowRight'] },
     { key: 'dash', name: 'SKILL', def: ['Space', 'ShiftLeft'] },
     { key: 'ult', name: 'ULTIMATE', def: ['KeyQ', 'KeyE'] },
+    { key: 'interact', name: 'INTERACT', def: ['KeyF', 'Enter'] },
     { key: 'pause', name: 'PAUSE', def: ['KeyP', null] },
     { key: 'mute', name: 'MUTE', def: ['KeyM', null] },
   ];
@@ -2982,7 +2983,7 @@
     volDown: { label: '-', x: 14, y: 54, w: 13, h: 13, scale: 1 },
     volUp: { label: '+', x: 107, y: 54, w: 13, h: 13, scale: 1 },
     mute: { label: '', x: 14, y: 73, w: 106, h: 13, scale: 1 },
-    resetKeys: { label: 'RESET KEYS', x: 222, y: 156, w: 84, h: 13, scale: 1 },
+    resetKeys: { label: 'RESET KEYS', x: 222, y: 157, w: 84, h: 13, scale: 1 },
     menuBack: { label: '< BACK', x: 6, y: 5, w: 40, h: 13, scale: 1 },
     shopAction: { label: '', x: 172, y: 151, w: 100, h: 17, scale: 1 },
     shopEquip: { label: '', x: 138, y: 151, w: 62, h: 17, scale: 1 },
@@ -7684,7 +7685,7 @@
 
   // Settings: a key slot on the controls list (slot 0 or 1 of action i).
   function keySlot(i, slot) {
-    return { x: 206 + slot * 52, y: 43 + i * 13, w: 48, h: 11 };
+    return { x: 206 + slot * 52, y: 41 + i * 12, w: 48, h: 11 };
   }
 
   function updateSettings() {
@@ -7744,7 +7745,7 @@
     drawTextShadow(ctx, 'KEY 1', 230, 34, PAL.d, 1, 'center');
     drawTextShadow(ctx, 'KEY 2', 282, 34, PAL.d, 1, 'center');
     ACTIONS.forEach((a, i) => {
-      const y = 43 + i * 13;
+      const y = 41 + i * 12;
       drawTextShadow(ctx, a.name, 138, y + 3, PAL.l);
       for (const slot of [0, 1]) {
         const b = keySlot(i, slot);
@@ -7759,7 +7760,7 @@
       }
     });
     const hint = rebind ? 'PRESS A KEY - ESC CANCELS - DEL CLEARS' : 'CLICK A KEY TO CHANGE IT';
-    drawTextShadow(ctx, hint, 222, 148, rebind ? PAL.y : PAL.d, 1, 'center');
+    drawTextShadow(ctx, hint, 222, 150, rebind ? PAL.y : PAL.d, 1, 'center');
     drawButton(BTN.resetKeys);
   }
 
