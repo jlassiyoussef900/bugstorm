@@ -290,16 +290,16 @@
   // A hero with a price is bought with gold or gems, once promo has reached unlock.
   const HEROES = {
     ranger: {
-      name: 'RANGER', body: SPR.playerBody, minor: 'dash', ult: 'lock', cd: HERO_DASH_COOLDOWN,
+      name: 'RANGER', body: SPR.heroes.ranger.body[0], minor: 'dash', ult: 'lock', cd: HERO_DASH_COOLDOWN,
       skill: 'DASH', ultName: 'LOCK-ON', iconSkill: SPR.iconDash, iconUlt: SPR.iconUlt,
     },
     grenadier: {
-      name: 'GRENADIER', body: SPR.grenadierBody, minor: 'grenade', ult: 'rocket', cd: GRENADE_COOLDOWN,
+      name: 'GRENADIER', body: SPR.heroes.grenadier.body[0], minor: 'grenade', ult: 'rocket', cd: GRENADE_COOLDOWN,
       skill: 'GRENADE', ultName: 'BIG ROCKET', iconSkill: SPR.iconGrenade, iconUlt: SPR.iconRocket,
       unlock: 1, gold: 2000, gems: 30,
     },
     swordsman: {
-      name: 'SWORDSMAN', body: SPR.swordsmanBody, minor: 'wave', ult: 'shadow', cd: SLASH_WAVE_COOLDOWN,
+      name: 'SWORDSMAN', body: SPR.heroes.swordsman.body[0], minor: 'wave', ult: 'shadow', cd: SLASH_WAVE_COOLDOWN,
       skill: 'SWORD WAVE', ultName: 'SHADOW STORM', iconSkill: SPR.iconSlash, iconUlt: SPR.iconShadow,
       unlock: 2, gold: 3500, gems: 50,
     },
@@ -6153,8 +6153,7 @@
       bob = Math.floor(walker.t * 2) % 2;
     }
     drawShadow(x, py + 5, 9);
-    drawSprite(SPR.playerLegs[legs], x - 6, py + 3, flip);
-    drawSprite(hero().body, x - 6, py - 7 + bob, flip);
+    drawHero(heroKey, x, py, legs, bob, flip);
     const gun = WEAPONS[weaponKey].spr;
     drawSprite(gun, flip ? x + 2 - gun.width : x - 2, py + 1 + bob, flip);
   }
@@ -8649,8 +8648,7 @@
       ctx.globalAlpha = 0.55 * (1 - Math.abs(off) / 60);
       const mx = 133 + off * 0.25;
       const flip = walker.face > 0;
-      drawSprite(SPR.playerLegs[0], mx - 6, 46, flip);
-      drawSprite(hero().body, mx - 6, 36, flip);
+      drawHero(heroKey, mx, 43, 0, 0, flip);
       ctx.globalAlpha = 1;
       ctx.restore();
     }
@@ -9008,6 +9006,29 @@
     ctx.restore();
   }
 
+  // A hero (SPR.heroes[key]): 14x16, centred on x, his boots on the row y + 5 like
+  // the player's (whose y is 3 above his feet). legs: 0 standing, 1 and 2 the
+  // strides; bob lifts the body. The body's second frame (scarf, cape or glint)
+  // goes with the first stride, and sways slowly while standing. solid: 'ghost'
+  // (the dash's cyan) or 'shadow' (Shadow Storm's violet).
+  function heroCloth(legs) {
+    return legs === 1 ? 1 : legs === 2 ? 0 : Math.floor(clock * 2) % 2;
+  }
+
+  function drawHero(key, x, y, legs, bob, flip, solid) {
+    const h = solid ? SPR.heroes[key][solid] : SPR.heroes[key];
+    drawSprite(h.legs[legs], x - 7, y + 2, flip);
+    drawSprite(h.body[heroCloth(legs)], x - 7, y - 10 + bob, flip);
+  }
+
+  // The same at a whole-number scale s, centred on cx with the boots on ground
+  // (bob in screen pixels).
+  function drawHeroScaled(key, cx, ground, s, legs, bob) {
+    const h = SPR.heroes[key];
+    drawScaled(h.legs[legs], cx, ground, s);
+    drawScaled(h.body[heroCloth(legs)], cx, ground - 4 * s + bob, s);
+  }
+
   function drawShadow(x, y, w) {
     ctx.fillStyle = 'rgba(0,0,0,0.28)';
     ctx.fillRect(Math.round(x - w / 2), Math.round(y), w, 2);
@@ -9266,8 +9287,7 @@
     }
     for (const gh of ghosts) {
       ctx.globalAlpha = 0.5 * (1 - gh.t / 0.25);
-      drawSprite(SPR.ghostLegs[gh.legs], gh.x - 6, gh.y + 3, gh.flip);
-      drawSprite(SPR.ghostBody, gh.x - 6, gh.y - 7, gh.flip);
+      drawHero(p.hero, gh.x, gh.y, gh.legs, 0, gh.flip, 'ghost');
     }
     ctx.globalAlpha = 1;
     // Shadow Storm: the hero fades out as the world freezes, is gone while he cuts,
@@ -9276,8 +9296,7 @@
     if (run) {
       if (run.ghost && run.ghost.t < 0.14) {
         ctx.globalAlpha = 0.85 * (1 - run.ghost.t / 0.14);
-        drawSprite(SPR.shadowLegs, run.ghost.x - 6, run.ghost.y + 3, run.ghost.flip);
-        drawSprite(SPR.shadowBody, run.ghost.x - 6, run.ghost.y - 7, run.ghost.flip);
+        drawHero(p.hero, run.ghost.x, run.ghost.y, 1, 0, run.ghost.flip, 'shadow');
       }
       const k = run.killed ? (run.t - run.kill) / 0.15 : 1 - run.t / 0.2;
       ctx.globalAlpha = Math.max(0, Math.min(1, k));
@@ -9289,8 +9308,7 @@
     drawShadow(p.x, p.y + 5, 9);
     const aimingUp = Math.sin(p.aim) < -0.3;
     if (aimingUp) drawGun(p); // gun goes behind the body when aiming away
-    drawSprite(SPR.playerLegs[legs], p.x - 6, p.y + 3, flip);
-    drawSprite(HEROES[p.hero].body, p.x - 6, p.y - 7 + bob, flip);
+    drawHero(p.hero, p.x, p.y, legs, bob, flip);
     if (!aimingUp) drawGun(p);
     ctx.globalAlpha = 1;
     if (p.drunk > 0) {
@@ -10018,8 +10036,7 @@
     const bob = (step % 2) * 3;
     ctx.fillStyle = 'rgba(0,0,0,0.28)';
     ctx.fillRect(px - 14, LOBBY_GROUND - 2, 28, 3);
-    drawScaled(SPR.playerLegs[[1, 0, 2, 0][step]], px, LOBBY_GROUND, 3);
-    drawScaled(hero().body, px, LOBBY_GROUND - 9 + bob, 3);
+    drawHeroScaled(heroKey, px, LOBBY_GROUND, 3, [1, 0, 2, 0][step], bob);
     const gun = WEAPONS[weaponKey].spr;
     ctx.drawImage(gun, px - 6, LOBBY_GROUND - 18 + bob, gun.width * 3, gun.height * 3);
     ctx.restore();
@@ -10406,10 +10423,10 @@
     ctx.fillRect(0, 23, W, 1);
     drawButton(BTN.menuBack);
     drawPanel(52, 2, 30, 20, '#141627', st.color);
-    if (st.spr) {
-      ctx.drawImage(st.spr, 0, 0, 14, 9, 53, 3, 28, 18);
+    if (st.spr || st.key === 'mirror') {
+      ctx.drawImage(st.spr || hero().body, 0, 0, 14, 9, 53, 3, 28, 18); // the head, at 2x
     } else {
-      const icon = st.key === 'rack' ? w.spr : st.key === 'mirror' ? hero().body : PETS[petKey || PET_ORDER[0]].spr[0];
+      const icon = st.key === 'rack' ? w.spr : PETS[petKey || PET_ORDER[0]].spr[0];
       const k = icon.width <= 14 ? 2 : 1;
       ctx.drawImage(icon, 67 - Math.floor((icon.width * k) / 2), 12 - Math.floor((icon.height * k) / 2), icon.width * k, icon.height * k);
     }
@@ -10440,10 +10457,9 @@
     ctx.fillRect(cx - 24, ground + 1, 48, 3);
     ctx.fillStyle = PAL.d; // lit top edge of the stand
     ctx.fillRect(cx - 24, ground + 1, 48, 1);
-    const s = 4;
+    const s = 3; // the hero is 16 tall: 48 here, as big as the old one at 4x
     const bob = (Math.floor(clock * 2) % 2) * s; // idle breathing, one art pixel
-    drawScaled(SPR.playerLegs[0], cx, ground, s);
-    drawScaled(hero().body, cx, ground - 3 * s + bob, s);
+    drawHeroScaled(heroKey, cx, ground, s, 0, bob);
     ctx.drawImage(w.spr, cx - 2 * s, ground - 6 * s + bob, w.spr.width * s, w.spr.height * s);
     if (petKey) {
       // The equipped pet hovers at the hero's shoulder, at 2x.
@@ -10602,8 +10618,7 @@
       drawPanel(c.x, c.y, c.w, c.h, on ? '#3b2d52' : hov ? '#2a2f4c' : has ? '#1e2236' : '#171a2a', on ? PAL.p : PAL.D);
       if (on) drawFrame(c.x, c.y, c.w, c.h, PAL.y);
       if (!has) ctx.globalAlpha = 0.45;
-      drawScaled(SPR.playerLegs[0], c.x + 20, c.y + 37, 2);
-      drawScaled(h.body, c.x + 20, c.y + 31 + (on ? (Math.floor(clock * 2) % 2) * 2 : 0), 2);
+      drawHeroScaled(k, c.x + 20, c.y + 37, 2, 0, on ? (Math.floor(clock * 2) % 2) * 2 : 0);
       ctx.globalAlpha = 1;
       drawTextShadow(ctx, h.name, c.x + 44, c.y + 4, on ? PAL.y : has ? PAL.w : PAL.d);
       ctx.drawImage(h.iconSkill, c.x + 43, c.y + 12);

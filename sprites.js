@@ -49,6 +49,7 @@ function makeEnemy(frames) {
 }
 
 // ---------------------------------------------------------------- player
+// The old hero body and legs: the tavern's hunters and server use them now.
 const PLAYER_BODY = [
   '...kkkkkk...',
   '..kggggggk..',
@@ -71,15 +72,126 @@ const PLAYER_LEGS = [
   ['...kDk..kDk.', '...kkk..kDk.', '........kkk.'],
 ];
 
-// The Grenadier: the hero's body in orange armour, with green grenades on the belt.
-const GRENADIER_BODY = PLAYER_BODY.map((r) => r.replace(/g/g, 'o').replace(/G/g, 'r'));
-GRENADIER_BODY[7] = '.kroooooork.';
-GRENADIER_BODY[8] = '.krgogogork.';
-
-// The Swordsman: blue steel armour, a gold visor and a red sash.
-const SWORDSMAN_BODY = PLAYER_BODY.map((r) => r.replace(/g/g, 'b').replace(/G/g, 'D').replace(/v/g, 'y'));
-SWORDSMAN_BODY[7] = '.kDrrbbbbDk.';
-SWORDSMAN_BODY[8] = '.kDbrrbbbDk.';
+// The heroes, 14x16 each: a 12-row body (two frames: the second swings the scarf,
+// cape or glint) over 4 rows of legs (standing, then two strides), facing right.
+// The Ranger, a scout: a green hood, a goggle strip with a red scope lens, leather
+// and a long scarf. The Grenadier: a wide round helmet with tinted goggles, orange
+// plate, a bandolier of grenades and an ammo pack on his back, heavy boots. The
+// Swordsman: a crested blue helm with a red plume and a gold visor slit, a red
+// sash and a short red cape.
+const HERO_LOOKS = {
+  ranger: {
+    body: [
+      [
+        '.....kkkkk....',
+        '....kgggggk...',
+        '...kgggggggk..',
+        '..kgGgkkkkkkk.',
+        '..kgGkvvvvrvk.',
+        '..kgGksssssk..',
+        '..kkgkkSSSkk..',
+        '.kgGkGGGGGGk..',
+        'kgGkknnnnnnk..',
+        '.kk.knnynnNk..',
+        '....kNnnnnNk..',
+        '....kkkkkkkk..',
+      ],
+      [
+        '.....kkkkk....',
+        '....kgggggk...',
+        '...kgggggggk..',
+        '..kgGgkkkkkkk.',
+        '..kgGkvvvvrvk.',
+        '..kgGksssssk..',
+        '..kkgkkSSSkk..',
+        'kkgGkGGGGGGk..',
+        '.kgkknnnnnnk..',
+        '..k.knnynnNk..',
+        '....kNnnnnNk..',
+        '....kkkkkkkk..',
+      ],
+    ],
+    legs: [
+      ['.....kDkkDk...', '.....kDkkDk...', '.....knnkknnk.', '.....kkkkkkkk.'],
+      ['....kDk..kDk..', '...kDk....kDk.', '...knnk...knnk', '...kkkk...kkkk'],
+      ['.....kDkkDk...', '......kDDk....', '.....knnnnk...', '.....kkkkkk...'],
+    ],
+  },
+  grenadier: {
+    body: [
+      [
+        '....kkkkkk....',
+        '...koooooook..',
+        '..kooooooooook',
+        '..korrrrrrrrrk',
+        '..kokDDkkDDkk.',
+        '..kokBDkkBDsk.',
+        '..kkksssSSssk.',
+        'kkkkkkkkkkkkk.',
+        'kdlkoooooonok.',
+        'kdlkooooongok.',
+        'kddkoooongook.',
+        '.kkkkkkkkkkkk.',
+      ],
+      [
+        '....kkkkkk....',
+        '...koooooook..',
+        '..kooooooooook',
+        '..korrrrrrrrrk',
+        '..kokDDkkDDkk.',
+        '..kokDBkkDBsk.',
+        '..kkksssSSssk.',
+        'kkkkkkkkkkkkk.',
+        'kdlkoooooonok.',
+        'kdlkooooongok.',
+        'kddkoooongook.',
+        '.kkkkkkkkkkkk.',
+      ],
+    ],
+    legs: [
+      ['....kDDkkDDk..', '....kDDkkDDk..', '...knnnkknnnk.', '...kkkkkkkkkk.'],
+      ['...kDDk..kDDk.', '..kDDk....kDDk', '.knnnk...knnnk', '.kkkkk...kkkkk'],
+      ['....kDDkkDDk..', '.....kDDDDk...', '....knnnnnnk..', '....kkkkkkkk..'],
+    ],
+  },
+  swordsman: {
+    body: [
+      [
+        '......krk.....',
+        '.....krrrk....',
+        '....kbbbbbk...',
+        '...kbBbbbbbk..',
+        '...kbbkkkkkkk.',
+        '...kbkyyyyyyk.',
+        '...kbbkkkkkkk.',
+        '..kkkkbbbbbk..',
+        '.krrkbrrbbDk..',
+        'krrrkbbrrbDk..',
+        'krrkbbbbrrDk..',
+        '.kk.kkkkkkkk..',
+      ],
+      [
+        '.....krk......',
+        '.....krrrk....',
+        '....kbbbbbk...',
+        '...kbBbbbbbk..',
+        '...kbbkkkkkkk.',
+        '...kbkyyyyyyk.',
+        '...kbbkkkkkkk.',
+        '..kkkkbbbbbk..',
+        'krrrkbrrbbDk..',
+        '.krrkbbrrbDk..',
+        '.krkbbbbrrDk..',
+        '..k.kkkkkkkk..',
+      ],
+    ],
+    legs: [
+      ['.....kDkkDk...', '.....kbkkbk...', '.....kDDkkDDk.', '.....kkkkkkkk.'],
+      ['....kDk..kDk..', '...kbk....kbk.', '...kDDk...kDDk', '...kkkk...kkkk'],
+      ['.....kDkkDk...', '......kbbk....', '.....kDDDDk...', '.....kkkkkk...'],
+    ],
+  },
+};
 
 // A thrown grenade, 5x5.
 const GRENADE = ['..kk.', '.kkdk', 'kgggk', 'kgGgk', '.kkk.'];
@@ -991,20 +1103,17 @@ const SPR = {
   orbRapid: makeOrb('y', ICON_RAPID),
   orbSpread: makeOrb('p', ICON_SPREAD),
   orbSpeed: makeOrb('B', ICON_SPEED),
-  playerBody: makeSprite(PLAYER_BODY),
   playerLegs: PLAYER_LEGS.map((f) => makeSprite(f)),
-  // Solid cyan copies of the hero, for the dash's afterimages.
-  ghostBody: makeSprite(PLAYER_BODY, PAL.v),
-  ghostLegs: PLAYER_LEGS.map((f) => makeSprite(f, PAL.v)),
+  // Each hero's frames, plus solid copies: cyan for the dash's afterimages and
+  // violet for the Swordsman's Shadow Storm.
+  heroes: Object.fromEntries(Object.entries(HERO_LOOKS).map(([k, h]) => {
+    const set = (solid) => ({ body: h.body.map((f) => makeSprite(f, solid)), legs: h.legs.map((f) => makeSprite(f, solid)) });
+    return [k, { ...set(), ghost: set(PAL.v), shadow: set('#c46ae0') }];
+  })),
   iconDash: makeSprite(ICON_DASH),
   iconUlt: makeSprite(ICON_ULT),
   iconGrenade: makeSprite(ICON_GRENADE),
   iconRocket: makeSprite(ICON_ROCKET),
-  grenadierBody: makeSprite(GRENADIER_BODY),
-  swordsmanBody: makeSprite(SWORDSMAN_BODY),
-  // Solid violet copies of the Swordsman, for his afterimage during Shadow Storm.
-  shadowBody: makeSprite(SWORDSMAN_BODY, '#c46ae0'),
-  shadowLegs: makeSprite(PLAYER_LEGS[1], '#c46ae0'),
   iconSlash: makeSprite(ICON_SLASH),
   iconShadow: makeSprite(ICON_SHADOW),
   grenade: makeSprite(GRENADE),

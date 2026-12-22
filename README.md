@@ -12,7 +12,7 @@ A top-down, wave-based arena shooter in pixel art. Bugs pour in from every edge 
 
 | The tavern | A stage 1 swarm |
 |---|---|
-| ![The tavern: hunters toasting at a table, the hooded stranger muttering, the server carrying her tray, the storyteller behind the bar, the stage door and its device, the wanted board, and the banker by the bank door](media/lobby.png) | ![The Hive: bugs closing in between stone pillars and honey pools, under drifting pollen and light shafts](media/gameplay.png) |
+| ![The tavern: hunters talking at a table, the hooded Ranger walking past, the hooded stranger muttering, the server carrying her tray, the storyteller behind the bar, the stage door and its device, the wanted board, and the banker by the bank door](media/lobby.png) | ![The Hive: bugs closing in between stone pillars and honey pools, under drifting pollen and light shafts](media/gameplay.png) |
 | **Stage 1 boss: the Hive Queen** | **Stage 2 boss: the Spore King** |
 | ![The Hive Queen firing a ring of acid](media/hive-queen.png) | ![The Spore King erupting beside its toxic pools](media/spore-king.png) |
 | **Stage 4: Coral Beach** | **Stage 4 boss: the King Crab** |
@@ -117,13 +117,13 @@ Your hero starts out weak. Every level after the first gives you a stat point. S
 
 ### Heroes
 
-The **mirror** in the armory lists the heroes. Click a hero you own to play as them. Your level, stats, weapons and pet are shared by every hero, and your choice is saved.
+The **mirror** in the armory lists the heroes. Each has his own look: the **Ranger** is a scout in a green hood with a goggle strip, a red scope lens and a long scarf that trails as he runs; the **Grenadier** is a wide demolitions man in orange plate with tinted goggles, a bandolier of grenades and an ammo pack; the **Swordsman** is a lean knight in blue steel with a red plume, a gold visor slit, a red sash and a cape that swings with his stride. Click a hero you own to play as them. Your level, stats, weapons and pet are shared by every hero, and your choice is saved.
 
 | Hero | Skill (Space) | Ultimate (Q) | How to get |
 |---|---|---|---|
 | Ranger (green) | **Dash**: a burst of speed you can't be hurt during. 2.2 s cooldown. | **Lock-on**: 6 s of automatic, double-speed fire at the nearest bug. | Yours from the start |
 | Grenadier (orange) | **Grenade**: lobbed at the cursor (up to about 120 pixels away), it bursts on landing for 3 damage to every bug within 22 pixels. A blinking ring shows where it will land. 3 s cooldown. | **Big rocket**: a huge rocket fired where you aim. It blows up on the first bug, block or barrel it hits, or after about 230 pixels, for 14 damage to everything within 56 pixels. | Unlocks after your first promotion; then **2000 gold** or **30 gems** |
-| Swordsman (blue, gold visor) | **Sword wave**: a crescent of energy flies where you aim, about 115 pixels. It passes through bugs, dealing 5 damage to every one it touches, slices enemy shots out of the air and breaks barrels and egg sacs. Blocks and walls stop it. 2.4 s cooldown. | **Shadow storm**: time stops. The screen darkens, a violet ring marks a wide circle (110 pixels) round you, and your hero vanishes to cut down every bug inside it one after another, leaving a glowing slash on each, until they all fall at once. A boss isn't killed outright, but loses a quarter of its health. Nothing moves while it plays, you included, and you can't be hurt. | Unlocks after your second promotion; then **3500 gold** or **50 gems** |
+| Swordsman (blue) | **Sword wave**: a crescent of energy flies where you aim, about 115 pixels. It passes through bugs, dealing 5 damage to every one it touches, slices enemy shots out of the air and breaks barrels and egg sacs. Blocks and walls stop it. 2.4 s cooldown. | **Shadow storm**: time stops. The screen darkens, a violet ring marks a wide circle (110 pixels) round you, and your hero vanishes to cut down every bug inside it one after another, leaving a glowing slash on each, until they all fall at once. A boss isn't killed outright, but loses a quarter of its health. Nothing moves while it plays, you included, and you can't be hurt. | Unlocks after your second promotion; then **3500 gold** or **50 gems** |
 
 The Grenadier has no dash, so use the grenade to clear a path instead. Both of his abilities scale with your DAMAGE stat and a damage pet, but not with your weapon's upgrades. COOLDOWNS shortens the grenade's cooldown and lowers the charge his big rocket needs, the same way it does for the Ranger's abilities. The big rocket charges like lock-on, 300 points' worth of kills.
 
