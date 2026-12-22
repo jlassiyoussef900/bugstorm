@@ -546,7 +546,9 @@
     keys.add(e.code);
     if (bound('dash', e.code)) dashQueued = true;
     if (bound('ult', e.code)) ultQueued = true;
-    if (e.code === 'Escape' && state === 'shop') state = shopFrom;
+    if (state === 'hideout' && bound('interact', e.code)) hideInteract();
+    if (e.code === 'Escape' && state === 'hideout') hideEscape();
+    else if (e.code === 'Escape' && state === 'shop') state = shopFrom;
     else if (e.code === 'Escape' && (state === 'character' || state === 'settings')) state = 'lobby';
     else if (bound('pause', e.code) || e.code === 'Escape') togglePause();
     if (bound('mute', e.code)) setMuted(!muted);
@@ -2978,7 +2980,7 @@
     stagePrev: { label: '<', x: W / 2 - 82, y: 96, w: 14, h: 13, scale: 1 },
     stageNext: { label: '>', x: W / 2 + 68, y: 96, w: 14, h: 13, scale: 1 },
     character: { label: 'CHARACTER', x: W / 2 - 102, y: 117, w: 54, h: 16, scale: 1 },
-    shop: { label: 'SHOP', x: W / 2 + 48, y: 117, w: 54, h: 16, scale: 1 },
+    shop: { label: 'HIDEOUT', x: W / 2 + 48, y: 117, w: 54, h: 16, scale: 1 },
     settings: { label: 'SETTINGS', x: W / 2 - 36, y: 150, w: 72, h: 15, scale: 1 },
     volDown: { label: '-', x: 14, y: 54, w: 13, h: 13, scale: 1 },
     volUp: { label: '+', x: 107, y: 54, w: 13, h: 13, scale: 1 },
@@ -5859,9 +5861,11 @@
       if (pressed(BTN.stagePrev) && selected > 0) pickStage(selected - 1);
       else if (pressed(BTN.stageNext) && selected < STAGES.length - 1) pickStage(selected + 1);
       else if (pressed(BTN.character)) openCharacter();
-      else if (pressed(BTN.shop)) openShop('lobby');
+      else if (pressed(BTN.shop)) openHideout('lobby');
       else if (pressed(BTN.settings)) state = 'settings';
       else if (pressed(BTN.play) && selected < unlocked) startRun(selected);
+    } else if (state === 'hideout') {
+      updateHideout(dt);
     } else if (state === 'shop') {
       updateShop(dt);
     } else if (state === 'character') {
@@ -5925,6 +5929,422 @@
     buildFloor(STAGES[i].theme);
   }
 
+  // -------------------------------------------------------------- hideout
+  // The shop is a room: an underground bunker the hero walks around in, with
+  // three sellers along the back wall. Walking into a seller's zone and pressing
+  // INTERACT (or clicking the seller) opens their panel over the room.
+  const HIDE_SPEED = 70; // walking speed, pixels per second
+  const HIDE_WALL = 60; // y where the back wall meets the floor
+  const HIDE_COUNTER_Y = 74; // top of every counter; its front ends 18px lower
+  const HIDE_SELLER_Y = 78; // sellers' feet, hidden behind their counters
+  const HIDE_FLOOR = 98; // the highest the hero's feet go: just in front of the counters
+  const HIDE_BOTTOM = 174; // the lowest
+  const HIDE_EXIT = { x: 10, y: 92, w: 26, h: 14 }; // the foot of the ladder: stepping on it leaves
+  const HIDE_START = { x: 23, y: 124 }; // where the hero stands after climbing down
+  const SELLERS = [
+    { key: 'gunsmith', name: 'GUNSMITH', job: 'WEAPONS FOR GOLD', sign: 'GUNS', x: 84, spr: SPR.gunsmith, color: PAL.o },
+    { key: 'tinkerer', name: 'TINKERER', job: 'UPGRADES FOR GOLD', sign: 'UPGRADES', x: 172, spr: SPR.tinkerer, color: PAL.y },
+    { key: 'keeper', name: 'PET KEEPER', job: 'PETS FOR GEMS', sign: 'PETS', x: 260, spr: SPR.keeper, color: PAL.v },
+  ];
+  // Cages on the keeper's shelf, one per pet (filled in by a later branch).
+  const HIDE_CAGES = [228, 245, 262, 279].map((x) => ({ x, y: 34 }));
+  // Things on the floor the hero walks round: a footprint the hero can't enter,
+  // and art (built below) drawn with its bottom on the footprint's bottom.
+  const HIDE_PROPS = [
+    { kind: 'crates', x: 278, y: 134, w: 30, h: 12 },
+    { kind: 'sandbags', x: 128, y: 162, w: 64, h: 8 },
+    { kind: 'barrel', x: 292, y: 104, w: 14, h: 6 },
+  ];
+  // The hero in the hideout. y is the feet line, like player.y + 3 in a run.
+  const hide = { x: HIDE_START.x, y: HIDE_START.y, face: 1, t: 0, moving: false, near: null };
+  let hidePanel = null; // the open seller panel's key, or null while walking
+  let hideFrom = 'lobby'; // the screen leaving returns to
+  let hideShortcut = false; // opened on a panel from the character screen: closing it goes back there
+
+  // The room, built once: the back layer (wall, floor, beams and what hangs on the
+  // stalls' walls) goes under the sellers, the front layer (the counters and what
+  // stands on them) over them. Props get their own images for the depth sort.
+  const hideBack = document.createElement('canvas');
+  const hideFront = document.createElement('canvas');
+  (function buildHideout() {
+    hideBack.width = hideFront.width = W;
+    hideBack.height = hideFront.height = H;
+    let g = hideBack.getContext('2d');
+    const box = (x, y, w, h, c) => {
+      g.fillStyle = c;
+      g.fillRect(x, y, w, h);
+    };
+    // Packed earth, speckled.
+    box(0, 0, W, HIDE_WALL, '#3a2a22');
+    for (let i = 0; i < 260; i++) {
+      box(Math.floor(Math.random() * W), Math.floor(Math.random() * HIDE_WALL), i % 7 ? 1 : 2, 1, i % 3 ? '#4a3428' : '#2c1f19');
+    }
+    // Floorboards in 8px rows, with staggered seams and nails.
+    for (let y = HIDE_WALL, row = 0; y < H; y += 8, row++) {
+      box(0, y, W, 8, row % 2 ? '#5a4030' : '#553c2d');
+      box(0, y + 7, W, 1, '#3a281d');
+      for (let x = (row % 3) * 22 - 30; x < W; x += 66) {
+        box(x, y, 1, 7, '#3a281d');
+        box(x + 3, y + 3, 1, 1, '#8a6a50');
+      }
+    }
+    box(0, HIDE_WALL, W, 2, 'rgba(0,0,0,0.35)');
+    box(0, HIDE_WALL + 2, W, 2, 'rgba(0,0,0,0.18)');
+    // Daylight falling through the hatch at the top of the ladder.
+    for (let y = 0; y < 104; y++) {
+      const s = Math.floor(y / 8);
+      box(14 - s, y, 20 + s * 2, 1, 'rgba(255,240,200,0.07)');
+    }
+    // Posts and the crossbeam.
+    const POSTS = [40, 128, 216, 304];
+    for (const x of POSTS) {
+      box(x - 1, 0, 9, HIDE_WALL, PAL.k);
+      box(x, 0, 7, HIDE_WALL, PAL.N);
+      box(x + 1, 0, 2, HIDE_WALL, PAL.n);
+    }
+    box(0, 3, W, 9, PAL.k);
+    box(0, 4, W, 7, PAL.N);
+    box(0, 4, W, 2, PAL.n);
+    // A lantern on each post, in a dithered pool of light.
+    for (const x of POSTS) {
+      const lx = x + 3;
+      const ly = 22;
+      for (let dy = -26; dy <= 26; dy++) {
+        for (let dx = -26; dx <= 26; dx++) {
+          const d = Math.hypot(dx, dy);
+          if (d < 26 && (dx + dy) % 2 === 0) box(lx + dx, ly + dy, 1, 1, d < 14 ? 'rgba(255,205,117,0.12)' : 'rgba(255,205,117,0.06)');
+        }
+      }
+      box(lx, 11, 1, 7, PAL.D);
+      box(lx - 2, 18, 5, 8, PAL.k);
+      box(lx - 1, 19, 3, 6, PAL.y);
+      box(lx - 1, 19, 3, 1, PAL.w);
+    }
+    // The ladder up the left wall.
+    box(14, 0, 3, 100, PAL.k);
+    box(29, 0, 3, 100, PAL.k);
+    box(15, 0, 1, 100, PAL.n);
+    box(30, 0, 1, 100, PAL.n);
+    for (let y = 5; y < 98; y += 7) {
+      box(17, y, 12, 2, PAL.n);
+      box(17, y + 2, 12, 1, PAL.N);
+    }
+    // A sign over each stall.
+    for (const s of SELLERS) {
+      const tw = textWidth(s.sign) + 8;
+      const sx = Math.round(s.x - tw / 2);
+      box(sx, 13, tw, 10, PAL.k);
+      box(sx + 1, 14, tw - 2, 8, '#9a7350');
+      drawText(g, s.sign, s.x, 16, PAL.N, 1, 'center');
+    }
+    const [gs, ts, ks] = SELLERS.map((s) => s.x);
+    // Gunsmith: an empty gun rack (a later branch hangs the weapons you own on it).
+    box(gs - 26, 26, 52, 26, PAL.k);
+    box(gs - 25, 27, 50, 24, PAL.N);
+    for (let y = 33; y < 51; y += 6) box(gs - 25, y, 50, 1, '#3a281d');
+    for (const y of [32, 44]) for (const x of [gs - 20, gs + 18]) box(x, y, 2, 2, PAL.l);
+    // Tinkerer: a pegboard with a hammer, a wrench and a saw.
+    box(ts - 26, 26, 52, 26, PAL.k);
+    box(ts - 25, 27, 50, 24, PAL.D);
+    for (let y = 29; y < 51; y += 4) for (let x = ts - 23; x < ts + 25; x += 4) box(x, y, 1, 1, PAL.k);
+    box(ts - 18, 31, 2, 16, PAL.n);
+    box(ts - 21, 30, 8, 4, PAL.d);
+    box(ts - 21, 30, 8, 1, PAL.l);
+    box(ts - 4, 31, 2, 16, PAL.l);
+    box(ts - 6, 29, 6, 3, PAL.l);
+    box(ts - 4, 29, 2, 2, PAL.D);
+    box(ts + 6, 33, 13, 5, PAL.l);
+    for (let x = ts + 6; x < ts + 19; x += 2) box(x, 38, 1, 1, PAL.l);
+    box(ts + 18, 32, 5, 8, PAL.n);
+    // Keeper: a shelf of cages.
+    box(ks - 34, 48, 68, 4, PAL.k);
+    box(ks - 33, 48, 66, 2, PAL.n);
+    for (const c of HIDE_CAGES) {
+      box(c.x, c.y, 13, 14, PAL.k);
+      box(c.x + 1, c.y + 1, 11, 12, '#241a14');
+      box(c.x + 1, c.y + 1, 11, 2, PAL.d);
+      for (let x = c.x + 2; x < c.x + 12; x += 3) box(x, c.y + 3, 1, 10, PAL.l);
+      box(c.x + 5, c.y - 2, 3, 2, PAL.d);
+    }
+
+    // Front layer: the counters, then what stands on them.
+    g = hideFront.getContext('2d');
+    for (const s of SELLERS) {
+      const x0 = s.x - 35;
+      box(x0, HIDE_COUNTER_Y, 70, 18, PAL.k);
+      box(x0 + 1, HIDE_COUNTER_Y + 1, 68, 4, '#9a7350');
+      box(x0 + 1, HIDE_COUNTER_Y + 1, 68, 1, '#b48a63');
+      box(x0 + 1, HIDE_COUNTER_Y + 5, 68, 12, PAL.n);
+      box(x0 + 1, HIDE_COUNTER_Y + 5, 68, 1, PAL.N);
+      for (let x = x0 + 14; x < x0 + 68; x += 14) box(x, HIDE_COUNTER_Y + 6, 1, 11, PAL.N);
+    }
+    const [gx, tx, kx] = SELLERS.map((s) => s.x - 35);
+    // Gunsmith: a box of ammo and a pistol.
+    box(gx + 5, 69, 12, 6, PAL.k);
+    box(gx + 6, 70, 10, 4, PAL.G);
+    for (let x = gx + 7; x < gx + 16; x += 2) box(x, 68, 1, 2, PAL.y);
+    g.drawImage(SPR.gun, gx + 48, 70);
+    // Tinkerer: a vice and an anvil.
+    box(tx + 6, 68, 8, 7, PAL.k);
+    box(tx + 7, 69, 6, 5, PAL.b);
+    box(tx + 5, 70, 10, 1, PAL.l);
+    box(tx + 46, 67, 18, 4, PAL.k);
+    box(tx + 47, 68, 16, 2, PAL.d);
+    box(tx + 51, 71, 9, 4, PAL.k);
+    box(tx + 52, 71, 7, 3, PAL.D);
+    // Keeper: a sack of seed and a water bowl.
+    box(kx + 6, 67, 10, 8, PAL.k);
+    box(kx + 7, 68, 8, 6, '#c8a06a');
+    box(kx + 9, 66, 4, 2, PAL.k);
+    box(kx + 50, 71, 12, 4, PAL.k);
+    box(kx + 51, 71, 10, 2, PAL.B);
+
+    // Props.
+    for (const p of HIDE_PROPS) {
+      if (p.kind === 'barrel') {
+        p.img = SPR.barrel;
+        continue;
+      }
+      const rise = p.kind === 'crates' ? 14 : 8;
+      p.img = document.createElement('canvas');
+      p.img.width = p.w;
+      p.img.height = p.h + rise;
+      g = p.img.getContext('2d');
+      if (p.kind === 'crates') {
+        // Two crates side by side: a planked lid, a front with an X brace.
+        for (const cx of [0, 15]) {
+          box(cx, 0, 15, p.img.height, PAL.k);
+          box(cx + 1, 1, 13, p.h - 1, '#9a7350');
+          for (let y = 4; y < p.h; y += 4) box(cx + 1, y, 13, 1, '#7a5a3e');
+          box(cx + 1, p.h, 13, rise - 1, PAL.n);
+          for (let i = 0; i < rise - 1; i++) {
+            const d = Math.floor((i * 12) / (rise - 2));
+            box(cx + 1 + d, p.h + i, 1, 1, PAL.N);
+            box(cx + 13 - d, p.h + i, 1, 1, PAL.N);
+          }
+        }
+      } else {
+        // Sandbags in two rows, the back row first.
+        const bag = (x, y) => {
+          box(x, y, 12, 7, PAL.k);
+          box(x + 1, y + 1, 10, 5, '#b89a6a');
+          box(x + 1, y + 4, 10, 2, '#8a7048');
+          box(x + 1, y + 1, 10, 1, '#d4b888');
+        };
+        for (let i = 0; i < 4; i++) bag(6 + i * 13, 1);
+        for (let i = 0; i < 5; i++) bag(i * 13, 8);
+      }
+    }
+  })();
+
+  // Pushes a circle (o.x, o.y, radius r) out of a rectangle.
+  function pushOutRect(o, b, r) {
+    const nx = Math.max(b.x, Math.min(o.x, b.x + b.w));
+    const ny = Math.max(b.y, Math.min(o.y, b.y + b.h));
+    const dx = o.x - nx;
+    const dy = o.y - ny;
+    const d = Math.hypot(dx, dy);
+    if (d >= r) return;
+    if (d > 0) {
+      o.x = nx + (dx / d) * r;
+      o.y = ny + (dy / d) * r;
+      return;
+    }
+    // The centre is inside: out through the nearest side.
+    const l = o.x - b.x;
+    const rt = b.x + b.w - o.x;
+    const t = o.y - b.y;
+    const bt = b.y + b.h - o.y;
+    const m = Math.min(l, rt, t, bt);
+    if (m === l) o.x = b.x - r;
+    else if (m === rt) o.x = b.x + b.w + r;
+    else if (m === t) o.y = b.y - r;
+    else o.y = b.y + b.h + r;
+  }
+
+  // from: the screen leaving returns to. seller: null to climb down the ladder,
+  // or a seller's key to stand at their stall with their panel open on row sel.
+  function openHideout(from, seller = null, sel) {
+    hideFrom = from;
+    hideShortcut = !!seller;
+    hidePanel = null;
+    const s = SELLERS.find((x) => x.key === seller);
+    hide.x = s ? s.x : HIDE_START.x;
+    hide.y = s ? HIDE_FLOOR + 4 : HIDE_START.y;
+    hide.face = 1;
+    hide.t = 0;
+    hide.moving = false;
+    hide.near = s || null;
+    shopMsg = null;
+    shopSparks = [];
+    shopShake = 0;
+    if (s) openPanel(seller, sel);
+    state = 'hideout';
+  }
+
+  function leaveHideout() {
+    hidePanel = null;
+    state = hideFrom;
+  }
+
+  // sel: the row to show first; by default the equipped weapon (the keeper keeps his last row).
+  function openPanel(key, sel) {
+    hidePanel = key;
+    shopMsg = null;
+    shopSparks = [];
+    shopShake = 0;
+    if (key === 'keeper') {
+      if (sel !== undefined) petSel = sel;
+    } else {
+      shopSel = sel !== undefined ? sel : WEAPON_ORDER.indexOf(weaponKey);
+    }
+    sfx.xpTick();
+  }
+
+  function closePanel() {
+    if (hideShortcut) {
+      leaveHideout();
+      return;
+    }
+    hidePanel = null;
+    shopMsg = null;
+  }
+
+  // Esc: close the open panel, or leave.
+  function hideEscape() {
+    if (hidePanel) closePanel();
+    else leaveHideout();
+  }
+
+  // INTERACT: talk to the seller the hero is standing at.
+  function hideInteract() {
+    if (!hidePanel && hide.near) openPanel(hide.near.key);
+  }
+
+  // A seller's stall, for clicks.
+  function sellerBox(s) {
+    return { x: s.x - 35, y: 56, w: 70, h: 36 };
+  }
+
+  // The feedback message, the panel shake and the purchase sparkles.
+  function shopTick(dt) {
+    if (shopMsg && (shopMsg.t -= dt) <= 0) shopMsg = null;
+    shopShake = Math.max(0, shopShake - dt);
+    for (let i = shopSparks.length - 1; i >= 0; i--) {
+      const s = shopSparks[i];
+      s.x += s.vx * dt;
+      s.y += s.vy * dt;
+      s.vy += 60 * dt;
+      if ((s.life -= dt) <= 0) shopSparks.splice(i, 1);
+    }
+  }
+
+  function updateHideout(dt) {
+    shopTick(dt);
+    if (hidePanel) {
+      updatePanel();
+      return;
+    }
+    let mx = 0;
+    let my = 0;
+    if (held('left')) mx -= 1;
+    if (held('right')) mx += 1;
+    if (held('up')) my -= 1;
+    if (held('down')) my += 1;
+    const len = Math.hypot(mx, my);
+    hide.moving = len > 0;
+    hide.t += dt;
+    if (len) {
+      hide.x += (mx / len) * HIDE_SPEED * dt;
+      hide.y += (my / len) * HIDE_SPEED * dt;
+      if (mx) hide.face = Math.sign(mx);
+    }
+    for (const p of HIDE_PROPS) pushOutRect(hide, p, PLAYER_RADIUS);
+    hide.x = Math.max(12, Math.min(W - 12, hide.x));
+    hide.y = Math.max(HIDE_FLOOR, Math.min(HIDE_BOTTOM, hide.y));
+    const e = HIDE_EXIT;
+    if (hide.x >= e.x && hide.x < e.x + e.w && hide.y >= e.y && hide.y < e.y + e.h) {
+      leaveHideout();
+      return;
+    }
+    hide.near = SELLERS.find((s) => Math.abs(hide.x - s.x) < 36 && hide.y < HIDE_FLOOR + 18) || null;
+    if (hide.near && pressed(sellerBox(hide.near))) openPanel(hide.near.key);
+  }
+
+  // The hero walks with the equipped weapon held low, pointing the way he faces.
+  function drawHideHero() {
+    const x = hide.x;
+    const py = hide.y - 3; // as player.y
+    const flip = hide.face < 0;
+    let legs = 0;
+    let bob;
+    if (hide.moving) {
+      const f = Math.floor(hide.t * 10) % 4;
+      legs = [1, 0, 2, 0][f];
+      bob = f % 2;
+    } else {
+      bob = Math.floor(hide.t * 2) % 2;
+    }
+    drawShadow(x, py + 5, 9);
+    drawSprite(SPR.playerLegs[legs], x - 6, py + 3, flip);
+    drawSprite(hero().body, x - 6, py - 7 + bob, flip);
+    const gun = WEAPONS[weaponKey].spr;
+    drawSprite(gun, flip ? x + 2 - gun.width : x - 2, py + 1 + bob, flip);
+  }
+
+  function drawHideoutRoom() {
+    ctx.drawImage(hideBack, 0, 0);
+    // The sellers behind their counters, breathing out of step.
+    SELLERS.forEach((s, i) => {
+      const bob = Math.floor(clock * 1.5 + i * 0.6) % 2;
+      drawSprite(s.spr, s.x - 7, HIDE_SELLER_Y - s.spr.height + bob, false);
+    });
+    ctx.drawImage(hideFront, 0, 0);
+    // Props and the hero, the lower ones in front.
+    const items = HIDE_PROPS.map((p) => ({
+      y: p.y + p.h,
+      draw: () => ctx.drawImage(p.img, Math.round(p.x + (p.w - p.img.width) / 2), p.y + p.h - p.img.height),
+    }));
+    items.push({ y: hide.y, draw: drawHideHero });
+    items.sort((a, b) => a.y - b.y);
+    for (const it of items) it.draw();
+  }
+
+  // Over a seller's head: the INTERACT key in a keycap, then their name.
+  function drawHidePrompt(s) {
+    const key = actionKey('interact');
+    const kw = textWidth(key) + 6;
+    const tw = kw + 4 + textWidth(s.name);
+    const x = Math.round(s.x - tw / 2);
+    const y = 46 - (blink() ? 0 : 1);
+    drawPanel(x - 3, y - 3, tw + 6, 13, '#171a2a', PAL.D);
+    drawPanel(x, y - 1, kw, 9, PAL.D, PAL.d);
+    drawText(ctx, key, x + 3, y + 1, PAL.w);
+    drawTextShadow(ctx, s.name, x + kw + 4, y + 1, s.color);
+  }
+
+  function drawHideout() {
+    drawHideoutRoom();
+    if (hidePanel) {
+      dim(0.6);
+      drawSellerPanel();
+      return;
+    }
+    drawTextShadow(ctx, 'EXIT', 23, 108, PAL.g, 1, 'center');
+    if (hide.near) drawHidePrompt(hide.near);
+    drawWallet(W - 6, 5);
+    drawGems(W - 6, 14);
+  }
+
+  // Seller panels (replaced with the real ones in the next task).
+  function updatePanel() {
+    if (pressed(BTN.menuBack)) closePanel();
+  }
+
+  function drawSellerPanel() {
+    drawButton(BTN.menuBack);
+  }
+
   // --------------------------------------------------------------- shop
   // A screen of its own, opened from the lobby: weapon rows on the left, the
   // picked weapon's details and the BUY / EQUIP button on the right.
@@ -7951,6 +8371,8 @@
 
     if (state === 'lobby') {
       drawLobby();
+    } else if (state === 'hideout') {
+      drawHideout();
     } else if (state === 'shop') {
       drawShop();
     } else if (state === 'character') {
