@@ -5941,7 +5941,7 @@
     { key: 'tinkerer', name: 'TINKERER', job: 'UPGRADES FOR GOLD', sign: 'UPGRADES', x: 172, spr: SPR.tinkerer, color: PAL.y },
     { key: 'keeper', name: 'PET KEEPER', job: 'PETS FOR GEMS', sign: 'PETS', x: 260, spr: SPR.keeper, color: PAL.v },
   ];
-  // Cages on the keeper's shelf, one per pet (filled in by a later branch).
+  // Cages on the keeper's shelf, one per pet in PET_ORDER (drawCages).
   const HIDE_CAGES = [228, 245, 262, 279].map((x) => ({ x, y: 34 }));
   // Things on the floor the hero walks round: a footprint the hero can't enter,
   // and art (built below) drawn with its bottom on the footprint's bottom.
@@ -5998,8 +5998,9 @@
     return c;
   })();
   const HIDE_LANTERNS = [43, 131, 219, 307]; // x of each lantern (a post's x + 3); the flame is at y 19-24
-  // A cage, 13x16: the ring on top, then the bars over a dark inside.
-  const cageImg = (() => {
+  // A cage, 13x16, in layers so a pet can sit inside: the back (the ring on top, the
+  // frame and the dark inside), then the bars over it, closed or with the door open.
+  const cageImg = (bars) => {
     const c = document.createElement('canvas');
     c.width = 13;
     c.height = 16;
@@ -6008,13 +6009,23 @@
       g.fillStyle = col;
       g.fillRect(x, y, w, h);
     };
-    box(5, 0, 3, 2, PAL.d);
-    box(0, 2, 13, 14, PAL.k);
-    box(1, 3, 11, 12, '#241a14');
-    box(1, 3, 11, 2, PAL.d);
-    for (let x = 2; x < 12; x += 3) box(x, 5, 1, 10, PAL.l);
+    if (bars === 'back') {
+      box(5, 0, 3, 2, PAL.d);
+      box(0, 2, 13, 14, PAL.k);
+      box(1, 3, 11, 12, '#241a14');
+      box(1, 3, 11, 2, PAL.d);
+    } else {
+      // Closed: four bars. Open: the door's two middle bars swung away, a gap left.
+      for (let x = 2; x < 12; x += 3) if (bars === 'closed' || x === 2 || x === 11) box(x, 5, 1, 10, PAL.l);
+      if (bars === 'open') box(4, 14, 6, 1, PAL.d); // the door, dropped open at the bottom
+    }
     return c;
-  })();
+  };
+  const CAGE = { back: cageImg('back'), closed: cageImg('closed'), open: cageImg('open') };
+  const HIDE_PET_SPEED = 5; // how quickly the pet catches up with the hero (an easing rate)
+  // The equipped pet flying round the hideout. key: the pet it is (a change sends the
+  // new one out of its cage).
+  const hidePet = { key: null, x: 0, y: 0, t: 0, face: 1 };
   (function buildHideout() {
     hideBack.width = hideFront.width = W;
     hideBack.height = hideFront.height = H;
@@ -6084,7 +6095,7 @@
     box(gs - 26, 26, 52, 26, PAL.k);
     box(gs - 25, 27, 50, 24, PAL.N);
     for (let y = 33; y < 51; y += 6) box(gs - 25, y, 50, 1, '#3a281d');
-    for (const y of [32, 44]) for (const x of [gs - 20, gs + 18]) box(x, y, 2, 2, PAL.l);
+    // (The pegs and the weapons on them are drawn every frame: drawRack.)
     // Tinkerer: a pegboard with a hammer, a wrench and a saw.
     box(ts - 26, 26, 52, 26, PAL.k);
     box(ts - 25, 27, 50, 24, PAL.D);
@@ -6213,6 +6224,10 @@
     hide.near = s || null;
     hideBubble = null;
     hideFx.near = s || null; // opened straight onto a seller: no greeting
+    hidePet.key = petKey; // the pet comes down the ladder with the hero
+    hidePet.x = hide.x - 11;
+    hidePet.y = hide.y - 17;
+    hidePet.face = 1;
     hideFx.sparks = [];
     hideFx.seeds = [];
     hideFx.strike = Math.floor((hideClock + HAMMER_GAP * 0.25) / HAMMER_GAP);
@@ -6338,10 +6353,8 @@
   function drawHideoutRoom() {
     ctx.drawImage(hideBack, 0, 0);
     drawHideLanterns();
-    HIDE_CAGES.forEach((c, i) => {
-      const sh = hideFx.shake[i] > 0 ? Math.round(Math.sin(hideFx.shake[i] * 60)) : 0;
-      ctx.drawImage(cageImg, c.x + sh, c.y - 2);
-    });
+    drawRack();
+    drawCages();
     // The sellers behind their counters, breathing out of step.
     SELLERS.forEach((s, i) => {
       const bob = Math.floor(hideClock * 1.5 + i * 0.6) % 2;
@@ -6357,6 +6370,71 @@
     items.push({ y: hide.y, draw: drawHideHero });
     items.sort((a, b) => a.y - b.y);
     for (const it of items) it.draw();
+    drawHidePet();
+  }
+
+  // The gunsmith's rack: a slot of two pegs per weapon, two to a row, in shop order.
+  // A weapon you own hangs on its pegs, except the one in the hero's hands. (Eight
+  // slots fill the rack: a ninth weapon needs a wider rack.)
+  function drawRack() {
+    const gs = SELLERS[0].x;
+    WEAPON_ORDER.forEach((k, i) => {
+      const x = gs - 24 + (i % 2) * 25;
+      const y = 28 + Math.floor(i / 2) * 6;
+      ctx.fillStyle = PAL.l;
+      ctx.fillRect(x + 4, y + 4, 1, 1);
+      ctx.fillRect(x + 18, y + 4, 1, 1);
+      if (!owned.has(k) || k === weaponKey) return;
+      const spr = WEAPONS[k].spr;
+      ctx.drawImage(spr, x + Math.floor((23 - spr.width) / 2), y);
+    });
+  }
+
+  // The keeper's cages, a cage per pet in shop order: a pet not yet adopted flutters
+  // inside a locked cage, one you own but aren't using dozes in an open one, and the
+  // equipped pet's cage stands open and empty. A cage rattles when seed lands in it.
+  function drawCages() {
+    HIDE_CAGES.forEach((c, i) => {
+      const x = c.x + (hideFx.shake[i] > 0 ? Math.round(Math.sin(hideFx.shake[i] * 60)) : 0);
+      const y = c.y - 2;
+      const k = PET_ORDER[i];
+      ctx.drawImage(CAGE.back, x, y);
+      if (k && k !== petKey) {
+        const p = PETS[k];
+        const caged = !petsOwned.has(k);
+        const f = p.spr[caged ? Math.floor(hideClock * 8 + i) % 2 : 0];
+        const bob = caged ? Math.round(Math.sin(hideClock * 4 + i * 1.7)) : 1;
+        drawSprite(f, x + 7 - Math.ceil(f.width / 2), y + 6 + bob, false);
+      }
+      ctx.drawImage(k && !petsOwned.has(k) ? CAGE.closed : CAGE.open, x, y);
+    });
+  }
+
+  // The equipped pet trails behind the hero's shoulder, as in a run.
+  function updateHidePet(dt) {
+    if (hidePet.key !== petKey) {
+      hidePet.key = petKey;
+      const c = HIDE_CAGES[PET_ORDER.indexOf(petKey)];
+      if (c) {
+        hidePet.x = c.x + 6; // newly equipped: it flies out of its cage
+        hidePet.y = c.y + 6;
+      }
+    }
+    if (!petKey) return;
+    hidePet.t += dt;
+    const tx = hide.x - hide.face * 11;
+    const ty = hide.y - 17 + Math.sin(hidePet.t * 3) * 2;
+    const k = 1 - Math.exp(-HIDE_PET_SPEED * dt);
+    if (Math.abs(tx - hidePet.x) > 0.5) hidePet.face = tx > hidePet.x ? 1 : -1;
+    hidePet.x += (tx - hidePet.x) * k;
+    hidePet.y += (ty - hidePet.y) * k;
+  }
+
+  function drawHidePet() {
+    if (!petKey || hidePet.key !== petKey) return;
+    const spr = PETS[petKey].spr[Math.floor(hidePet.t * 8) % 2];
+    drawShadow(hidePet.x, hide.y + 3, 3);
+    drawSprite(spr, Math.round(hidePet.x - spr.width / 2), Math.round(hidePet.y - spr.height / 2), hidePet.face < 0);
   }
 
   // Under the hero's feet: the INTERACT key in a keycap, then TALK.
@@ -6478,6 +6556,7 @@
   // from the anvil (with a quiet clink when the hero is close) and the seeds.
   function updateHideLife(dt) {
     hideClock += dt;
+    updateHidePet(dt);
     // A new line each time the hero walks up to a seller.
     const s = hide.near;
     if (s && s !== hideFx.near) {

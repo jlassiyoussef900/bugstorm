@@ -1,6 +1,6 @@
 # Hideout: a walkable shop with sellers
 
-Date: 2026-12-22. Status: approved design.
+Date: 2026-12-22. Status: built (PRs #74, #75 and the collection branch). In branch 3, a pet you own but haven't equipped dozes in its open cage; only the equipped pet's cage is empty.
 
 ## Goal
 
