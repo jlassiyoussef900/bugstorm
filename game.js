@@ -546,9 +546,13 @@
     keys.add(e.code);
     if (bound('dash', e.code)) dashQueued = true;
     if (bound('ult', e.code)) ultQueued = true;
-    if (ROOMS[state] && bound('interact', e.code)) roomInteract();
+    if (fade && fade.out) return; // going through a door
+    if (ROOMS[state] && roomPanel && ROOMS[state].panel.key) ROOMS[state].panel.key(e.code);
+    else if (ROOMS[state] && bound('interact', e.code)) roomInteract();
+    if (state === 'title' && (e.code === 'Enter' || e.code === 'NumpadEnter')) enterFromTitle();
     if (e.code === 'Escape' && ROOMS[state]) roomEscape();
-    else if (e.code === 'Escape' && (state === 'character' || state === 'settings')) state = 'lobby';
+    else if (e.code === 'Escape' && state === 'character') enterTavern('armory');
+    else if (e.code === 'Escape' && state === 'settings') state = 'title';
     else if (bound('pause', e.code) || e.code === 'Escape') togglePause();
     if (bound('mute', e.code)) setMuted(!muted);
   });
@@ -2495,7 +2499,7 @@
   let decalFadeT = 0;
 
   // -------------------------------------------------------------- state
-  let state = 'lobby'; // lobby | hideout | character | settings | play | pause | over | clear
+  let state = 'title'; // title | tavern | hideout | character | settings | play | pause | over | clear
   let player, bullets, flames, enemies, particles, pickups, coins;
   let shots; // enemy projectiles (boss and spitter acid)
   let lobs; // Spore King globs in flight: { sx, sy, tx, ty, t, dur }
@@ -2910,13 +2914,14 @@
     state = 'play';
   }
 
-  // Leaving mid-run still counts the score toward the best, and banks the XP
-  // earned so far. The XP bar lives on the character screen, which fills it in.
-  function toLobby() {
+  // Back to the tavern, in front of the stage door. Leaving mid-run still counts
+  // the score toward the best, and banks the XP earned so far. The XP bar lives on
+  // the character screen, which fills it in.
+  function toTavern() {
     recordBest();
     bankXp();
     selected = stageIdx;
-    state = 'lobby';
+    enterTavern('stage');
   }
 
   // XP banked but not yet shown, which the character screen will fill in.
@@ -2990,11 +2995,10 @@
   // ------------------------------------------------------------ buttons
   // Rectangles in screen pixels; drawn by drawButton, clicked via pressed().
   const BTN = {
-    play: { label: 'PLAY', x: W / 2 - 42, y: 114, w: 84, h: 22, scale: 2 },
-    stagePrev: { label: '<', x: W / 2 - 82, y: 96, w: 14, h: 13, scale: 1 },
-    stageNext: { label: '>', x: W / 2 + 68, y: 96, w: 14, h: 13, scale: 1 },
-    character: { label: 'CHARACTER', x: W / 2 - 102, y: 117, w: 54, h: 16, scale: 1 },
-    shop: { label: 'HIDEOUT', x: W / 2 + 48, y: 117, w: 54, h: 16, scale: 1 },
+    enter: { label: 'ENTER', x: W / 2 - 42, y: 114, w: 84, h: 22, scale: 2 },
+    stagePrev: { label: '<', x: 40, y: 106, w: 14, h: 13, scale: 1 },
+    stageNext: { label: '>', x: W - 54, y: 106, w: 14, h: 13, scale: 1 },
+    stageGo: { label: 'GO', x: W / 2 - 42, y: 140, w: 84, h: 22, scale: 2 },
     settings: { label: 'SETTINGS', x: W / 2 - 36, y: 150, w: 72, h: 15, scale: 1 },
     volDown: { label: '-', x: 14, y: 54, w: 13, h: 13, scale: 1 },
     volUp: { label: '+', x: 107, y: 54, w: 13, h: 13, scale: 1 },
@@ -3003,12 +3007,12 @@
     menuBack: { label: '< BACK', x: 6, y: 5, w: 40, h: 13, scale: 1 },
     shopAction: { label: '', x: 172, y: 151, w: 100, h: 17, scale: 1 },
     next: { label: 'NEXT STAGE', x: W / 2 - 80, y: 136, w: 72, h: 15, scale: 1 },
-    clearLobby: { label: 'LOBBY', x: W / 2 + 8, y: 136, w: 72, h: 15, scale: 1 },
-    finalLobby: { label: 'LOBBY', x: W / 2 - 36, y: 136, w: 72, h: 15, scale: 1 },
+    clearLobby: { label: 'TAVERN', x: W / 2 + 8, y: 136, w: 72, h: 15, scale: 1 },
+    finalLobby: { label: 'TAVERN', x: W / 2 - 36, y: 136, w: 72, h: 15, scale: 1 },
     resume: { label: 'RESUME', x: W / 2 - 36, y: 82, w: 72, h: 15, scale: 1 },
-    pauseLobby: { label: 'LOBBY', x: W / 2 - 36, y: 102, w: 72, h: 15, scale: 1 },
+    pauseLobby: { label: 'TAVERN', x: W / 2 - 36, y: 102, w: 72, h: 15, scale: 1 },
     again: { label: 'PLAY AGAIN', x: W / 2 - 80, y: 136, w: 72, h: 15, scale: 1 },
-    overLobby: { label: 'LOBBY', x: W / 2 + 8, y: 136, w: 72, h: 15, scale: 1 },
+    overLobby: { label: 'TAVERN', x: W / 2 + 8, y: 136, w: 72, h: 15, scale: 1 },
   };
 
   function hover(b) {
@@ -5869,13 +5873,13 @@
     clock += dt;
     shake = Math.max(0, shake - dt * 20);
 
-    if (state === 'lobby') {
-      if (pressed(BTN.stagePrev) && selected > 0) pickStage(selected - 1);
-      else if (pressed(BTN.stageNext) && selected < STAGES.length - 1) pickStage(selected + 1);
-      else if (pressed(BTN.character)) openCharacter();
-      else if (pressed(BTN.shop)) openHideout('lobby');
+    if (updateFade(dt)) {
+      mouse.clicked = false;
+      return;
+    }
+    if (state === 'title') {
+      if (pressed(BTN.enter)) enterFromTitle();
       else if (pressed(BTN.settings)) state = 'settings';
-      else if (pressed(BTN.play) && selected < unlocked) startRun(selected);
     } else if (ROOMS[state]) {
       updateRoom(dt);
     } else if (state === 'character') {
@@ -5884,7 +5888,7 @@
       updateSettings();
     } else if (state === 'pause') {
       if (pressed(BTN.resume)) state = 'play';
-      else if (pressed(BTN.pauseLobby)) toLobby();
+      else if (pressed(BTN.pauseLobby)) toTavern();
     } else if (state === 'play' && shadowRun) {
       // Shadow Storm has frozen the world: only its blades and their sparks move.
       updateShadowRun(dt);
@@ -5914,18 +5918,18 @@
       updateParticles(dt);
       if (overT > 0.7) {
         if (pressed(BTN.again)) startRun(stageIdx);
-        else if (pressed(BTN.overLobby)) toLobby();
+        else if (pressed(BTN.overLobby)) toTavern();
       }
     } else if (state === 'clear') {
       overT += dt;
       updateParticles(dt);
       if (overT > 0.7) {
         if (isLastStage()) {
-          if (pressed(BTN.finalLobby)) toLobby();
+          if (pressed(BTN.finalLobby)) toTavern();
         } else if (pressed(BTN.next)) {
           startRun(stageIdx + 1);
         } else if (pressed(BTN.clearLobby)) {
-          toLobby();
+          toTavern();
         }
       }
     }
@@ -5998,6 +6002,7 @@
       r.panel.update();
       return;
     }
+    if (r.busy && r.busy(dt)) return; // the room is moving the hero itself
     let mx = 0;
     let my = 0;
     if (held('left')) mx -= 1;
@@ -6025,19 +6030,57 @@
     walker.near = r.nearOf();
     roomClock += dt;
     updateRoomPet(dt);
-    // A new line each time the hero walks up to an NPC.
+    // A new line each time the hero walks up to an NPC who has lines.
     const s = walker.near;
-    if (s && s !== greeted) {
-      const lines = r.lines[s.key].filter((l) => l !== bubbleLast[s.key]);
-      const text = lines[Math.floor(Math.random() * lines.length)];
-      bubbleLast[s.key] = text;
-      bubble = { s, text, age: 0 };
-      tone('triangle', 520, 700, 0.06, 0.03);
-    }
+    if (s && s !== greeted && r.lines[s.key]) say(s);
     greeted = s;
     if (bubble && (bubble.age += dt) >= BUBBLE_TIME) bubble = null;
     if (r.life) r.life(dt);
-    if (walker.near && pressed(r.npcBox(walker.near))) openRoomPanel(walker.near.key);
+    if (walker.near && pressed(r.npcBox(walker.near))) useNpc(walker.near);
+  }
+
+  // An NPC says one of their lines (never the same twice running).
+  function say(s) {
+    const lines = ROOMS[state].lines[s.key].filter((l) => l !== bubbleLast[s.key]);
+    const text = lines[Math.floor(Math.random() * lines.length)];
+    bubbleLast[s.key] = text;
+    bubble = { s, text, age: 0 };
+    tone('triangle', 520, 700, 0.06, 0.03);
+  }
+
+  // INTERACT or a click at an NPC: the room's use() if it has one, else their panel.
+  function useNpc(n) {
+    const r = ROOMS[state];
+    if (r.use) r.use(n);
+    else openRoomPanel(n.key);
+  }
+
+  // A fade to black and back, for going through a door: then() runs at the darkest
+  // point. Nothing updates while it darkens, so a door can't be taken twice.
+  const FADE_TIME = 0.25;
+  let fade = null; // { t, out, then }
+  function fadeTo(then) {
+    if (fade) return;
+    fade = { t: 0, out: true, then };
+  }
+  // Advances the fade; true while the screen is darkening (the frame is skipped).
+  function updateFade(dt) {
+    if (!fade) return false;
+    fade.t += dt;
+    if (fade.out && fade.t >= FADE_TIME) {
+      const then = fade.then;
+      fade = { t: 0, out: false };
+      then();
+    } else if (!fade.out && fade.t >= FADE_TIME) {
+      fade = null;
+    }
+    return !!(fade && fade.out);
+  }
+  function drawFade() {
+    if (!fade) return;
+    const a = Math.max(0, Math.min(1, fade.out ? fade.t / FADE_TIME : 1 - fade.t / FADE_TIME));
+    ctx.fillStyle = 'rgba(8,6,14,' + a.toFixed(3) + ')';
+    ctx.fillRect(0, 0, W, H);
   }
 
   function openRoomPanel(key, sel) {
@@ -6061,7 +6104,7 @@
 
   // INTERACT: talk to the NPC the hero is standing at.
   function roomInteract() {
-    if (!roomPanel && walker.near) openRoomPanel(walker.near.key);
+    if (!roomPanel && walker.near) useNpc(walker.near);
   }
 
   // Esc: close the open panel, or leave the room.
@@ -6135,7 +6178,7 @@
   function drawBubble(b) {
     const w = textWidth(b.text) + 8;
     const x = Math.round(Math.max(2, Math.min(W - 2 - w, b.s.x - w / 2)));
-    const y = ROOMS[state].bubbleY;
+    const y = b.s.bubbleY !== undefined ? b.s.bubbleY : ROOMS[state].bubbleY;
     const tx = b.s.x; // the tail points down at the seller
     ctx.globalAlpha = Math.min(1, (BUBBLE_TIME - b.age) / 0.3);
     ctx.fillStyle = PAL.k;
@@ -6189,7 +6232,7 @@
   function propTop(p) {
     return { x: Math.round(p.x + (p.w - p.img.width) / 2), y: p.y + p.h - p.img.height };
   }
-  let hideFrom = 'lobby'; // the screen leaving returns to
+  let hideFrom = 'tavern'; // the screen leaving returns to
   let hideShortcut = false; // opened on a panel from the character screen: closing it goes back there
 
   // What each seller says when the hero walks up to them (one line at random, never
@@ -7015,7 +7058,8 @@
 
   function leaveHideout() {
     roomPanel = null;
-    state = hideFrom;
+    if (hideFrom === 'tavern') fadeTo(() => enterTavern('bank')); // up the ladder to the banker
+    else state = hideFrom;
   }
 
   // sel: the row to show first; by default the equipped weapon (the keeper keeps his last row).
@@ -7072,6 +7116,717 @@
     },
     leave: leaveHideout,
     panel: { open: openPanel, update: updatePanel, draw: drawSellerPanel, close: closePanel },
+  };
+
+  // -------------------------------------------------------------- tavern
+  // The hub between runs, a room like the hideout: the storyteller tends the bar on
+  // the left, the banker keeps the door down to the hideout in the bottom right, the
+  // armory door is top right, and the stage door is top centre, opened with the
+  // device beside it (its panel picks the stage; GO opens the door and the hero
+  // walks through into the run).
+  const TAV_WALL = 60; // y where the back wall meets the floor
+  const TAV_TOP = 68; // the highest the hero's feet go
+  const TAV_BOTTOM = 174; // the lowest
+  const TAV_COUNTER_Y = 74; // top of the bar; its front ends 18px lower
+  const TAV_STAGE_DOOR = { x: 144, w: 32, top: 24 }; // the doorway, down to the wall's foot
+  const TAV_ARMORY_DOOR = { x: 272, w: 24, top: 30 };
+  const TAV_DOOR_TIME = 0.6; // the stage door swinging open
+  const TAV_STARTS = {
+    front: { x: 160, y: 164, face: 1 }, // in from the street (the title screen)
+    stage: { x: 160, y: 84, face: 1 }, // back from a run
+    armory: { x: 284, y: 82, face: -1 },
+    bank: { x: 298, y: 158, face: -1 }, // up from the hideout
+  };
+  const TAV_NPCS = [
+    { key: 'storyteller', name: 'STORYTELLER', x: 46, spr: SPR.storyteller, color: PAL.y },
+    { key: 'banker', name: 'BANKER', x: 254, spr: SPR.banker, color: PAL.g, bubbleY: 84 },
+    { key: 'device', name: 'STAGE SELECT', x: 196, color: PAL.B, verb: 'USE' },
+  ];
+  // Only characters the 3x5 font has: no commas, apostrophes or question marks.
+  const TAV_LINES = {
+    storyteller: ['SIT. THE NIGHT IS LONG.', 'I HAVE TALES. ANOTHER NIGHT.', 'THE HIVE WAS NOT ALWAYS EMPTY...', 'COME BACK WHEN THE FIRE IS LOW.', 'EVERY BUG HAS A STORY.'],
+    banker: ['YOUR GOLD IS SAFE DOWN THERE.', 'THE SHOPS ARE BELOW.', 'MIND THE LADDER.', 'SPEND IT WISELY.', 'NO LOANS. NO EXCEPTIONS.'],
+  };
+  // Solid footprints. The bar is drawn in the layers; the rest have art (buildTavProp).
+  const TAV_PROPS = [
+    { kind: 'bar', x: 2, y: 60, w: 100, h: 36 },
+    { kind: 'device', x: 188, y: 62, w: 16, h: 8 },
+    { kind: 'hearth', x: 2, y: 128, w: 26, h: 10 },
+    { kind: 'dog', x: 48, y: 132, w: 14, h: 5 },
+    { kind: 'table', x: 104, y: 124, w: 30, h: 8 },
+    { kind: 'table', x: 192, y: 148, w: 30, h: 8 },
+    { kind: 'kegs', x: 6, y: 158, w: 30, h: 12 },
+    { kind: 'booth', x: 226, y: 108, w: 56, h: 28 },
+  ];
+  const TAV_RUG = { x: 32, y: 112, w: 58, h: 34 };
+  const TAV_SCONCES = [122, 206]; // wall lamps: x of the flame, at y 19-24 like the hideout's
+  let tavGo = null; // the door sequence: { phase: 'open' | 'walk' | 'gone', t }
+  const tavFx = { embers: [] };
+
+  const tavBack = document.createElement('canvas');
+  const tavFront = document.createElement('canvas');
+  (function buildTavern() {
+    tavBack.width = tavFront.width = W;
+    tavBack.height = tavFront.height = H;
+    let g = tavBack.getContext('2d');
+    const box = (x, y, w, h, c) => {
+      g.fillStyle = c;
+      g.fillRect(x, y, w, h);
+    };
+    // Floorboards in 8px rows, with staggered seams and nails.
+    box(0, TAV_WALL, W, H - TAV_WALL, '#4f3728');
+    for (let y = TAV_WALL, row = 0; y < H; y += 8, row++) {
+      box(0, y, W, 8, row % 2 ? '#553b2b' : '#5b4030');
+      box(0, y + 7, W, 1, '#33241a');
+      for (let x = (row % 3) * 22; x < W; x += 66) {
+        box(x, y, 1, 7, '#33241a');
+        box(x + 3, y + 3, 1, 1, '#2a1d15');
+      }
+      for (let i = 0; i < 18; i++) box(Math.floor(Math.random() * W), y + 1 + Math.floor(Math.random() * 6), 2 + Math.floor(Math.random() * 4), 1, row % 2 ? '#4c3426' : '#634636');
+    }
+    // The back wall: dark planks, a beam on top, a wainscot with a rail.
+    box(0, 0, W, TAV_WALL, '#3d2b20');
+    for (let x = 0; x < W; x += 10) {
+      box(x, 0, 1, TAV_WALL, '#2a1d15');
+      box(x + 1, 0, 1, TAV_WALL, '#46322a');
+      for (let i = 0; i < 3; i++) box(x + 2 + Math.floor(Math.random() * 7), 6 + Math.floor(Math.random() * 36), 1, 2 + Math.floor(Math.random() * 4), '#35251b');
+    }
+    box(0, 0, W, 5, PAL.k);
+    box(0, 0, W, 4, PAL.N);
+    box(0, 0, W, 1, PAL.n);
+    box(0, 44, W, TAV_WALL - 44, '#33241a');
+    for (let x = 4; x < W; x += 16) box(x, 47, 12, 10, '#2c1f17');
+    box(0, 43, W, 2, '#5e4232');
+    box(0, 43, W, 1, '#74523a');
+    box(0, TAV_WALL, W, 2, 'rgba(0,0,0,0.35)');
+    box(0, TAV_WALL + 2, W, 2, 'rgba(0,0,0,0.18)');
+
+    // Behind the bar: two shelves of bottles and a sign.
+    for (const sy of [24, 40]) {
+      box(6, sy, 92, 3, PAL.k);
+      box(7, sy, 90, 2, PAL.n);
+      box(7, sy, 90, 1, '#9a7350');
+      for (let x = 9; x < 94; x += 4 + Math.floor(Math.random() * 2)) {
+        if (Math.random() < 0.15) continue;
+        const c = [PAL.g, PAL.G, PAL.r, PAL.y, PAL.B, PAL.o][Math.floor(Math.random() * 6)];
+        const h = 6 + Math.floor(Math.random() * 3);
+        box(x, sy - h, 3, h, PAL.k);
+        box(x + 1, sy - h - 2, 1, 3, PAL.k);
+        box(x + 1, sy - h + 1, 1, h - 2, c);
+        box(x + 1, sy - h - 1, 1, 1, PAL.l);
+      }
+    }
+    box(30, 5, 42, 11, PAL.k);
+    box(31, 6, 40, 9, PAL.N);
+    box(31, 6, 40, 1, PAL.n);
+    drawText(g, 'TALES', 51, 8, PAL.y, 1, 'center');
+    // A mounted beetle head on a shield, between the bar and the stage door.
+    box(104, 10, 26, 22, PAL.k);
+    box(105, 11, 24, 20, PAL.n);
+    box(105, 11, 24, 1, '#9a7350');
+    box(109, 13, 16, 12, PAL.k);
+    box(110, 14, 14, 10, PAL.p);
+    box(111, 14, 12, 3, '#7a3a7a');
+    box(112, 18, 2, 2, PAL.r);
+    box(120, 18, 2, 2, PAL.r);
+    box(108, 9, 2, 6, PAL.k); // horns
+    box(124, 9, 2, 6, PAL.k);
+    box(107, 8, 2, 2, PAL.l);
+    box(125, 8, 2, 2, PAL.l);
+    box(113, 25, 2, 4, PAL.k); // mandibles
+    box(119, 25, 2, 4, PAL.k);
+
+    // The stage door: a stone arch, a dark doorway (the leaves are drawn live), a sign.
+    const d = TAV_STAGE_DOOR;
+    const cx = d.x + d.w / 2;
+    for (let y = d.top - 6; y < TAV_WALL; y++) {
+      const hw = archHalf(y, d.top - 6, d.w / 2 + 6);
+      if (hw > 0) box(cx - hw, y, hw * 2, 1, PAL.k);
+    }
+    for (let y = d.top - 5; y < TAV_WALL; y++) {
+      const hw = archHalf(y, d.top - 5, d.w / 2 + 5);
+      if (hw <= 0) continue;
+      for (let x = cx - hw; x < cx + hw; x++) {
+        const stone = ((Math.floor((x - cx + 40) / 5) + Math.floor(y / 4)) % 2) === 0;
+        box(x, y, 1, 1, stone ? '#6a7a90' : PAL.d);
+        if (y % 4 === 0 || (x - cx + 40) % 5 === 0) box(x, y, 1, 1, PAL.D);
+      }
+    }
+    for (let y = d.top; y < TAV_WALL; y++) {
+      const hw = archHalf(y, d.top, d.w / 2);
+      if (hw > 0) box(cx - hw, y, hw * 2, 1, '#120c10');
+    }
+    box(d.x - 4, TAV_WALL - 2, d.w + 8, 2, PAL.D); // the step
+    box(cx - 20, 5, 40, 11, PAL.k);
+    box(cx - 19, 6, 38, 9, PAL.N);
+    box(cx - 19, 6, 38, 1, PAL.n);
+    drawText(g, 'STAGES', cx, 8, PAL.y, 1, 'center');
+
+    // The armory door: a heavy studded door under a sign and two crossed swords.
+    const a = TAV_ARMORY_DOOR;
+    const ax = a.x + a.w / 2;
+    box(a.x - 3, a.top - 3, a.w + 6, TAV_WALL - a.top + 3, PAL.k);
+    box(a.x - 2, a.top - 2, a.w + 4, TAV_WALL - a.top + 2, PAL.N);
+    box(a.x, a.top, a.w, TAV_WALL - a.top, '#6a4a30');
+    for (let x = a.x + 4; x < a.x + a.w; x += 5) box(x, a.top, 1, TAV_WALL - a.top, '#563a26');
+    for (const by of [a.top + 5, TAV_WALL - 9]) {
+      box(a.x, by, a.w, 2, PAL.D);
+      for (let x = a.x + 2; x < a.x + a.w; x += 5) box(x, by, 1, 1, PAL.l);
+    }
+    box(a.x + a.w - 6, a.top + 16, 2, 3, PAL.y); // the handle
+    box(a.x - 4, TAV_WALL - 2, a.w + 8, 2, PAL.D);
+    for (let i = 0; i < 14; i++) {
+      box(ax - 9 + i, 6 + i, 1, 1, PAL.l); // two crossed swords behind the sign
+      box(ax + 8 - i, 6 + i, 1, 1, PAL.l);
+    }
+    box(ax - 10, 18, 3, 3, PAL.y);
+    box(ax + 7, 18, 3, 3, PAL.y);
+    box(ax - 15, 10, 30, 9, PAL.k);
+    box(ax - 14, 11, 28, 7, PAL.N);
+    drawText(g, 'ARMORY', ax, 12, PAL.y, 1, 'center');
+
+    // The wanted board (its posters are drawn live).
+    box(207, 13, 56, 35, PAL.k);
+    box(208, 14, 54, 33, '#9a7350');
+    for (let i = 0; i < 30; i++) box(209 + Math.floor(Math.random() * 52), 15 + Math.floor(Math.random() * 31), 1, 1, '#7a5a3e');
+    box(208, 14, 54, 1, '#b48a63');
+    box(222, 9, 26, 7, PAL.k);
+    box(223, 10, 24, 5, PAL.r);
+    drawText(g, 'WANTED', 235, 10, PAL.w, 1, 'center');
+
+    // The bank door, in the right wall: the frame, the door seen edge-on, a hanging sign.
+    box(306, 124, 14, 50, PAL.k);
+    box(307, 125, 13, 49, PAL.N);
+    box(309, 128, 11, 46, '#120c10');
+    box(309, 128, 5, 46, '#6a4a30');
+    box(309, 128, 1, 46, '#8a6444');
+    box(312, 150, 1, 2, PAL.y);
+    box(296, 106, 1, 6, PAL.D);
+    box(316, 106, 1, 6, PAL.D);
+    box(292, 111, 28, 10, PAL.k);
+    box(293, 112, 26, 8, PAL.N);
+    drawText(g, 'BANK', 306, 114, PAL.y, 1, 'center');
+    box(298, 152, 10, 20, '#5a2a24'); // a mat by the door
+    for (let y = 154; y < 170; y += 3) box(299, y, 8, 1, '#7a3a30');
+
+    // The rug by the hearth, and the way out at the bottom: a mat over a lit gap.
+    {
+      const r = TAV_RUG;
+      box(r.x, r.y, r.w, r.h, '#26354a');
+      box(r.x + 2, r.y + 2, r.w - 4, r.h - 4, '#3b5dc9');
+      box(r.x + 4, r.y + 4, r.w - 8, r.h - 8, '#2c4aa0');
+      for (let y = r.y + 7; y < r.y + r.h - 6; y += 5) {
+        for (let x = r.x + 7 + (((y - r.y) / 5) % 2) * 3; x < r.x + r.w - 6; x += 6) box(x, y, 2, 1, PAL.y);
+      }
+      for (let y = r.y + 1; y < r.y + r.h - 1; y += 2) {
+        box(r.x - 2, y, 2, 1, '#c8a06a');
+        box(r.x + r.w, y, 2, 1, '#c8a06a');
+      }
+    }
+    box(146, 175, 28, 5, '#2a1d15');
+    box(148, 176, 24, 4, 'rgba(255,220,150,0.35)');
+    box(148, 166, 24, 9, '#5a2a24');
+    for (let x = 150; x < 172; x += 3) box(x, 167, 1, 7, '#7a3a30');
+
+    // The front layer: the bar counter, with its taps, a lamp and mugs.
+    g = tavFront.getContext('2d');
+    const cy = TAV_COUNTER_Y;
+    box(2, cy, 100, 20, PAL.k);
+    box(3, cy + 1, 98, 5, '#9a7350');
+    box(3, cy + 1, 98, 1, '#b48a63');
+    box(3, cy + 6, 98, 13, '#6a4a30');
+    for (let x = 10; x < 100; x += 12) {
+      box(x, cy + 8, 9, 9, '#5e4028');
+      box(x, cy + 8, 9, 1, '#7a5a3e');
+    }
+    box(3, cy + 18, 98, 1, PAL.N);
+    for (const tx of [16, 24, 32]) {
+      box(tx, cy - 6, 3, 7, PAL.k);
+      box(tx + 1, cy - 5, 1, 5, PAL.y);
+      box(tx - 1, cy - 7, 5, 2, PAL.k);
+      box(tx, cy - 7, 3, 1, tx === 24 ? PAL.r : PAL.l);
+    }
+    for (const [mx, c] of [[66, PAL.y], [78, PAL.w]]) {
+      box(mx, cy - 4, 5, 6, PAL.k);
+      box(mx + 1, cy - 3, 3, 4, c);
+      box(mx + 5, cy - 2, 1, 2, PAL.k);
+    }
+    box(90, cy - 8, 7, 9, PAL.k); // the lamp on the bar (its flame is live)
+    box(91, cy - 7, 5, 7, PAL.D);
+    box(92, cy - 6, 3, 5, '#2a1d15');
+  })();
+
+  // Half-width of an arched doorway's row y: round on top (from y top), straight below.
+  function archHalf(y, top, hw) {
+    if (y < top) return 0;
+    const dy = top + hw - y;
+    return dy <= 0 ? hw : Math.floor(Math.sqrt(Math.max(0, hw * hw - dy * dy)));
+  }
+
+  function buildTavProp(p) {
+    if (p.kind === 'bar') return;
+    if (p.kind === 'dog') {
+      p.img = SPR.dog[0];
+      return;
+    }
+    const size = { device: [18, 30], hearth: [26, 42], table: [30, 22], kegs: [30, 24], booth: [56, 24] }[p.kind];
+    p.img = document.createElement('canvas');
+    p.img.width = size[0];
+    p.img.height = size[1];
+    const g = p.img.getContext('2d');
+    const box = (x, y, w, h, c) => {
+      g.fillStyle = c;
+      g.fillRect(x, y, w, h);
+    };
+    if (p.kind === 'device') {
+      // A brass console on a post: a screen (lit live), dials and a lever.
+      box(7, 14, 4, 14, PAL.k);
+      box(8, 14, 2, 14, PAL.D);
+      box(3, 26, 12, 4, PAL.k);
+      box(4, 27, 10, 2, PAL.D);
+      box(1, 1, 16, 15, PAL.k);
+      box(2, 2, 14, 13, '#c8a06a');
+      box(2, 2, 14, 1, PAL.y);
+      box(2, 14, 14, 1, '#9a7350');
+      box(4, 4, 10, 7, PAL.k);
+      box(5, 5, 8, 5, '#10202c');
+      box(4, 12, 2, 2, PAL.r);
+      box(8, 12, 2, 2, PAL.g);
+      box(12, 12, 2, 2, PAL.B);
+      box(16, 4, 1, 7, PAL.k); // the lever
+      box(17, 3, 1, 3, PAL.k);
+    } else if (p.kind === 'hearth') {
+      // A stone hearth against the left wall: a chimney breast, a mantel, the firebox.
+      for (let y = 0; y < 42; y++) {
+        for (let x = 0; x < 26; x++) {
+          const stone = ((Math.floor(x / 5 + (Math.floor(y / 4) % 2) * 0.5)) + Math.floor(y / 4)) % 3;
+          box(x, y, 1, 1, ['#6a7a90', PAL.d, '#5a687c'][stone]);
+          if (y % 4 === 0) box(x, y, 1, 1, PAL.D);
+        }
+      }
+      box(0, 0, 26, 1, PAL.k);
+      box(0, 0, 1, 42, PAL.k);
+      box(25, 0, 1, 42, PAL.k);
+      box(0, 16, 26, 4, PAL.k);
+      box(1, 17, 24, 2, PAL.n);
+      box(1, 17, 24, 1, '#9a7350');
+      box(4, 12, 3, 5, PAL.k); // a candle and a mug on the mantel
+      box(5, 13, 1, 4, PAL.w);
+      box(17, 12, 5, 5, PAL.k);
+      box(18, 13, 3, 3, PAL.y);
+      box(5, 22, 16, 17, PAL.k);
+      box(6, 23, 14, 16, '#1a0e0a');
+      box(6, 38, 14, 1, '#3a1a10');
+      box(2, 39, 22, 3, '#5a687c');
+      box(2, 39, 22, 1, PAL.l);
+    } else if (p.kind === 'table') {
+      // A round table with a stool each side; a candle and a mug on top.
+      for (const sx of [0, 24]) {
+        box(sx, 12, 6, 3, PAL.k);
+        box(sx + 1, 12, 4, 2, '#9a7350');
+        box(sx + 2, 15, 2, 6, PAL.k);
+      }
+      const top = [[6, 18], [4, 22], [3, 24], [4, 22], [6, 18]];
+      top.forEach(([x, w], i) => box(x, 6 + i, w, 1, PAL.k));
+      top.forEach(([x, w], i) => box(x + 1, 6 + i, w - 2, 1, i < 3 ? '#9a7350' : '#7a5a3e'));
+      box(14, 11, 3, 9, PAL.k);
+      box(15, 11, 1, 9, PAL.N);
+      box(11, 20, 9, 2, PAL.k);
+      box(14, 2, 3, 6, PAL.k);
+      box(15, 3, 1, 4, PAL.w);
+      box(20, 4, 5, 5, PAL.k);
+      box(21, 5, 3, 3, PAL.y);
+      box(25, 5, 1, 2, PAL.k);
+    } else if (p.kind === 'kegs') {
+      // Three kegs end-on, two below and one on top, with hoops and a tap.
+      const keg = (x, y) => {
+        box(x + 2, y, 9, 13, PAL.k);
+        box(x, y + 2, 13, 9, PAL.k);
+        box(x + 1, y + 1, 11, 11, PAL.k);
+        box(x + 2, y + 1, 9, 11, '#8a6444');
+        box(x + 1, y + 2, 11, 9, '#8a6444');
+        box(x + 3, y + 3, 7, 7, '#9a7350');
+        box(x + 5, y + 5, 3, 3, '#6a4a30');
+        box(x + 1, y + 2, 11, 1, PAL.D);
+        box(x + 1, y + 10, 11, 1, PAL.D);
+      };
+      keg(2, 11);
+      keg(15, 11);
+      keg(8, 0);
+      box(13, 20, 4, 2, PAL.l);
+    } else {
+      // The banker's booth: a counter (he stands behind it, drawn live) with a ledger and coins.
+      box(0, 0, 56, 24, PAL.k);
+      box(1, 1, 54, 5, '#9a7350');
+      box(1, 1, 54, 1, '#b48a63');
+      box(1, 6, 54, 17, '#6a4a30');
+      for (let x = 5; x < 52; x += 12) {
+        box(x, 8, 9, 12, '#5e4028');
+        box(x, 8, 9, 1, '#7a5a3e');
+      }
+      box(1, 22, 54, 1, PAL.N);
+      box(6, 1, 12, 4, PAL.k); // the ledger
+      box(7, 1, 5, 3, PAL.w);
+      box(12, 1, 5, 3, PAL.l);
+      for (const [cx2, cy2] of [[40, 3], [43, 3], [42, 1], [47, 3]]) {
+        box(cx2, cy2, 3, 2, PAL.k);
+        box(cx2, cy2, 2, 1, PAL.y);
+      }
+    }
+  }
+  for (const p of TAV_PROPS) buildTavProp(p);
+
+  function enterTavern(spot) {
+    const p = TAV_STARTS[spot];
+    tavGo = null;
+    tavFx.embers = [];
+    enterRoom('tavern', p.x, p.y);
+    walker.face = p.face;
+  }
+
+  // GO: shut the panel and start the door sequence (a locked stage won't open).
+  function tavernGo() {
+    if (selected >= unlocked) {
+      sfx.deny();
+      return;
+    }
+    roomPanel = null;
+    bubble = null;
+    walker.near = null;
+    tavGo = { phase: 'open', t: 0 };
+    tone('sawtooth', 90, 60, 0.5, 0.025); // the door groans open
+    tone('triangle', 300, 520, 0.4, 0.02);
+  }
+
+  // The door sequence: the door swings open, the hero walks to it and through it,
+  // then the screen fades into the run. Keys are ignored meanwhile.
+  function tavernBusy(dt) {
+    if (!tavGo) return false;
+    tavGo.t += dt;
+    roomClock += dt;
+    updateRoomPet(dt);
+    walker.t += dt;
+    if (tavGo.phase === 'open') {
+      walker.moving = false;
+      if (tavGo.t >= TAV_DOOR_TIME) tavGo.phase = 'walk';
+      return true;
+    }
+    if (tavGo.phase === 'walk') {
+      const cx = TAV_STAGE_DOOR.x + TAV_STAGE_DOOR.w / 2;
+      // Line up with the door first, then go in.
+      const tx = cx;
+      const ty = Math.abs(walker.x - cx) > 0.5 ? Math.max(walker.y, TAV_TOP + 4) : TAV_WALL - 8;
+      const dx = tx - walker.x;
+      const dy = ty - walker.y;
+      const d = Math.hypot(dx, dy);
+      const step = ROOM_SPEED * 0.9 * dt;
+      walker.moving = true;
+      if (dx) walker.face = Math.sign(dx);
+      if (d <= step) {
+        walker.x = tx;
+        walker.y = ty;
+        if (ty === TAV_WALL - 8) {
+          tavGo.phase = 'gone';
+          fadeTo(() => {
+            tavGo = null;
+            startRun(selected);
+          });
+        }
+      } else {
+        walker.x += (dx / d) * step;
+        walker.y += (dy / d) * step;
+      }
+    }
+    return true;
+  }
+
+  function tavernLife(dt) {
+    // Sparks up the hearth's chimney.
+    const h = TAV_PROPS[2];
+    if (Math.random() < dt * 4) {
+      const life = 0.6 + Math.random() * 0.5;
+      tavFx.embers.push({ x: h.x + 10 + Math.random() * 6, y: h.y + h.h - 18, vx: (Math.random() * 2 - 1) * 5, vy: -14 - Math.random() * 10, life, max: life });
+    }
+    for (let i = tavFx.embers.length - 1; i >= 0; i--) {
+      const p = tavFx.embers[i];
+      p.x += (p.vx + Math.sin(roomClock * 3 + i) * 3) * dt;
+      p.y += p.vy * dt;
+      if ((p.life -= dt) <= 0) tavFx.embers.splice(i, 1);
+    }
+  }
+
+  function tavernNear() {
+    const [st, bk, dev] = TAV_NPCS;
+    if (walker.y < 108 && walker.x < 104) return st;
+    if (Math.abs(walker.x - dev.x) < 16 && walker.y < 86) return dev;
+    if (Math.abs(walker.x - bk.x) < 32 && walker.y > 136 && walker.y < 158) return bk;
+    return null;
+  }
+
+  function tavernBox(n) {
+    if (n.key === 'storyteller') return { x: 6, y: 56, w: 92, h: 40 };
+    if (n.key === 'device') return { x: 184, y: 38, w: 24, h: 34 };
+    return { x: 226, y: 92, w: 56, h: 44 };
+  }
+
+  // The stage door's leaves, swinging open (o from 0 to 1) onto bright light that
+  // spills down across the floor.
+  function drawStageDoor() {
+    const d = TAV_STAGE_DOOR;
+    const cx = d.x + d.w / 2;
+    const o = tavGo ? Math.min(1, tavGo.t / TAV_DOOR_TIME) : 0;
+    const e = 1 - (1 - o) * (1 - o); // ease out
+    for (let y = d.top; y < TAV_WALL; y++) {
+      const hw = archHalf(y, d.top, d.w / 2);
+      if (hw <= 0) continue;
+      const gap = Math.round(hw * e); // the light between the leaves
+      if (gap > 0) {
+        ctx.fillStyle = '#fff3c0';
+        ctx.fillRect(cx - gap, y, gap * 2, 1);
+        ctx.fillStyle = PAL.w;
+        ctx.fillRect(cx - Math.max(0, gap - 3), y, Math.max(0, gap - 3) * 2, 1);
+      }
+      // Each leaf narrows as it swings in, and darkens.
+      const leaf = hw - gap;
+      if (leaf <= 0) continue;
+      for (const side of [-1, 1]) {
+        const x0 = side < 0 ? cx - hw : cx + gap;
+        ctx.fillStyle = e > 0.5 ? '#4a3222' : '#6a4a30';
+        ctx.fillRect(x0, y, leaf, 1);
+        ctx.fillStyle = '#563a26';
+        for (let x = x0 + 4; x < x0 + leaf; x += 5) ctx.fillRect(x, y, 1, 1);
+        if (y === d.top + 12 || y === d.top + 13 || y === TAV_WALL - 9 || y === TAV_WALL - 8) {
+          ctx.fillStyle = PAL.D;
+          ctx.fillRect(x0, y, leaf, 1);
+        }
+        ctx.fillStyle = PAL.k;
+        ctx.fillRect(side < 0 ? x0 + leaf - 1 : x0, y, 1, 1);
+      }
+    }
+    if (o === 0) {
+      ctx.fillStyle = PAL.y; // the ring handles
+      ctx.fillRect(cx - 4, d.top + 22, 2, 3);
+      ctx.fillRect(cx + 2, d.top + 22, 2, 3);
+    }
+    if (e > 0) {
+      // The light on the floor, widening as it goes, dithered at the edge.
+      for (let y = TAV_WALL; y < TAV_WALL + 48; y++) {
+        const k = (y - TAV_WALL) / 48;
+        const hw = Math.round((d.w / 2) * e + k * 18 * e);
+        ctx.fillStyle = 'rgba(255,240,190,' + (0.3 * e * (1 - k)).toFixed(3) + ')';
+        ctx.fillRect(cx - hw, y, hw * 2, 1);
+      }
+    }
+  }
+
+  // The wanted posters, one per boss: its trophy under a red WANTED band, with a red
+  // stamp across it once it's beaten.
+  function drawWantedPosters() {
+    STAGES.forEach((st, i) => {
+      if (i >= 5) return;
+      const x = 210 + i * 10;
+      const y = 18 + (i % 2) * 2;
+      ctx.fillStyle = PAL.k;
+      ctx.fillRect(x - 1, y - 1, 11, 18);
+      ctx.fillStyle = '#e8d8b0';
+      ctx.fillRect(x, y, 9, 16);
+      ctx.fillStyle = PAL.r;
+      ctx.fillRect(x + 1, y + 1, 7, 1);
+      ctx.drawImage(SPR.trophies[st.boss], x, y + 3);
+      ctx.fillStyle = '#9a8a70';
+      ctx.fillRect(x + 1, y + 13, 7, 1);
+      ctx.fillStyle = PAL.r;
+      ctx.fillRect(x + 4, y - 1, 1, 1); // the pin
+      if (beaten.has(i)) {
+        pixelLine(x, y + 13, x + 8, y + 2, 'rgba(177,62,83,0.9)');
+        pixelLine(x + 1, y + 13, x + 9, y + 2, 'rgba(177,62,83,0.9)');
+      }
+    });
+  }
+
+  function drawTavernRoom() {
+    ctx.drawImage(tavBack, 0, 0);
+    // The wall lamps and the bar's lamp, flickering.
+    [...TAV_SCONCES, 93].forEach((lx, i) => {
+      const ly = i < TAV_SCONCES.length ? 22 : TAV_COUNTER_Y - 4;
+      const n = (Math.sin(roomClock * 13 + i * 2.1) + Math.sin(roomClock * 7.3 + i * 5)) / 2;
+      ctx.globalAlpha = 0.8 + 0.2 * n;
+      ctx.drawImage(hideGlow, lx - HIDE_GLOW_R, ly - HIDE_GLOW_R);
+      ctx.globalAlpha = 1;
+      if (i < TAV_SCONCES.length) {
+        ctx.fillStyle = PAL.k;
+        ctx.fillRect(lx - 3, 25, 7, 3);
+        ctx.fillRect(lx - 2, 18, 5, 8);
+        ctx.fillStyle = PAL.D;
+        ctx.fillRect(lx - 2, 26, 5, 1);
+      }
+      ctx.fillStyle = n < -0.4 ? PAL.o : PAL.y;
+      ctx.fillRect(lx - 1, ly - 3, 3, 5);
+      ctx.fillStyle = n > 0 ? PAL.w : PAL.y;
+      ctx.fillRect(lx, ly - (n > 0.5 ? 3 : 2), 1, 2);
+    });
+    drawWantedPosters();
+    drawStageDoor();
+    // The storyteller behind the bar, wiping a mug.
+    const st = TAV_NPCS[0];
+    const bob = Math.floor(roomClock * 1.5) % 2;
+    drawSprite(st.spr, st.x - 7, 78 - st.spr.height + bob, false);
+    ctx.drawImage(tavFront, 0, 0);
+    const wipe = Math.round(Math.sin(roomClock * 6) * 2);
+    ctx.fillStyle = PAL.k;
+    ctx.fillRect(st.x + 4, 68, 5, 6);
+    ctx.fillStyle = PAL.w;
+    ctx.fillRect(st.x + 5, 69, 3, 4);
+    ctx.fillStyle = PAL.l;
+    ctx.fillRect(st.x + 4 + wipe, 70, 4, 2);
+    // Props and the hero, the lower ones in front.
+    const items = TAV_PROPS.filter((p) => p.img).map((p) => ({
+      y: p.y + p.h,
+      draw: () => {
+        const t = propTop(p);
+        if (p.kind === 'dog') {
+          const thump = roomClock % 4 < 0.8 ? Math.floor(roomClock * 8) % 2 : 0;
+          ctx.drawImage(SPR.dog[thump], t.x, t.y);
+          const zt = roomClock % 3; // a Z drifting up now and then
+          if (zt < 1.5) drawText(ctx, 'Z', t.x + 2 - Math.round(zt * 2), t.y - 3 - Math.round(zt * 6), PAL.l);
+          return;
+        }
+        if (p.kind === 'booth') {
+          const bk = TAV_NPCS[1];
+          const bb = Math.floor(roomClock * 1.5 + 0.6) % 2;
+          drawSprite(bk.spr, bk.x - 7, t.y - 10 + bb, false);
+        }
+        ctx.drawImage(p.img, t.x, t.y);
+        if (p.kind === 'hearth') drawHideFire(t.x + 13, t.y + 38);
+        if (p.kind === 'table') drawCandleFlame(t.x + 15, t.y + 1);
+        if (p.kind === 'device') {
+          // The screen shows the picked stage, pulsing.
+          ctx.fillStyle = blink() ? '#1e4a6a' : '#173a54';
+          ctx.fillRect(t.x + 5, t.y + 5, 8, 5);
+          drawText(ctx, String(selected + 1), t.x + 7, t.y + 5, selected < unlocked ? PAL.B : PAL.r);
+          ctx.fillStyle = PAL.r;
+          ctx.fillRect(t.x + 17, t.y + (tavGo ? 9 : 2), 1, 2); // the lever's knob, pulled on GO
+        }
+      },
+    }));
+    items.push({ y: walker.y, draw: drawWalker });
+    items.sort((a, b) => a.y - b.y);
+    for (const it of items) it.draw();
+    drawRoomPet();
+    for (const e of tavFx.embers) {
+      ctx.globalAlpha = Math.min(1, (e.life / e.max) * 1.5);
+      ctx.fillStyle = e.life / e.max > 0.5 ? PAL.y : PAL.o;
+      ctx.fillRect(Math.round(e.x), Math.round(e.y), 1, 1);
+    }
+    ctx.globalAlpha = 1;
+    // The hearth's light, flickering, then shadow round the edges.
+    const n = (Math.sin(roomClock * 11) + Math.sin(roomClock * 17.3) * 0.6) / 1.6;
+    ctx.globalAlpha = 0.8 + 0.2 * n;
+    ctx.drawImage(fireLight, 16 - FIRE_LIGHT_R + Math.round(n), 128 - FIRE_LIGHT_R);
+    ctx.globalAlpha = 1;
+    ctx.drawImage(hideShade, 0, 0);
+  }
+
+  // Over the armory door, a blinking ! while there's XP to show or points to spend.
+  function drawTavernLabels() {
+    if (!xpPending() && pointsFree(xp) <= 0) return;
+    const x = TAV_ARMORY_DOOR.x + TAV_ARMORY_DOOR.w + 6;
+    const y = 30;
+    ctx.fillStyle = PAL.k;
+    ctx.fillRect(x - 1, y - 1, 8, 9);
+    ctx.fillStyle = blink() ? PAL.y : PAL.o;
+    ctx.fillRect(x, y, 6, 7);
+    drawText(ctx, '!', x + 2, y + 1, PAL.k);
+  }
+
+  // ------------------------------------------------------- stage panel
+  // The device's panel: the old lobby's stage picker, with the stage's bugs chasing
+  // the hero in a window, its boss, and GO.
+  const STAGE_VIEW = { x: 8, y: 28, w: W - 16, h: 72 };
+
+  function stagePick(i) {
+    if (i < 0 || i >= STAGES.length || i === selected) return;
+    pickStage(i);
+    sfx.xpTick();
+  }
+
+  function updateStagePanel() {
+    if (pressed(BTN.menuBack)) roomPanel = null;
+    else if (pressed(BTN.stagePrev)) stagePick(selected - 1);
+    else if (pressed(BTN.stageNext)) stagePick(selected + 1);
+    else if (pressed(BTN.stageGo)) tavernGo();
+  }
+
+  // Keys while the panel is open: left and right browse, INTERACT (or Enter) is GO.
+  function stagePanelKey(code) {
+    if (bound('left', code)) stagePick(selected - 1);
+    else if (bound('right', code)) stagePick(selected + 1);
+    else if (bound('interact', code)) tavernGo();
+  }
+
+  function drawStagePanel() {
+    ctx.fillStyle = 'rgba(11,12,20,0.8)';
+    ctx.fillRect(0, 0, W, 23);
+    ctx.fillStyle = PAL.B;
+    ctx.fillRect(0, 23, W, 1);
+    drawButton(BTN.menuBack);
+    drawTextShadow(ctx, 'STAGE SELECT', W / 2, 9, PAL.B, 1, 'center');
+    const v = STAGE_VIEW;
+    drawPanel(v.x - 2, v.y - 2, v.w + 4, v.h + 4, PAL.k, PAL.d);
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(v.x, v.y, v.w, v.h);
+    ctx.clip();
+    drawChase(v.y + v.h - 8 - LOBBY_GROUND, 0.3);
+    ctx.restore();
+    const open = selected < unlocked;
+    const st = STAGES[selected];
+    drawPanel(32, 103, W - 64, 74, '#171a2a', PAL.D);
+    drawButton(BTN.stagePrev, selected > 0);
+    drawButton(BTN.stageNext, selected < STAGES.length - 1);
+    drawTextShadow(ctx, 'STAGE ' + (selected + 1) + ' - ' + st.name, W / 2, 109, open ? PAL.w : PAL.d, 1, 'center');
+    const bossLine = 'BOSS: ' + TYPES[st.boss].name;
+    const won = beaten.has(selected);
+    const bw = textWidth(bossLine) + (won ? 13 : 0);
+    drawTextShadow(ctx, bossLine, W / 2 - bw / 2, 124, open ? PAL.o : PAL.d);
+    if (won) ctx.drawImage(SPR.trophies[st.boss], W / 2 + bw / 2 - 9, 121);
+    drawButton(BTN.stageGo, open, open ? 'GO' : 'LOCKED');
+    if (!open) drawTextShadow(ctx, 'CLEAR STAGE ' + selected + ' TO UNLOCK', W / 2, 167, PAL.o, 1, 'center');
+  }
+
+  ROOMS.tavern = {
+    bounds: { left: 8, right: W - 8, top: TAV_TOP, bottom: TAV_BOTTOM },
+    props: TAV_PROPS,
+    npcs: TAV_NPCS,
+    lines: TAV_LINES,
+    bubbleY: 43,
+    doors: [
+      { box: { x: TAV_ARMORY_DOOR.x + 2, y: 0, w: TAV_ARMORY_DOOR.w - 4, h: TAV_TOP + 2 }, go: () => fadeTo(openCharacter) },
+      { box: { x: 302, y: 138, w: 20, h: 40 }, go: () => fadeTo(() => openHideout('tavern')) },
+      { box: { x: 148, y: TAV_BOTTOM - 2, w: 24, h: 10 }, go: () => fadeTo(() => { state = 'title'; }) },
+    ],
+    nearOf: tavernNear,
+    npcBox: tavernBox,
+    use(n) {
+      if (n.key === 'device') openRoomPanel('device');
+      else say(n);
+    },
+    busy: tavernBusy,
+    life: tavernLife,
+    draw: drawTavernRoom,
+    drawLabels: drawTavernLabels,
+    leave() {
+      if (!tavGo) fadeTo(() => { state = 'title'; });
+    },
+    panel: {
+      open: () => sfx.xpTick(),
+      update: updateStagePanel,
+      draw: drawStagePanel,
+      close() {
+        roomPanel = null;
+      },
+      key: stagePanelKey,
+    },
   };
 
   // --------------------------------------------------------------- shop
@@ -7246,7 +8001,7 @@
     if (charMsg && (charMsg.t -= dt) <= 0) charMsg = null;
     charFlash = Math.max(0, charFlash - dt);
     if (pressed(BTN.menuBack)) {
-      state = 'lobby';
+      enterTavern('armory');
       return;
     }
     for (const k in CHAR_TABS) if (pressed(CHAR_TABS[k]) && charTab !== k) {
@@ -8311,23 +9066,22 @@
   const LOBBY_RUN = 40; // floor scroll speed, pixels per second
   const LOBBY_GROUND = 90; // y of everyone's feet
 
-  function drawLobby() {
-    // The floor scrolls past so the cast looks like it is running in place.
-    // The 320px strip starts on a tile edge inside the walls, so it wraps seamlessly.
+  // The picked stage's floor scrolling past (so the cast looks like it's running in
+  // place) under a dim of alpha, with its bugs chasing the hero, all moved down by dy.
+  // The 320px strip starts on a tile edge inside the walls, so it wraps seamlessly.
+  function drawChase(dy, alpha) {
+    ctx.save();
+    ctx.translate(0, dy);
     const off = Math.floor((clock * LOBBY_RUN) % W);
     const src = lobbyStrip || floor;
     const sx = lobbyStrip ? 0 : 16;
     const sy = lobbyStrip ? 0 : 96;
     ctx.drawImage(src, sx, sy, W, H, -off, 0, W, H);
     ctx.drawImage(src, sx, sy, W, H, W - off, 0, W, H);
-    dim(0.55);
-
-    drawText(ctx, 'BUGSTORM', W / 2 + 2, 14, PAL.r, 4, 'center');
-    drawText(ctx, 'BUGSTORM', W / 2, 12, PAL.y, 4, 'center');
-    if (DEV) drawTextShadow(ctx, 'TEST BUILD - ALL UNLOCKED', 4, 4, PAL.o);
-
-    // The picked stage's bugs give chase at 2x, each at its own pace. A flyer
-    // (lift) bobs above the others, with a smaller shadow on the ground.
+    ctx.fillStyle = 'rgba(0,0,0,' + alpha + ')';
+    ctx.fillRect(0, -dy, W, H);
+    // The bugs give chase at 2x, each at its own pace. A flyer (lift) bobs above the
+    // others, with a smaller shadow on the ground.
     for (const [name, x, lift] of STAGES[selected].cast) {
       const type = TYPES[name];
       const img = type.spr.frames[Math.floor(clock * Math.max(6, type.fps) + x) % 2];
@@ -8337,8 +9091,7 @@
       ctx.fillRect(Math.round(x - sw / 2), LOBBY_GROUND - 2, sw, 3);
       drawScaled(img, x, y, 2);
     }
-
-    // ...and the hero runs in place at 3x.
+    // ...and the hero runs in place at 3x, holding the equipped weapon.
     const step = Math.floor(clock * 10) % 4;
     const px = 214;
     const bob = (step % 2) * 3;
@@ -8346,30 +9099,23 @@
     ctx.fillRect(px - 14, LOBBY_GROUND - 2, 28, 3);
     drawScaled(SPR.playerLegs[[1, 0, 2, 0][step]], px, LOBBY_GROUND, 3);
     drawScaled(hero().body, px, LOBBY_GROUND - 9 + bob, 3);
-    const gun = WEAPONS[weaponKey].spr; // the hero holds the picked weapon
+    const gun = WEAPONS[weaponKey].spr;
     ctx.drawImage(gun, px - 6, LOBBY_GROUND - 18 + bob, gun.width * 3, gun.height * 3);
+    ctx.restore();
+  }
 
-    // Stage picker. Locked stages can be browsed but not played.
-    const open = selected < unlocked;
-    drawButton(BTN.stagePrev, selected > 0);
-    drawButton(BTN.stageNext, selected < STAGES.length - 1);
-    drawTextShadow(ctx, 'STAGE ' + (selected + 1) + ' - ' + STAGES[selected].name, W / 2, 100, open ? PAL.w : PAL.d, 1, 'center');
-    drawButton(BTN.play, open, open ? 'PLAY' : 'LOCKED');
-    drawButton(BTN.character);
-    if (xpPending() || pointsFree(xp) > 0) {
-      // New XP to see or points to spend: a blinking badge on the button's corner.
-      const b = BTN.character;
-      const lit = blink();
-      ctx.fillStyle = PAL.k;
-      ctx.fillRect(b.x + b.w - 5, b.y - 3, 8, 9);
-      ctx.fillStyle = lit ? PAL.y : PAL.o;
-      ctx.fillRect(b.x + b.w - 4, b.y - 2, 6, 7);
-      drawText(ctx, '!', b.x + b.w - 2, b.y - 1, PAL.k);
-    }
-    drawButton(BTN.shop);
-    if (!open) drawTextShadow(ctx, 'CLEAR STAGE ' + selected + ' TO UNLOCK', W / 2, 140, PAL.o, 1, 'center');
-
+  // The title screen: the chase, the name, ENTER (into the tavern) and SETTINGS.
+  function drawTitle() {
+    drawChase(0, 0.55);
+    drawText(ctx, 'BUGSTORM', W / 2 + 2, 14, PAL.r, 4, 'center');
+    drawText(ctx, 'BUGSTORM', W / 2, 12, PAL.y, 4, 'center');
+    if (DEV) drawTextShadow(ctx, 'TEST BUILD - ALL UNLOCKED', 4, 4, PAL.o);
+    drawButton(BTN.enter);
     drawButton(BTN.settings);
+  }
+
+  function enterFromTitle() {
+    fadeTo(() => enterTavern('front'));
   }
 
   // Level, XP bar and XP count, at the top of the character screen's left panel. While a run's XP is
@@ -8844,7 +9590,7 @@
   function updateSettings() {
     if (pressed(BTN.menuBack)) {
       rebind = null;
-      state = 'lobby';
+      state = 'title';
       return;
     }
     if (!mouse.clicked) return;
@@ -9102,8 +9848,8 @@
     ctx.setTransform(1, 0, 0, 1, 0, 0);
     ctx.clearRect(0, 0, W, H);
 
-    if (state === 'lobby') {
-      drawLobby();
+    if (state === 'title') {
+      drawTitle();
     } else if (ROOMS[state]) {
       drawRoom();
     } else if (state === 'character') {
@@ -9127,6 +9873,7 @@
       if (state === 'clear') drawClear();
       if (state === 'pause') drawPause();
     }
+    drawFade();
     drawCrosshair();
   }
 
@@ -9162,6 +9909,6 @@
   }
   if (DEV) devUnlockAll();
   reset();
-  state = 'lobby';
+  state = 'title';
   requestAnimationFrame(frame);
 })();

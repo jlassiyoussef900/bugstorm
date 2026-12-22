@@ -10,9 +10,9 @@ A top-down, wave-based arena shooter in pixel art. Bugs pour in from every edge 
 
 ![BUGSTORM gameplay: the player fights off a swarm of bugs](media/gameplay.gif)
 
-| The lobby | A stage 1 swarm |
+| The tavern | A stage 1 swarm |
 |---|---|
-| ![The lobby, with the hero running from the bugs and the stage picker](media/lobby.png) | ![The Hive: bugs closing in between stone pillars and honey pools, under drifting pollen and light shafts](media/gameplay.png) |
+| ![The tavern: the storyteller talking behind the bar, the stage door and its device, the wanted board, the armory door, and the banker by the bank door](media/lobby.png) | ![The Hive: bugs closing in between stone pillars and honey pools, under drifting pollen and light shafts](media/gameplay.png) |
 | **Stage 1 boss: the Hive Queen** | **Stage 2 boss: the Spore King** |
 | ![The Hive Queen firing a ring of acid](media/hive-queen.png) | ![The Spore King erupting beside its toxic pools](media/spore-king.png) |
 | **Stage 4: Coral Beach** | **Stage 4 boss: the King Crab** |
@@ -25,7 +25,17 @@ It is plain browser JavaScript drawn on a 2D canvas, with no dependencies and no
 - **Online:** [jlassiyoussef900.github.io/bugstorm/](https://jlassiyoussef900.github.io/bugstorm/). It always runs the latest version on `main`.
 - **Locally:** download or clone the repository and open `index.html` in a browser. It runs straight from the file system, so you don't need a server.
 
-Pick a stage in the lobby and press **PLAY**. The floor and the bugs chasing your hero across the lobby change to match the stage you pick. **CHARACTER** is where you pick your hero, equip your weapon and spend stat points, **HIDEOUT** is where you buy new ones, and **SETTINGS** shows the controls and lets you change them and the volume.
+The game opens on the title screen: press **ENTER** to walk into the tavern, or **SETTINGS** to see the controls and change them and the volume.
+
+The **tavern** is your base between runs. Walk around it with the movement keys and press **F** (or Enter) to talk or use things:
+
+- **The stage door**, at the top, opens with the brass **device** beside it. Use the device to pick a stage: a window shows the stage's floor with its bugs chasing your hero, along with its boss (and its trophy, once you've beaten it). Browse with the arrows or the left and right keys. Press **GO** and the door swings open, light pours out, and your hero walks through into the stage.
+- **The storyteller** tends the bar on the left. He has tales for another night.
+- **The banker** keeps the **BANK** door in the bottom right, which leads down to the hideout and its shops.
+- **The ARMORY** door, top right, is where you pick your hero, equip your weapon and spend stat points. A blinking **!** beside it means you have new XP or unspent points.
+- The **WANTED** board has a poster for each boss, stamped once you've beaten it.
+
+Walk out through the front door at the bottom (or press Esc) to go back to the title screen.
 
 ## Controls
 
@@ -38,8 +48,8 @@ These are the default keys. Every keyboard action has two key slots that you can
 | Left click (hold) | Shoot |
 | Space / Shift / Right click | Skill (the Ranger's dash, the Grenadier's grenade, the Swordsman's sword wave) |
 | Q / E | Ultimate (the Ranger's lock-on, the Grenadier's big rocket, the Swordsman's shadow storm) |
-| F / Enter | Talk to a seller in the hideout |
-| P / Esc | Pause (resume or return to the lobby) |
+| F / Enter | Talk to someone or use something in the tavern and the hideout |
+| P / Esc | Pause (resume or return to the tavern) |
 | M | Mute |
 
 **SETTINGS** also has a volume control in 10% steps and a sound on/off switch. Your keys and audio settings are saved.
@@ -53,7 +63,7 @@ The game also pauses when the window loses focus.
 - You play as the **Ranger** to begin with. Two more heroes, the **Grenadier** and the **Swordsman**, can be unlocked later (see Heroes). Each hero has a skill and an ultimate.
 - **Dash** (Ranger's skill): a quick burst of speed (about 55 pixels) toward the way you're moving, or toward the mouse if you're standing still. Nothing can hurt you mid-dash, so you can dash through bugs, acid and spores. It recharges in 2.2 s. The slot in the bottom-left corner shows the cooldown and lights up when it's ready.
 - **Lock-on** (Ranger's ultimate): every bug you kill charges the meter beside the dash slot by its point value, so 300 points' worth fills it. When it flashes **READY**, press Q. For 6 seconds your hero locks onto the nearest bug on screen, aims and fires by himself, twice as fast as normal (on top of rapid fire), while you focus on moving and dashing. Red brackets mark the target and a yellow ring pulses around you. Kills during lock-on don't charge the next one, and the charge resets each run.
-- The game is played stage by stage. Each stage has 10 waves, and the 10th is the stage boss. Beat it to clear the stage and unlock the next one, then choose **NEXT STAGE** or go back to the lobby. In the lobby, use the arrows to pick any unlocked stage. Each stage starts with full hearts.
+- The game is played stage by stage. Each stage has 10 waves, and the 10th is the stage boss. Beat it to clear the stage and unlock the next one, then choose **NEXT STAGE** or go back to the tavern. At the tavern's stage device you can pick any unlocked stage. Each stage starts with full hearts.
 - Each wave is bigger than the last, bugs spawn faster and move a little quicker, up to a quarter faster than their base speed, so you can still outrun most of them. A wave ends when every bug is dead. Later stages start harder.
 - **Obstacles:** each arena has solid blocks in a fixed layout: stone, tree stumps and logs, sandcastle walls and rocks, or the Tavern's bar counters, tables, benches and kegs. Neither you nor the bugs can walk through them, so they break up your escape routes. They also block bullets, railgun beams and enemy acid, so you can take cover behind them, but so can the bugs. Bugs steer round a block when they bump into it, and a charging Hive Queen that slams into one is stunned as if she hit the wall. The Spore King's lobbed globs, the Spider Matriarch's web balls and her leap all go over them, and so do the flying bugs: Moths, Jellyfish and Barflies.
 - **Hive hazards** (The Hive):
@@ -76,10 +86,10 @@ The game also pauses when the window loses focus.
 - **Barrels** drop into the arena at random spots during a run, one every 5 to 9 seconds, up to 4 at a time. You can't walk through them, but any weapon breaks them (3 hits with the blaster). A broken barrel drops a power-up orb (40%), a heal (25%, only while you're hurt; otherwise you get a power-up instead) or nothing (35%). Walk over an orb to collect it before it blinks out. Bugs don't drop orbs.
 - Bugs drop gold coins: small bugs sometimes, tough ones more often and more of them (the bug table below lists each one's drop), and bosses a big pile. Get close and coins fly to you. Your gold is kept between runs. It's shown in the top-right corner during a run and in the hideout, where you spend it on weapons and upgrades, and the game-over screen shows what you earned that run.
 - Every run earns experience (XP), and the further you get, the more you earn. Each wave you survive is worth more than the last, and later stages pay more per wave. Clearing a stage adds a bonus of 100 XP times the stage number, so clearing stage 2 is worth 200. You still keep the XP from a run you die in or leave from the pause menu.
-- Your level and XP bar are on the **CHARACTER** screen. After a run, a blinking **!** on the lobby's CHARACTER button means you have new XP or unspent stat points. Open it and the XP you earned fills into the bar, and **LEVEL UP!** flashes when you reach a new level. Level 2 takes 100 XP, and each level after that needs 50 more than the one before. The level cap starts at 10: once you reach it, XP stops counting until you promote your hero (see Leveling up).
+- Your level and XP bar are on the **CHARACTER** screen. After a run, a blinking **!** beside the tavern's armory door means you have new XP or unspent stat points. Open it and the XP you earned fills into the bar, and **LEVEL UP!** flashes when you reach a new level. Level 2 takes 100 XP, and each level after that needs 50 more than the one before. The level cap starts at 10: once you reach it, XP stops counting until you promote your hero (see Leveling up).
 - Very rarely a bug drops a **gem** instead, with a chime and a cyan flash. Gems hover and twinkle on the floor and wait 20 s before vanishing. Grab them! They're a second, rare currency that buys **pets** from the pet keeper in the hideout. Each boss always drops a few. Your gems show under your gold during a run and in the hideout, and the end-of-run screens show how many you found.
 - Your best score (shown when a run ends), gold, gems, XP, stat points, promotions, heroes, weapons and their upgrades, pets, keys and audio settings are saved in the browser.
-- When you die, choose **PLAY AGAIN** or go back to the **LOBBY**.
+- When you die, choose **PLAY AGAIN** or go back to the **TAVERN**.
 
 | Orb | Effect |
 |---|---|
@@ -128,7 +138,7 @@ Level 20 is the highest. It gives 19 points, one short of maxing all four stats,
 
 ### Weapons
 
-You start with the Blaster. Spend your gold in the **HIDEOUT**, a cozy underground bunker you open from the lobby: string lights along the beams, roots in the earth walls, and a crackling fire with a kettle on it beside a rug, an armchair and a table with steaming mugs. A glass trophy case by the fire keeps a trophy for every boss you've beaten: the Hive Queen's crown, a Spore King cap, a Matriarch fang, a King Crab claw and the Brewmaster's tankard. Bosses you haven't beaten yet show as empty slots with a question mark. Walk around it with the movement keys, step up to a seller's counter and press **F** (or Enter), or click the seller, to see what they have:
+You start with the Blaster. Spend your gold in the **HIDEOUT**, a cozy underground bunker down through the banker's door in the tavern: string lights along the beams, roots in the earth walls, and a crackling fire with a kettle on it beside a rug, an armchair and a table with steaming mugs. A glass trophy case by the fire keeps a trophy for every boss you've beaten: the Hive Queen's crown, a Spore King cap, a Matriarch fang, a King Crab claw and the Brewmaster's tankard. Bosses you haven't beaten yet show as empty slots with a question mark. Walk around it with the movement keys, step up to a seller's counter and press **F** (or Enter), or click the seller, to see what they have:
 
 - The **Gunsmith** sells weapons for gold. Click a weapon to see its description and its damage, fire rate, range and crowd-control ratings, then press **BUY** (it's equipped straight away) or **EQUIP** for one you already own.
 - The **Tinkerer** upgrades the weapons you own (see below).
@@ -138,7 +148,7 @@ The sellers keep busy while you shop: the Gunsmith polishes a shotgun and holds 
 
 Weapons start out weak, at 80% of the damage below and 83% of their fire rate. Each weapon you own can be **UPGRADED** 5 times by the Tinkerer, for 50, 80, 120, 180 and 250 gold. Each upgrade adds 6% damage and makes it fire a little faster. A fully upgraded weapon (shown as **+5**) does 110% damage at 105% fire rate. Your hero's stats and pet stack on top. The Tinkerer shows a weapon's current damage and fire rate next to what the next upgrade gives, and its upgrades are saved.
 
-To change weapons, open **CHARACTER** from the lobby. It shows your hero holding the equipped weapon, along with your level, XP and abilities. Next to the hero, the **WEAPONS** tab is a grid of every weapon: click one you own to equip it, or click a locked one to jump to it at the Gunsmith. Hover over a weapon to compare its ratings. Your weapons and your choice are saved.
+To change weapons, go through the tavern's **ARMORY** door to the character screen. It shows your hero holding the equipped weapon, along with your level, XP and abilities. Next to the hero, the **WEAPONS** tab is a grid of every weapon: click one you own to equip it, or click a locked one to jump to it at the Gunsmith. Hover over a weapon to compare its ratings. Your weapons and your choice are saved.
 
 | The hideout | The character screen |
 |---|---|
