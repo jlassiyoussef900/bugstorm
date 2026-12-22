@@ -12,7 +12,7 @@ A top-down, wave-based arena shooter in pixel art. Bugs pour in from every edge 
 
 | The tavern | A stage 1 swarm |
 |---|---|
-| ![The tavern: the storyteller talking behind the bar, the stage door and its device, the wanted board, the armory door, and the banker by the bank door](media/lobby.png) | ![The Hive: bugs closing in between stone pillars and honey pools, under drifting pollen and light shafts](media/gameplay.png) |
+| ![The tavern: hunters toasting at a table, the hooded stranger muttering, the server carrying her tray, the storyteller behind the bar, the stage door and its device, the wanted board, and the banker by the bank door](media/lobby.png) | ![The Hive: bugs closing in between stone pillars and honey pools, under drifting pollen and light shafts](media/gameplay.png) |
 | **Stage 1 boss: the Hive Queen** | **Stage 2 boss: the Spore King** |
 | ![The Hive Queen firing a ring of acid](media/hive-queen.png) | ![The Spore King erupting beside its toxic pools](media/spore-king.png) |
 | **Stage 4: Coral Beach** | **Stage 4 boss: the King Crab** |
@@ -34,6 +34,10 @@ The **tavern** is your base between runs. Walk around it with the movement keys 
 - **The banker** keeps the **BANK** door in the bottom right, which leads down to the hideout and its shops.
 - **The ARMORY** door, top right, leads to the armory, where you change your loadout (see The armory). A blinking **!** beside the door means you have new XP or unspent points.
 - The **WANTED** board has a poster for each boss, stamped once you've beaten it.
+- **The regulars** fill four tables: fellow bug hunters, a farmer, an old sailor and a hooded stranger who sits alone. Another hunter leans on the bar. They swap war stories about the stages, sip, laugh and raise their mugs, and what they talk about changes as you beat bosses. Walk up to a table and they'll talk to you; once you've beaten a boss, they know who you are.
+- **The server** carries a tray from the bar round the tables, refilling mugs. She waits if you're in her way, and you can talk to her too.
+
+The room murmurs with chatter, mugs clink at every toast and the hearth crackles as you pass. It all pauses while a panel is open.
 
 Walk out through the front door at the bottom (or press Esc) to go back to the title screen.
 

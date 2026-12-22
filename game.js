@@ -6172,12 +6172,12 @@
   }
 
   // A speech bubble over a seller's head, typing its line out, then fading.
-  function drawBubble(b) {
+  function drawBubble(b, life = BUBBLE_TIME) {
     const w = textWidth(b.text) + 8;
     const x = Math.round(Math.max(2, Math.min(W - 2 - w, b.s.x - w / 2)));
     const y = b.s.bubbleY !== undefined ? b.s.bubbleY : ROOMS[state].bubbleY;
     const tx = b.s.x; // the tail points down at the seller
-    ctx.globalAlpha = Math.min(1, (BUBBLE_TIME - b.age) / 0.3);
+    ctx.globalAlpha = Math.min(1, (life - b.age) / 0.3);
     ctx.fillStyle = PAL.k;
     ctx.fillRect(x + 1, y, w - 2, 11);
     ctx.fillRect(x, y + 1, w, 9);
@@ -7144,22 +7144,25 @@
     { key: 'storyteller', name: 'STORYTELLER', x: 46, spr: SPR.storyteller, color: PAL.y },
     { key: 'banker', name: 'BANKER', x: 254, spr: SPR.banker, color: PAL.g, bubbleY: 84 },
     { key: 'device', name: 'STAGE SELECT', x: 196, color: PAL.B, verb: 'USE' },
+    // The four tables (TAV_TABLES) and the server, added below with the crowd.
   ];
   // Only characters the 3x5 font has: no commas, apostrophes or question marks.
   const TAV_LINES = {
     storyteller: ['SIT. THE NIGHT IS LONG.', 'I HAVE TALES. ANOTHER NIGHT.', 'THE HIVE WAS NOT ALWAYS EMPTY...', 'COME BACK WHEN THE FIRE IS LOW.', 'EVERY BUG HAS A STORY.'],
     banker: ['YOUR GOLD IS SAFE DOWN THERE.', 'THE SHOPS ARE BELOW.', 'MIND THE LADDER.', 'SPEND IT WISELY.', 'NO LOANS. NO EXCEPTIONS.'],
   };
-  // Solid footprints. The bar is drawn in the layers; the rest have art (buildTavProp).
+  // Solid footprints. The bar is drawn in the layers, the regular live; the rest have
+  // art (buildTavProp).
   const TAV_PROPS = [
     { kind: 'bar', x: 2, y: 60, w: 100, h: 36 },
     { kind: 'device', x: 188, y: 62, w: 16, h: 8 },
     { kind: 'hearth', x: 2, y: 128, w: 26, h: 10 },
     { kind: 'dog', x: 48, y: 132, w: 14, h: 5 },
-    { kind: 'table', x: 104, y: 124, w: 30, h: 8 },
-    { kind: 'table', x: 192, y: 148, w: 30, h: 8 },
     { kind: 'kegs', x: 6, y: 158, w: 30, h: 12 },
     { kind: 'booth', x: 226, y: 108, w: 56, h: 28 },
+    { kind: 'regular', x: 74, y: 96, w: 12, h: 5 }, // the hunter at the bar (drawn live)
+    // The pub tables (TAV_TABLES), each with its stools: x, y and their index.
+    ...[[94, 112], [94, 150], [180, 118], [180, 156]].map(([x, y], table) => ({ kind: 'pub', x, y, w: 44, h: 8, table })),
   ];
   const TAV_RUG = { x: 32, y: 112, w: 58, h: 34 };
   const TAV_SCONCES = [122, 206]; // wall lamps: x of the flame, at y 19-24 like the hideout's
@@ -7367,12 +7370,12 @@
   }
 
   function buildTavProp(p) {
-    if (p.kind === 'bar') return;
+    if (p.kind === 'bar' || p.kind === 'regular') return;
     if (p.kind === 'dog') {
       p.img = SPR.dog[0];
       return;
     }
-    const size = { device: [18, 30], hearth: [26, 42], table: [30, 22], kegs: [30, 24], booth: [56, 24] }[p.kind];
+    const size = { device: [18, 30], hearth: [26, 42], pub: [44, 22], kegs: [30, 24], booth: [56, 24] }[p.kind];
     p.img = document.createElement('canvas');
     p.img.width = size[0];
     p.img.height = size[1];
@@ -7422,24 +7425,22 @@
       box(6, 38, 14, 1, '#3a1a10');
       box(2, 39, 22, 3, '#5a687c');
       box(2, 39, 22, 1, PAL.l);
-    } else if (p.kind === 'table') {
-      // A round table with a stool each side; a candle and a mug on top.
-      for (const sx of [0, 24]) {
-        box(sx, 12, 6, 3, PAL.k);
-        box(sx + 1, 12, 4, 2, '#9a7350');
-        box(sx + 2, 15, 2, 6, PAL.k);
+    } else if (p.kind === 'pub') {
+      // A round table with a stool at each end and a candle stub; the patrons sit
+      // on the stools, drawn live (drawPubTable), with their mugs.
+      for (const sx of [1, 37]) {
+        box(sx, 14, 6, 3, PAL.k);
+        box(sx + 1, 14, 4, 2, '#9a7350');
+        box(sx + 2, 17, 2, 5, PAL.k);
       }
-      const top = [[6, 18], [4, 22], [3, 24], [4, 22], [6, 18]];
+      const top = [[14, 16], [12, 20], [11, 22], [12, 20], [14, 16]];
       top.forEach(([x, w], i) => box(x, 6 + i, w, 1, PAL.k));
       top.forEach(([x, w], i) => box(x + 1, 6 + i, w - 2, 1, i < 3 ? '#9a7350' : '#7a5a3e'));
-      box(14, 11, 3, 9, PAL.k);
-      box(15, 11, 1, 9, PAL.N);
-      box(11, 20, 9, 2, PAL.k);
-      box(14, 2, 3, 6, PAL.k);
-      box(15, 3, 1, 4, PAL.w);
-      box(20, 4, 5, 5, PAL.k);
-      box(21, 5, 3, 3, PAL.y);
-      box(25, 5, 1, 2, PAL.k);
+      box(21, 11, 3, 9, PAL.k);
+      box(22, 11, 1, 9, PAL.N);
+      box(18, 20, 9, 2, PAL.k);
+      box(21, 2, 3, 6, PAL.k);
+      box(22, 3, 1, 4, PAL.w);
     } else if (p.kind === 'kegs') {
       // Three kegs end-on, two below and one on top, with hoops and a tap.
       const keg = (x, y) => {
@@ -7483,6 +7484,7 @@
     const p = TAV_STARTS[spot];
     tavGo = null;
     tavFx.embers = [];
+    tavernCrowd();
     enterRoom('tavern', p.x, p.y);
     walker.face = p.face;
   }
@@ -7543,7 +7545,373 @@
     return true;
   }
 
+  // ------------------------------------------------------- tavern life
+  // The regulars. Four tables, two each side of the aisle, with a patron on each
+  // stool, and a hunter leaning on the bar who chats with the storyteller. Each
+  // group runs short conversations in bubbles (TAV_CHAT), sips, laughs and toasts;
+  // the server carries a tray from the bar round the tables and refills their mugs.
+  // A table is an NPC too: walk up to it and they turn and talk to the hero. All of
+  // it runs on roomClock and tavernLife, so it freezes under a panel.
+  const TAV_TABLES = [
+    { x: 94, y: 112, seats: ['green', 'orange'], name: 'HUNTERS', row: 'top' },
+    { x: 94, y: 150, seats: ['farmer', 'sailor'], name: 'LOCALS', row: 'bottom' },
+    { x: 180, y: 118, seats: ['blue', 'red'], name: 'HUNTERS', row: 'top' },
+    { x: 180, y: 156, seats: [null, 'stranger'], name: 'STRANGER', row: 'bottom' },
+  ];
+  const TAV_REGULAR = { x: 80, y: 100 }; // the hunter at the bar: feet
+  const PUB_W = 44; // a table with its two stools
+  // Voices: the pitch of each talker's murmur.
+  const TAV_VOICE = { green: 300, orange: 340, blue: 280, red: 250, purple: 320, farmer: 210, sailor: 150, stranger: 110, storyteller: 140 };
+  // Conversations, one list per group (tables, then the bar). A line is [who, text]:
+  // who is the seat (0 or 1; at the bar 0 is the storyteller), or 'laugh' or
+  // 'toast' for both. { need: i } only after stage i's boss is beaten, { before: i }
+  // only until then. Only characters the 3x5 font has.
+  const TAV_CHAT = [
+    [
+      [[0, 'THE QUEEN NEARLY HAD ME.'], [1, 'SHOOT THE EGGS FIRST.'], [0, 'NOW YOU TELL ME.']],
+      [[1, 'MY DASH SAVED ME TWICE.'], [0, 'MY LEGS SAVED ME ONCE.'], ['laugh', 'HA HA HA!']],
+      [[0, 'TO THE HIVE!'], ['toast', 'CHEERS!']],
+      [[1, 'BARRELS HIDE THE GOOD STUFF.'], [0, 'AND THE BAD STUFF.']],
+      { before: 0, lines: [[0, 'NOBODY BEATS THE QUEEN.'], [1, 'NOT YET.']] },
+      { need: 0, lines: [[1, 'HEARD THE QUEEN FELL.'], [0, 'ABOUT TIME.'], ['toast', 'TO THE NEW ONE!']] },
+    ],
+    [
+      [[0, 'THE BUGS ATE MY CABBAGES.'], [1, 'THE CRABS ATE MY BOAT.'], [0, 'YOU WIN.']],
+      [[1, 'STAY OUT OF THE SURF.'], [0, 'I CANNOT SWIM ANYWAY.']],
+      [[0, 'ONE MORE ROUND.'], [1, 'YOU SAID THAT THREE ROUNDS AGO.'], ['laugh', 'HAR HAR!']],
+      [[1, 'THE SEA WAS CALM ONCE.'], [0, 'SO WAS MY FARM.'], ['toast', 'TO CALMER DAYS.']],
+      { before: 3, lines: [[1, 'THE KING CRAB SPINS. DUCK.'], [0, 'I ALWAYS DUCK.']] },
+      { need: 3, lines: [[1, 'THE KING CRAB IS DOWN!'], [0, 'CRAB SUPPER THEN.'], ['laugh', 'HAR HAR!']] },
+    ],
+    [
+      [[0, 'WEBS EVERYWHERE IN THE FOREST.'], [1, 'DASH THROUGH THEM.']],
+      [[1, 'THE MANTIS HIDES. LOOK CLOSE.'], [0, 'I LOOKED. IT LOOKED BACK.']],
+      [[0, 'TO OUR LOST HELMETS.'], ['toast', 'CHEERS!']],
+      [[1, 'THE SLUGS MAKE YOU DIZZY.'], [0, 'THAT IS JUST THE ALE.'], ['laugh', 'HA HA!']],
+      { before: 1, lines: [[0, 'THE SPORE KING BURROWS.'], [1, 'WATCH THE GROUND MOVE.']] },
+      { need: 1, lines: [[0, 'SOMEONE BEAT THE SPORE KING.'], [1, 'SOMEONE BRAVE.']] },
+    ],
+    [
+      [[1, '...']],
+      [[1, 'THE OLD MAN KNOWS.']],
+      [[1, 'NOT EVERY BUG IS AN ENEMY.']],
+      { need: 4, lines: [[1, 'SO. THE BREWMASTER FELL.'], [1, 'IT BEGINS.']] },
+    ],
+    [
+      [[1, 'ANOTHER ONE.'], [0, 'YOU HAVE HAD SIX.'], [1, 'SO MAKE IT SEVEN.']],
+      [[1, 'TELL ME A STORY.'], [0, 'NOT TONIGHT.']],
+      [[0, 'YOUR TAB IS LONG.'], [1, 'SO ARE MY STORIES.'], ['laugh', 'HA!']],
+    ],
+  ];
+  const CHAT_LINE = 2.4; // seconds a line stays up
+  const CHAT_GAP = [3, 8]; // seconds between a group's conversations
+  const CHAT_MAX = 2; // groups talking at once (one per row)
+  const SIP_GAP = [4, 9];
+  const SIP_TIME = 0.9;
+  const SERVER_SPEED = 30;
+  const SERVER_PATH = [
+    { x: 112, y: 100, stop: 'bar' },
+    { x: 142, y: 102 },
+    { x: 143, y: 118, stop: 0 },
+    { x: 143, y: 156, stop: 1 },
+    { x: 160, y: 170 },
+    { x: 176, y: 162, stop: 3 },
+    { x: 176, y: 124, stop: 2 },
+    { x: 172, y: 100 },
+  ];
+  const TAV_SERVER = { key: 'server', name: 'SERVER', x: 112, y: 100, color: PAL.o, bubbleY: 70 };
+  const TAV_SERVER_LINES = ['WHAT CAN I GET YOU.', 'COMING THROUGH!', 'MIND THE DOG.', 'THE STEW IS... WARM.', 'NO FIGHTING INSIDE.'];
+  // Each group's talk and each seat's sip: reset by tavernCrowd() on entering.
+  let tavChat = [];
+  let tavServer = null;
+  const tavSound = { murmur: 0, crackle: 0 };
+  const TAV_TABLE_NPCS = TAV_TABLES.map((t, i) => ({ key: 't' + i, name: t.name, x: t.x + PUB_W / 2, color: PAL.y, bubbleY: t.y - 25 }));
+  TAV_NPCS.push(...TAV_TABLE_NPCS, TAV_SERVER);
+
+  // Where a group's talkers are: x, the bubble's y and their voice, by seat.
+  function chatSpots(i) {
+    if (i === TAV_TABLES.length) {
+      return [{ x: TAV_NPCS[0].x, y: 43, voice: TAV_VOICE.storyteller }, { x: TAV_REGULAR.x, y: 70, voice: TAV_VOICE.purple }];
+    }
+    const t = TAV_TABLES[i];
+    return t.seats.map((k, s) => ({ x: t.x + (s ? PUB_W - 5 : 5), y: t.y - 25, voice: TAV_VOICE[k] || 200 }));
+  }
+
+  function tavRand(a, b) {
+    return a + Math.random() * (b - a);
+  }
+
+  function tavernCrowd() {
+    tavChat = TAV_CHAT.map(() => ({ convo: null, line: 0, t: 0, wait: tavRand(0.5, 5), last: -1, sip: [tavRand(1, 6), tavRand(1, 6)], laugh: 0, toast: 0, refill: 0 }));
+    tavServer = { at: 0, x: SERVER_PATH[0].x, y: SERVER_PATH[0].y, wait: 1.5, tray: 0, face: 1, t: 0, moving: false };
+    TAV_SERVER.x = tavServer.x;
+    // What the tables say to the hero depends on how far he has got.
+    const last = Math.max(-1, ...beaten);
+    const cheer = last >= 0 ? ['THAT IS THE ONE WHO BEAT THE ' + TYPES[STAGES[last].boss].name + '!'] : ['FRESH MEAT. WELCOME.'];
+    TAV_LINES.t0 = ['PULL UP A STOOL.', 'WATCH THE SPITTERS.', ...cheer];
+    TAV_LINES.t1 = ['THE BUGS ATE MY CABBAGES.', 'YOU LOOK HUNGRY. EAT.', 'I SAILED ALL FIVE SEAS. TWO WERE PUDDLES.'];
+    TAV_LINES.t2 = ['WE ARE OFF DUTY.', 'BUY US A ROUND. THEN WE TALK.', ...cheer];
+    TAV_LINES.t3 = ['...', 'NOT YET.', 'ASK THE STORYTELLER ABOUT THE HIVE.'];
+    TAV_LINES.server = TAV_SERVER_LINES;
+  }
+
+  // The conversations a group can have now.
+  function chatsFor(i) {
+    return TAV_CHAT[i]
+      .map((c, k) => ({ c, k }))
+      .filter(({ c }) => Array.isArray(c) || (c.need !== undefined ? beaten.has(c.need) : !beaten.has(c.before)))
+      .map(({ c, k }) => ({ lines: Array.isArray(c) ? c : c.lines, k }));
+  }
+
+  // A group is quiet while the hero's bubble belongs to it.
+  function chatHushed(i) {
+    if (!bubble) return false;
+    if (i === TAV_TABLES.length) return bubble.s === TAV_NPCS[0];
+    return bubble.s.key === 't' + i;
+  }
+
+  function chatRow(i) {
+    return i === TAV_TABLES.length ? 'bar' : TAV_TABLES[i].row;
+  }
+
+  function updateChat(dt) {
+    const talking = tavChat.filter((c) => c.convo);
+    tavChat.forEach((c, i) => {
+      c.laugh = Math.max(0, c.laugh - dt);
+      c.toast = Math.max(0, c.toast - dt);
+      c.refill = Math.max(0, c.refill - dt);
+      for (let s = 0; s < 2; s++) {
+        if ((c.sip[s] -= dt) < -SIP_TIME) c.sip[s] = tavRand(...SIP_GAP);
+      }
+      if (chatHushed(i)) return;
+      if (!c.convo) {
+        if ((c.wait -= dt) > 0) return;
+        if (talking.length >= CHAT_MAX || talking.some((o) => chatRow(tavChat.indexOf(o)) === chatRow(i))) {
+          c.wait = tavRand(0.5, 1.5);
+          return;
+        }
+        const opts = chatsFor(i).filter((o) => o.k !== c.last);
+        const pick = opts[Math.floor(Math.random() * opts.length)];
+        c.convo = pick.lines;
+        c.last = pick.k;
+        c.line = 0;
+        c.t = 0;
+        talking.push(c);
+        chatLineStart(i, c);
+        return;
+      }
+      c.t += dt;
+      const who = c.convo[c.line][0];
+      const spots = chatSpots(i);
+      // A soft blip per few letters while the line types out, louder up close.
+      const n = c.convo[c.line][1].length;
+      if (c.t * BUBBLE_TYPE < n && Math.floor(c.t * 8) !== Math.floor((c.t - dt) * 8)) {
+        const sp = typeof who === 'number' ? spots[who] : spots[1];
+        const d = Math.hypot(walker.x - sp.x, walker.y - (sp.y + 30));
+        const v = 0.004 + 0.01 * Math.max(0, 1 - d / 150);
+        const f = sp.voice * tavRand(0.85, 1.2);
+        tone('triangle', f, f * 0.8, 0.05, v);
+      }
+      if (c.t >= CHAT_LINE) {
+        c.line++;
+        c.t = 0;
+        if (c.line >= c.convo.length) {
+          c.convo = null;
+          c.wait = tavRand(...CHAT_GAP);
+        } else {
+          chatLineStart(i, c);
+        }
+      }
+    });
+  }
+
+  // A laugh shakes both talkers; a toast lifts both mugs and clinks them.
+  function chatLineStart(i, c) {
+    const who = c.convo[c.line][0];
+    if (who === 'laugh') {
+      c.laugh = 1.2;
+      for (let k = 0; k < 4; k++) tone('square', 440 - k * 30, 380 - k * 30, 0.07, 0.006, k * 0.11);
+    } else if (who === 'toast') {
+      c.toast = 1.2;
+      tone('sine', 1900, 1800, 0.12, 0.02, 0.35);
+      tone('sine', 2500, 2400, 0.1, 0.014, 0.38);
+    }
+  }
+
+  // The server: a loop from the bar round the tables, stopping at each. She waits
+  // while the hero stands in her way, and is not solid, so she never blocks him.
+  function updateServer(dt) {
+    const sv = tavServer;
+    sv.t += dt;
+    sv.moving = false;
+    if (sv.wait > 0) {
+      sv.wait -= dt;
+    } else {
+      const to = SERVER_PATH[(sv.at + 1) % SERVER_PATH.length];
+      const dx = to.x - sv.x;
+      const dy = to.y - sv.y;
+      const d = Math.hypot(dx, dy);
+      const step = SERVER_SPEED * dt;
+      const nx = sv.x + (dx / (d || 1)) * Math.min(step, d);
+      const ny = sv.y + (dy / (d || 1)) * Math.min(step, d);
+      if (Math.hypot(walker.x - nx, walker.y - ny) < 10 && Math.hypot(walker.x - nx, walker.y - ny) < Math.hypot(walker.x - sv.x, walker.y - sv.y)) {
+        // The hero is in the way: wait for him.
+      } else if (d <= step) {
+        sv.x = to.x;
+        sv.y = to.y;
+        sv.at = (sv.at + 1) % SERVER_PATH.length;
+        if (to.stop === 'bar') {
+          sv.wait = 2;
+          sv.tray = 4;
+        } else if (to.stop !== undefined) {
+          sv.wait = 1.4;
+          sv.tray = Math.max(0, sv.tray - 1);
+          tavChat[to.stop].refill = 1;
+          tone('triangle', 900, 700, 0.06, 0.006);
+        }
+      } else {
+        sv.x = nx;
+        sv.y = ny;
+        sv.moving = true;
+        if (Math.abs(dx) > 0.5) sv.face = Math.sign(dx);
+      }
+    }
+    TAV_SERVER.x = Math.round(sv.x);
+    TAV_SERVER.bubbleY = Math.round(sv.y) - 30;
+  }
+
+  // The room's murmur: soft blips under the chatter, and the hearth crackling when
+  // the hero is near it.
+  function updateTavernSound(dt) {
+    if ((tavSound.murmur -= dt) <= 0) {
+      tavSound.murmur = tavRand(0.12, 0.4);
+      const f = tavRand(150, 320);
+      tone('triangle', f, f * tavRand(0.8, 1.1), 0.05, 0.004);
+    }
+    const h = TAV_PROPS[2];
+    const d = Math.hypot(walker.x - (h.x + 13), walker.y - (h.y + h.h));
+    if (d < 100 && (tavSound.crackle -= dt) <= 0) {
+      tavSound.crackle = tavRand(0.08, 0.5);
+      tone('square', tavRand(80, 160), 40, 0.03, 0.003 + 0.006 * (1 - d / 100));
+    }
+  }
+
+  // A seated patron: body over bent legs on a stool, facing fx (1 right, -1 left),
+  // with a mug in hand while sipping or toasting.
+  function drawPatron(k, x, y, fx, c, s, mugX, mugY) {
+    const spr = SPR.patrons[k];
+    const flip = fx < 0;
+    const sipping = c.sip[s] < 0;
+    const shake = c.laugh > 0 ? Math.round(Math.sin(c.laugh * 40 + s)) : 0;
+    const lean = c.refill > 0 ? fx : 0;
+    const tilt = sipping ? -fx : 0;
+    drawSprite(SPR.seatedLegs, x, y + 10, flip);
+    drawSprite(spr, x + tilt + lean, y + shake - (c.convo && c.t * BUBBLE_TYPE < 24 && talkerIs(c, s) ? Math.floor(c.t * 6) % 2 : 0), flip);
+    // The mug: on the table, at the lips, or raised to the middle for a toast.
+    let mx = mugX;
+    let my = mugY;
+    if (c.toast > 0) {
+      mx = x + (fx > 0 ? 11 : -2);
+      my = y + 1 - (c.toast < 0.9 && c.toast > 0.6 ? 1 : 0);
+    } else if (sipping) {
+      mx = x + (fx > 0 ? 9 : 0);
+      my = y + 3;
+    }
+    drawMug(mx, my, c.refill > 0);
+  }
+
+  function talkerIs(c, s) {
+    const who = c.convo[c.line][0];
+    return who === s || who === 'laugh';
+  }
+
+  function drawMug(x, y, foam) {
+    ctx.fillStyle = PAL.k;
+    ctx.fillRect(x, y, 4, 5);
+    ctx.fillStyle = PAL.y;
+    ctx.fillRect(x + 1, y + 1, 2, 3);
+    ctx.fillStyle = PAL.w;
+    ctx.fillRect(x + 1, y + 1, 2, 1);
+    if (foam) ctx.fillRect(x + 1, y - 1, 2, 2);
+  }
+
+  // A table with its patrons, drawn in the depth sort: stools and table from the
+  // art, the patrons live, then the candle.
+  function drawPubTable(p) {
+    const i = p.table;
+    const t = TAV_TABLES[i];
+    const c = tavChat[i];
+    const top = propTop(p);
+    const near = walker.near && walker.near.key === 't' + i;
+    ctx.drawImage(p.img, top.x, top.y);
+    const py = top.y + 4;
+    t.seats.forEach((k, s) => {
+      if (!k) {
+        drawMug(top.x + 13, top.y + 5, false); // a mug left for no one
+        return;
+      }
+      let fx = s ? -1 : 1;
+      if (near) fx = walker.x < top.x + (s ? PUB_W - 5 : 5) ? -1 : 1;
+      const x = s ? top.x + PUB_W - 11 : top.x - 1;
+      drawPatron(k, x, py, fx, c, s, top.x + (s ? 27 : 13), top.y + 5);
+    });
+    drawCandleFlame(top.x + 22, top.y + 1);
+    if (c.toast > 0 && c.toast < 0.9 && c.toast > 0.6) {
+      // The clink: a spark between the mugs.
+      ctx.fillStyle = PAL.w;
+      const cx = top.x + 22;
+      ctx.fillRect(cx, py - 3, 1, 3);
+      ctx.fillRect(cx - 1, py - 2, 3, 1);
+    }
+  }
+
+  // The hunter at the bar, leaning on it with his mug, turned to the storyteller.
+  function drawRegular() {
+    const c = tavChat[TAV_TABLES.length];
+    const x = TAV_REGULAR.x - 6;
+    const y = TAV_REGULAR.y - 13;
+    const shake = c.laugh > 0 ? Math.round(Math.sin(c.laugh * 40)) : 0;
+    drawShadow(TAV_REGULAR.x, TAV_REGULAR.y - 1, 9);
+    drawSprite(SPR.playerLegs[0], x, y + 10, true);
+    drawSprite(SPR.patrons.purple, x, y + shake + (c.convo && talkerIs(c, 1) && c.t * BUBBLE_TYPE < 20 ? Math.floor(c.t * 6) % 2 : 0), true);
+    const sipping = c.sip[1] < 0 || c.toast > 0;
+    drawMug(sipping ? x - 1 : x - 5, sipping ? y + 2 : TAV_COUNTER_Y - 1, c.refill > 0);
+  }
+
+  // The server with her tray, on the hero's legs.
+  function drawServer() {
+    const sv = tavServer;
+    const x = sv.x - 6;
+    const y = sv.y - 15;
+    let legs = 0;
+    if (sv.moving) legs = [1, 0, 2, 0][Math.floor(sv.t * 8) % 4];
+    drawShadow(sv.x, sv.y - 1, 9);
+    drawSprite(SPR.playerLegs[legs], x, y + 12, sv.face < 0);
+    drawSprite(SPR.barmaid, x, y + (sv.moving ? Math.floor(sv.t * 8) % 2 : 0), false);
+    // The tray, held up at one side, with what is left on it.
+    const tx = sv.face > 0 ? x + 9 : x - 5;
+    ctx.fillStyle = PAL.k;
+    ctx.fillRect(tx, y + 5, 10, 2);
+    ctx.fillStyle = PAL.l;
+    ctx.fillRect(tx + 1, y + 5, 8, 1);
+    for (let m = 0; m < Math.min(sv.tray, 2); m++) drawMug(tx + 1 + m * 4, y, false);
+  }
+
+  // The conversations' bubbles, over the room (after the depth sort).
+  function drawChat() {
+    tavChat.forEach((c, i) => {
+      if (!c.convo || chatHushed(i)) return;
+      const [who, text] = c.convo[c.line];
+      const spots = chatSpots(i);
+      const sp = typeof who === 'number' ? spots[who] : { x: Math.round((spots[0].x + spots[1].x) / 2), y: Math.min(spots[0].y, spots[1].y) };
+      drawBubble({ s: { x: sp.x, bubbleY: sp.y }, text, age: c.t }, CHAT_LINE);
+    });
+  }
+
   function tavernLife(dt) {
+    updateChat(dt);
+    updateServer(dt);
+    updateTavernSound(dt);
     // Sparks up the hearth's chimney.
     const h = TAV_PROPS[2];
     if (Math.random() < dt * 4) {
@@ -7563,12 +7931,22 @@
     if (walker.y < 108 && walker.x < 104) return st;
     if (Math.abs(walker.x - dev.x) < 16 && walker.y < 86) return dev;
     if (Math.abs(walker.x - bk.x) < 32 && walker.y > 136 && walker.y < 158) return bk;
+    if (tavServer && Math.hypot(walker.x - tavServer.x, walker.y - tavServer.y) < 12) return TAV_SERVER;
+    for (let i = 0; i < TAV_TABLES.length; i++) {
+      const t = TAV_TABLES[i];
+      if (walker.x > t.x - 8 && walker.x < t.x + PUB_W + 8 && walker.y > t.y - 8 && walker.y < t.y + 18) return TAV_TABLE_NPCS[i];
+    }
     return null;
   }
 
   function tavernBox(n) {
     if (n.key === 'storyteller') return { x: 6, y: 56, w: 92, h: 40 };
     if (n.key === 'device') return { x: 184, y: 38, w: 24, h: 34 };
+    if (n.key === 'server') return { x: tavServer.x - 8, y: tavServer.y - 18, w: 16, h: 20 };
+    if (n.key[0] === 't' && n.key.length === 2) {
+      const t = TAV_TABLES[+n.key[1]];
+      return { x: t.x - 2, y: t.y - 22, w: PUB_W + 4, h: 32 };
+    }
     return { x: 226, y: 92, w: 56, h: 44 };
   }
 
@@ -7686,6 +8064,10 @@
     const items = TAV_PROPS.filter((p) => p.img).map((p) => ({
       y: p.y + p.h,
       draw: () => {
+        if (p.kind === 'pub') {
+          drawPubTable(p);
+          return;
+        }
         const t = propTop(p);
         if (p.kind === 'dog') {
           const thump = roomClock % 4 < 0.8 ? Math.floor(roomClock * 8) % 2 : 0;
@@ -7701,7 +8083,6 @@
         }
         ctx.drawImage(p.img, t.x, t.y);
         if (p.kind === 'hearth') drawHideFire(t.x + 13, t.y + 38);
-        if (p.kind === 'table') drawCandleFlame(t.x + 15, t.y + 1);
         if (p.kind === 'device') {
           // The screen shows the picked stage, pulsing.
           ctx.fillStyle = blink() ? '#1e4a6a' : '#173a54';
@@ -7713,6 +8094,8 @@
       },
     }));
     items.push({ y: walker.y, draw: drawWalker });
+    items.push({ y: TAV_REGULAR.y, draw: drawRegular });
+    items.push({ y: tavServer.y, draw: drawServer });
     items.sort((a, b) => a.y - b.y);
     for (const it of items) it.draw();
     drawRoomPet();
@@ -7732,6 +8115,7 @@
 
   // Over the armory door, a blinking ! while there's XP to show or points to spend.
   function drawTavernLabels() {
+    drawChat();
     if (!xpPending() && pointsFree(xp) <= 0) return;
     const x = TAV_ARMORY_DOOR.x + TAV_ARMORY_DOOR.w + 6;
     const y = 30;
