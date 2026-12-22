@@ -128,7 +128,7 @@ Level 20 is the highest. It gives 19 points, one short of maxing all four stats,
 
 ### Weapons
 
-You start with the Blaster. Spend your gold in the **HIDEOUT**, an underground bunker you open from the lobby. Walk around it with the movement keys, step up to a seller's counter and press **F** (or Enter), or click the seller, to see what they have:
+You start with the Blaster. Spend your gold in the **HIDEOUT**, a cozy underground bunker you open from the lobby: string lights along the beams, roots in the earth walls, and a crackling fire with a kettle on it beside a rug, an armchair and a table with steaming mugs. Walk around it with the movement keys, step up to a seller's counter and press **F** (or Enter), or click the seller, to see what they have:
 
 - The **Gunsmith** sells weapons for gold. Click a weapon to see its description and its damage, fire rate, range and crowd-control ratings, then press **BUY** (it's equipped straight away) or **EQUIP** for one you already own.
 - The **Tinkerer** upgrades the weapons you own (see below).
@@ -142,7 +142,7 @@ To change weapons, open **CHARACTER** from the lobby. It shows your hero holding
 
 | The hideout | The character screen |
 |---|---|
-| ![The hideout: owned weapons on the Gunsmith's rack, the Tinkerer greeting the hero, pets in cages behind the Pet keeper, and a firefly following the hero](media/shop.png) | ![The character screen, with the hero holding the sword and the STATS tab open](media/character.png) |
+| ![The hideout: string lights, the three sellers behind their bannered counters with the Tinkerer greeting the hero, a crackling fire pit, and a rug with an armchair and a table of steaming mugs](media/shop.png) | ![The character screen, with the hero holding the sword and the STATS tab open](media/character.png) |
 
 | Weapon | Price | Damage (at 100%) | Fire rate | How it works |
 |---|---|---|---|---|

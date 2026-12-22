@@ -5946,10 +5946,19 @@
   // Things on the floor the hero walks round: a footprint the hero can't enter,
   // and art (built below) drawn with its bottom on the footprint's bottom.
   const HIDE_PROPS = [
-    { kind: 'crates', x: 278, y: 134, w: 30, h: 12 },
-    { kind: 'sandbags', x: 128, y: 162, w: 64, h: 8 },
-    { kind: 'barrel', x: 292, y: 104, w: 14, h: 6 },
+    { kind: 'armchair', x: 92, y: 138, w: 22, h: 10 },
+    { kind: 'table', x: 118, y: 148, w: 14, h: 6 },
+    { kind: 'firepit', x: 169, y: 140, w: 30, h: 10 },
+    { kind: 'firewood', x: 212, y: 152, w: 20, h: 8 },
+    { kind: 'crates', x: 278, y: 156, w: 30, h: 12 },
+    { kind: 'barrel', x: 256, y: 162, w: 14, h: 6 },
   ];
+  const HIDE_RUG = { x: 76, y: 122, w: 80, h: 44 }; // painted on the floor; walkable
+  const HIDE_FIRE = { x: 184, y: 142 }; // the fire's heart, for its light
+  // Where the top-left of a prop's art lands: its bottom on the footprint's, centred on it.
+  function propTop(p) {
+    return { x: Math.round(p.x + (p.w - p.img.width) / 2), y: p.y + p.h - p.img.height };
+  }
   // The hero in the hideout. y is the feet line, like player.y + 3 in a run.
   const hide = { x: HIDE_START.x, y: HIDE_START.y, face: 1, t: 0, moving: false, near: null };
   let hidePanel = null; // the open seller panel's key, or null while walking
@@ -5974,13 +5983,71 @@
   let hideBubble = null; // { s, text, age }
   const hideLast = {}; // each seller's last line, so it isn't said twice running
   // near: the seller the hero stood at last frame, so walking up to one starts a line.
-  const hideFx = { sparks: [], seeds: [], shake: HIDE_CAGES.map(() => 0), strike: 0, feed: 0, near: null };
+  const hideFx = { sparks: [], seeds: [], embers: [], puffs: [], shake: HIDE_CAGES.map(() => 0), strike: 0, feed: 0, near: null };
 
   // The room, built once: the back layer (wall, floor, beams and what hangs on the
   // stalls' walls) goes under the sellers, the front layer (the counters and what
   // stands on them) over them. Props get their own images for the depth sort.
   const hideBack = document.createElement('canvas');
   const hideFront = document.createElement('canvas');
+  // The string lights: a wire sagging 2px between the posts, a bulb every 7px.
+  const HIDE_BULB_WIRE = [];
+  const HIDE_BULBS = [];
+  {
+    const anchors = [0, 43, 131, 219, 307, W];
+    for (let j = 0; j + 1 < anchors.length; j++) {
+      const a = anchors[j];
+      const b = anchors[j + 1];
+      for (let x = a; x < b; x++) HIDE_BULB_WIRE.push([x, 12 + Math.round(Math.sin((Math.PI * (x - a)) / (b - a)) * 2)]);
+    }
+    const colors = [PAL.y, PAL.o, PAL.r, PAL.v, PAL.g];
+    for (let x = 4; x < W; x += 7) {
+      const w = HIDE_BULB_WIRE[x];
+      HIDE_BULBS.push({ x, y: w[1] + 1, color: colors[HIDE_BULBS.length % colors.length] });
+    }
+  }
+  // The stalls' emblems on their counter banners (7x5): crossed guns, a gear, a paw.
+  const HIDE_EMBLEMS = [
+    ['y.....y', '.y...y.', '..y.y..', '.y.y.y.', 'y.....y'],
+    ['..y.y..', '.yyyyy.', 'yyy.yyy', '.yyyyy.', '..y.y..'],
+    ['.y.y.y.', '.......', '..yyy..', '.yyyyy.', '.yyyyy.'],
+  ];
+  // Shadow round the room's edges, in four soft steps (lighter at the top, where the wall is).
+  const hideShade = (() => {
+    const c = document.createElement('canvas');
+    c.width = W;
+    c.height = H;
+    const g = c.getContext('2d');
+    for (let y = 0; y < H; y++) {
+      for (let x = 0; x < W; x++) {
+        const d = Math.min(x, W - 1 - x, H - 1 - y, y + 20);
+        const k = Math.max(0, 1 - d / 52);
+        const level = Math.floor(k * k * 4) / 4;
+        if (!level) continue;
+        g.fillStyle = 'rgba(8,6,14,' + (level * 0.5).toFixed(3) + ')';
+        g.fillRect(x, y, 1, 1);
+      }
+    }
+    return c;
+  })();
+  // The fire's light: a dithered amber pool in three rings, brightest at the middle.
+  const FIRE_LIGHT_R = 62;
+  const fireLight = (() => {
+    const c = document.createElement('canvas');
+    c.width = c.height = FIRE_LIGHT_R * 2 + 1;
+    const g = c.getContext('2d');
+    for (let dy = -FIRE_LIGHT_R; dy <= FIRE_LIGHT_R; dy++) {
+      for (let dx = -FIRE_LIGHT_R; dx <= FIRE_LIGHT_R; dx++) {
+        const d = Math.hypot(dx, dy * 1.3);
+        if (d >= FIRE_LIGHT_R) continue;
+        const a = d < 22 ? 0.16 : d < 42 ? 0.1 : 0.05;
+        if (d >= 22 && (dx + dy) % 2 !== 0) continue;
+        g.fillStyle = 'rgba(255,160,80,' + a + ')';
+        g.fillRect(dx + FIRE_LIGHT_R, dy + FIRE_LIGHT_R, 1, 1);
+      }
+    }
+    return c;
+  })();
   // A lantern's pool of light: a dithered disc, brighter in the middle.
   const HIDE_GLOW_R = 26;
   const hideGlow = (() => {
@@ -6039,6 +6106,23 @@
     for (let i = 0; i < 260; i++) {
       box(Math.floor(Math.random() * W), Math.floor(Math.random() * HIDE_WALL), i % 7 ? 1 : 2, 1, i % 3 ? '#4a3428' : '#2c1f19');
     }
+    // Planks along the lower wall.
+    box(0, 43, W, 1, '#5e4232');
+    for (let y = 44, row = 0; y < HIDE_WALL; y += 4, row++) {
+      box(0, y, W, 4, row % 2 ? '#45301f' : '#4a3326');
+      box(0, y + 3, W, 1, '#33241a');
+      for (let x = (row % 2) * 12; x < W; x += 24) box(x, y, 1, 3, '#33241a');
+    }
+    // Roots dangling from the earth ceiling between the posts, and a tangle along the beam.
+    for (const x0 of [34, 37, 52, 55, 113, 118, 124, 139, 143, 201, 207, 212, 297, 300, 315]) {
+      let x = x0;
+      const len = 6 + Math.floor(Math.random() * 11);
+      for (let i = 0; i < len; i++) {
+        if (Math.random() < 0.3) x += Math.random() < 0.5 ? -1 : 1;
+        box(x, 12 + i, 1, 1, i === len - 1 ? '#7a5a40' : i % 3 ? '#5b4030' : '#4a3326');
+      }
+    }
+    for (let x = 0; x < W; x += 2) if (Math.random() < 0.5) box(x, 12, 1, 1 + Math.floor(Math.random() * 3), '#5b4030');
     // Floorboards in 8px rows, with staggered seams and nails.
     for (let y = HIDE_WALL, row = 0; y < H; y += 8, row++) {
       box(0, y, W, 8, row % 2 ? '#5a4030' : '#553c2d');
@@ -6050,6 +6134,29 @@
     }
     box(0, HIDE_WALL, W, 2, 'rgba(0,0,0,0.35)');
     box(0, HIDE_WALL + 2, W, 2, 'rgba(0,0,0,0.18)');
+    // The rug: a dark border, a lighter field with a diamond lattice, tassels at the ends.
+    {
+      const r = HIDE_RUG;
+      box(r.x, r.y, r.w, r.h, '#4a161e');
+      box(r.x + 2, r.y + 2, r.w - 4, r.h - 4, '#6e2630');
+      box(r.x + 4, r.y + 4, r.w - 8, r.h - 8, '#8a3038');
+      box(r.x + 5, r.y + 5, r.w - 10, 1, PAL.o);
+      box(r.x + 5, r.y + r.h - 6, r.w - 10, 1, PAL.o);
+      box(r.x + 5, r.y + 5, 1, r.h - 10, PAL.o);
+      box(r.x + r.w - 6, r.y + 5, 1, r.h - 10, PAL.o);
+      for (let y = r.y + 9; y < r.y + r.h - 8; y += 6) {
+        for (let x = r.x + 9 + (((y - r.y) / 6) % 2) * 4; x < r.x + r.w - 8; x += 8) {
+          box(x, y, 1, 1, PAL.y);
+          box(x - 1, y + 1, 3, 1, '#a8484e');
+          box(x, y + 2, 1, 1, PAL.y);
+        }
+      }
+      for (let i = 0; i < 40; i++) box(r.x + 6 + Math.floor(Math.random() * (r.w - 12)), r.y + 6 + Math.floor(Math.random() * (r.h - 12)), 1, 1, '#9a4048');
+      for (let y = r.y + 1; y < r.y + r.h - 1; y += 2) {
+        box(r.x - 2, y, 2, 1, '#c8a06a');
+        box(r.x + r.w, y, 2, 1, '#c8a06a');
+      }
+    }
     // Daylight falling through the hatch at the top of the ladder.
     for (let y = 0; y < 104; y++) {
       const s = Math.floor(y / 8);
@@ -6065,6 +6172,8 @@
     box(0, 3, W, 9, PAL.k);
     box(0, 4, W, 7, PAL.N);
     box(0, 4, W, 2, PAL.n);
+    // The string lights' wire, sagging between the posts (the bulbs twinkle: drawHideLights).
+    for (const [x, y] of HIDE_BULB_WIRE) box(x, y, 1, 1, PAL.k);
     // A lantern on each post (its light and flame flicker: drawHideLanterns).
     for (const x of POSTS) {
       const lx = x + 3;
@@ -6086,9 +6195,9 @@
     for (const s of SELLERS) {
       const tw = textWidth(s.sign) + 8;
       const sx = Math.round(s.x - tw / 2);
-      box(sx, 13, tw, 10, PAL.k);
-      box(sx + 1, 14, tw - 2, 8, '#9a7350');
-      drawText(g, s.sign, s.x, 16, PAL.N, 1, 'center');
+      box(sx, 15, tw, 10, PAL.k);
+      box(sx + 1, 16, tw - 2, 8, '#9a7350');
+      drawText(g, s.sign, s.x, 18, PAL.N, 1, 'center');
     }
     const [gs, ts, ks] = SELLERS.map((s) => s.x);
     // Gunsmith: an empty gun rack (a later branch hangs the weapons you own on it).
@@ -6109,6 +6218,32 @@
     box(ts + 6, 33, 13, 5, PAL.l);
     for (let x = ts + 6; x < ts + 19; x += 2) box(x, 38, 1, 1, PAL.l);
     box(ts + 18, 32, 5, 8, PAL.n);
+    // A shelf of jars between the gunsmith and the tinkerer.
+    box(111, 40, 15, 3, PAL.k);
+    box(112, 40, 13, 1, PAL.n);
+    [['#5fa36a', 112], [PAL.o, 116], [PAL.v, 120]].forEach(([c, x], i) => {
+      const h = 5 + (i % 2);
+      box(x, 40 - h, 5, h, PAL.k);
+      box(x + 1, 41 - h, 3, h - 2, c);
+      box(x + 1, 41 - h, 1, h - 2, 'rgba(255,255,255,0.35)');
+      box(x, 39 - h, 5, 1, PAL.n);
+    });
+    // A shelf of books between the tinkerer and the keeper, one leaning.
+    box(199, 42, 15, 3, PAL.k);
+    box(200, 42, 13, 1, PAL.n);
+    [PAL.r, PAL.b, PAL.g, PAL.y].forEach((c, i) => {
+      const h = 6 + ((i * 2) % 3);
+      box(200 + i * 3, 42 - h, 3, h, PAL.k);
+      box(201 + i * 3, 43 - h, 1, h - 2, c);
+    });
+    for (let i = 0; i < 5; i++) box(213 - i, 36 + i, 1, 1, PAL.p);
+    box(212, 41, 2, 1, PAL.k);
+    // Dried herbs hanging from two posts: green sage and violet lavender.
+    for (const [hx, a, b] of [[43, PAL.g, PAL.G], [307, PAL.v, PAL.p]]) {
+      box(hx, 27, 1, 4, PAL.D);
+      box(hx - 2, 31, 5, 2, PAL.y);
+      for (let i = 0; i < 5; i++) box(hx - 2 + i, 33, 1, 4 + (i % 2) * 2, i % 2 ? a : b);
+    }
     // Keeper: a shelf of cages.
     box(ks - 34, 48, 68, 4, PAL.k);
     box(ks - 33, 48, 66, 2, PAL.n);
@@ -6125,6 +6260,20 @@
       box(x0 + 1, HIDE_COUNTER_Y + 5, 68, 1, PAL.N);
       for (let x = x0 + 14; x < x0 + 68; x += 14) box(x, HIDE_COUNTER_Y + 6, 1, 11, PAL.N);
     }
+    // A cloth banner with the stall's emblem on each counter.
+    SELLERS.forEach((s, i) => {
+      const bx = s.x - 8;
+      const by = HIDE_COUNTER_Y + 5;
+      box(bx, by, 16, 11, PAL.k);
+      box(bx + 1, by, 14, 10, [PAL.r, PAL.b, PAL.G][i]);
+      box(bx + 1, by, 14, 1, 'rgba(0,0,0,0.3)');
+      box(bx + 7, by + 9, 2, 2, PAL.n); // a notch cut in the hem
+      box(bx + 6, by + 10, 1, 1, PAL.k);
+      box(bx + 9, by + 10, 1, 1, PAL.k);
+      HIDE_EMBLEMS[i].forEach((row, y) => {
+        for (let x = 0; x < row.length; x++) if (row[x] === 'y') box(bx + 4 + x, by + 2 + y, 1, 1, PAL.y);
+      });
+    });
     const [gx, tx, kx] = SELLERS.map((s) => s.x - 35);
     // Gunsmith: a box of ammo and a pistol.
     box(gx + 5, 69, 12, 6, PAL.k);
@@ -6147,42 +6296,116 @@
     box(kx + 51, 71, 10, 2, PAL.B);
 
     // Props.
-    for (const p of HIDE_PROPS) {
-      if (p.kind === 'barrel') {
-        p.img = SPR.barrel;
-        continue;
+    for (const p of HIDE_PROPS) buildHideProp(p);
+  })();
+
+  // Each prop's art, built once into p.img: its bottom row stands on the footprint's bottom.
+  function buildHideProp(p) {
+    if (p.kind === 'barrel') {
+      p.img = SPR.barrel;
+      return;
+    }
+    const size = { armchair: [22, 26], table: [14, 24], firepit: [30, 34], firewood: [20, 14], crates: [30, 26] }[p.kind];
+    p.img = document.createElement('canvas');
+    p.img.width = size[0];
+    p.img.height = size[1];
+    const g = p.img.getContext('2d');
+    const box = (x, y, w, h, c) => {
+      g.fillStyle = c;
+      g.fillRect(x, y, w, h);
+    };
+    // Parts with a 1px outline: every outline first, then every fill, so they join cleanly.
+    const parts = (list) => {
+      for (const [x, y, w, h] of list) box(x - 1, y - 1, w + 2, h + 2, PAL.k);
+      for (const [x, y, w, h, c, hi] of list) {
+        box(x, y, w, h, c);
+        if (hi) box(x, y, w, 1, hi);
       }
-      const rise = p.kind === 'crates' ? 14 : 8;
-      p.img = document.createElement('canvas');
-      p.img.width = p.w;
-      p.img.height = p.h + rise;
-      g = p.img.getContext('2d');
-      if (p.kind === 'crates') {
-        // Two crates side by side: a planked lid, a front with an X brace.
-        for (const cx of [0, 15]) {
-          box(cx, 0, 15, p.img.height, PAL.k);
-          box(cx + 1, 1, 13, p.h - 1, '#9a7350');
-          for (let y = 4; y < p.h; y += 4) box(cx + 1, y, 13, 1, '#7a5a3e');
-          box(cx + 1, p.h, 13, rise - 1, PAL.n);
-          for (let i = 0; i < rise - 1; i++) {
-            const d = Math.floor((i * 12) / (rise - 2));
-            box(cx + 1 + d, p.h + i, 1, 1, PAL.N);
-            box(cx + 13 - d, p.h + i, 1, 1, PAL.N);
-          }
+    };
+    if (p.kind === 'armchair') {
+      // Side on, facing right toward the fire: a tall back, a cushion, an arm roll, legs.
+      parts([
+        [2, 1, 5, 21, '#7a4a32', '#9a6244'],
+        [6, 12, 15, 6, '#8a5438', '#a8704e'],
+        [6, 18, 15, 3, '#5e3524'],
+        [5, 9, 14, 3, '#6a3e2a', '#8a5438'],
+        [17, 9, 3, 12, '#6a3e2a'],
+        [3, 22, 2, 3, PAL.N],
+        [18, 22, 2, 3, PAL.N],
+      ]);
+      // A knitted blanket thrown over the seat, hanging down the front, with a fringe.
+      box(8, 10, 9, 13, PAL.k);
+      for (let y = 11; y < 22; y++) box(9, y, 7, 1, y % 3 ? PAL.g : PAL.G);
+      for (let x = 9; x < 16; x += 2) box(x, 22, 1, 2, PAL.y);
+    } else if (p.kind === 'table') {
+      // A round tabletop on one leg; two mugs and a candle on top.
+      const top = [[3, 8], [1, 12], [0, 14], [1, 12], [3, 8]];
+      top.forEach(([x, w], i) => box(x, 6 + i, w, 1, PAL.k));
+      top.forEach(([x, w], i) => box(x + 1, 6 + i, w - 2, 1, i < 3 ? '#9a7350' : '#7a5a3e'));
+      parts([[6, 11, 2, 10, PAL.N], [4, 21, 6, 2, PAL.N]]);
+      for (const mx of [2, 6]) {
+        box(mx, 3, 4, 5, PAL.k);
+        box(mx + 1, 4, 2, 3, mx === 2 ? PAL.w : PAL.l);
+        box(mx + 4, 4, 1, 2, PAL.k);
+      }
+      box(10, 2, 3, 6, PAL.k);
+      box(11, 3, 1, 4, PAL.w);
+      box(9, 7, 5, 1, PAL.d);
+    } else if (p.kind === 'firepit') {
+      // A tripod with a kettle over a ring of stones round crossed logs.
+      const line = (x0, y0, x1, y1, c) => {
+        const n = Math.max(Math.abs(x1 - x0), Math.abs(y1 - y0));
+        for (let i = 0; i <= n; i++) box(Math.round(x0 + ((x1 - x0) * i) / n), Math.round(y0 + ((y1 - y0) * i) / n), 1, 1, c);
+      };
+      line(15, 1, 15, 22, PAL.D); // the back leg
+      line(15, 3, 15, 9, PAL.d); // the chain
+      parts([[10, 10, 11, 7, PAL.D, PAL.d], [13, 8, 5, 2, PAL.D], [21, 11, 3, 2, PAL.D]]);
+      box(15, 7, 1, 1, PAL.l);
+      box(12, 12, 1, 3, 'rgba(255,255,255,0.25)');
+      // The pit: dark ash, two crossed logs, glowing coals.
+      box(4, 23, 22, 9, '#2a1e1a');
+      line(6, 29, 22, 25, PAL.n);
+      line(7, 30, 23, 26, PAL.N);
+      line(7, 25, 23, 29, PAL.n);
+      line(8, 26, 24, 30, PAL.N);
+      for (let i = 0; i < 10; i++) box(7 + Math.floor(Math.random() * 16), 25 + Math.floor(Math.random() * 6), 1, 1, i % 2 ? PAL.o : PAL.r);
+      // Stones round it: an oval of lumps, lit on top.
+      for (let i = 0; i < 14; i++) {
+        const a = (i / 14) * Math.PI * 2;
+        const sx = Math.round(15 + Math.cos(a) * 12) - 2;
+        const sy = Math.round(28 + Math.sin(a) * 4) - 2;
+        box(sx - 1, sy - 1, 6, 5, PAL.k);
+        box(sx, sy, 4, 3, i % 3 ? PAL.d : '#6a7a90');
+        box(sx, sy, 4, 1, PAL.l);
+      }
+      line(3, 33, 14, 3, PAL.D); // the front legs, over the stones
+      line(27, 33, 16, 3, PAL.D);
+    } else if (p.kind === 'firewood') {
+      // Split logs stacked end-on: three, two, one.
+      const end = (x, y) => {
+        box(x, y + 1, 5, 3, PAL.k);
+        box(x + 1, y, 3, 5, PAL.k);
+        box(x + 1, y + 1, 3, 3, '#c8a06a');
+        box(x + 2, y + 2, 1, 1, '#9a7350');
+        box(x + 1, y + 4, 3, 1, PAL.n);
+      };
+      [[1, 9], [7, 9], [13, 9], [4, 5], [10, 5], [7, 1]].forEach(([x, y]) => end(x, y));
+    } else {
+      // Two crates side by side: a planked lid, a front with an X brace.
+      const rise = 14;
+      for (const cx of [0, 15]) {
+        box(cx, 0, 15, p.img.height, PAL.k);
+        box(cx + 1, 1, 13, p.h - 1, '#9a7350');
+        for (let y = 4; y < p.h; y += 4) box(cx + 1, y, 13, 1, '#7a5a3e');
+        box(cx + 1, p.h, 13, rise - 1, PAL.n);
+        for (let i = 0; i < rise - 1; i++) {
+          const d = Math.floor((i * 12) / (rise - 2));
+          box(cx + 1 + d, p.h + i, 1, 1, PAL.N);
+          box(cx + 13 - d, p.h + i, 1, 1, PAL.N);
         }
-      } else {
-        // Sandbags in two rows, the back row first.
-        const bag = (x, y) => {
-          box(x, y, 12, 7, PAL.k);
-          box(x + 1, y + 1, 10, 5, '#b89a6a');
-          box(x + 1, y + 4, 10, 2, '#8a7048');
-          box(x + 1, y + 1, 10, 1, '#d4b888');
-        };
-        for (let i = 0; i < 4; i++) bag(6 + i * 13, 1);
-        for (let i = 0; i < 5; i++) bag(i * 13, 8);
       }
     }
-  })();
+  }
 
   // Pushes a circle (o.x, o.y, radius r) out of a rectangle.
   function pushOutRect(o, b, r) {
@@ -6365,12 +6588,87 @@
     // Props and the hero, the lower ones in front.
     const items = HIDE_PROPS.map((p) => ({
       y: p.y + p.h,
-      draw: () => ctx.drawImage(p.img, Math.round(p.x + (p.w - p.img.width) / 2), p.y + p.h - p.img.height),
+      draw: () => {
+        const t = propTop(p);
+        ctx.drawImage(p.img, t.x, t.y);
+        if (p.kind === 'firepit') drawHideFire(t.x + 15, t.y + 27);
+        if (p.kind === 'table') drawCandleFlame(t.x + 11, t.y + 1);
+      },
     }));
     items.push({ y: hide.y, draw: drawHideHero });
     items.sort((a, b) => a.y - b.y);
     for (const it of items) it.draw();
     drawHidePet();
+    drawHideAir();
+    drawHideLights();
+    // Firelight, flickering, over everything near the fire; then shadow round the edges.
+    const n = (Math.sin(hideClock * 11) + Math.sin(hideClock * 17.3) * 0.6) / 1.6;
+    ctx.globalAlpha = 0.85 + 0.15 * n;
+    ctx.drawImage(fireLight, HIDE_FIRE.x - FIRE_LIGHT_R + Math.round(n), HIDE_FIRE.y - FIRE_LIGHT_R);
+    ctx.globalAlpha = 1;
+    ctx.drawImage(hideShade, 0, 0);
+  }
+
+  // Tongues of fire over the logs: (x, y) is the middle of the fire's base.
+  function drawHideFire(x, y) {
+    for (let j = -3; j <= 3; j++) {
+      const h = Math.max(3, Math.round(12 - Math.abs(j) * 2.2 + Math.sin(hideClock * 13 + j * 1.9) * 2.5));
+      const fx = x - 1 + j * 2;
+      ctx.fillStyle = PAL.r;
+      ctx.fillRect(fx, y - h, 2, h);
+      ctx.fillStyle = PAL.o;
+      ctx.fillRect(fx, y - h + 1, 2, Math.max(1, h - 2));
+      ctx.fillStyle = PAL.y;
+      ctx.fillRect(fx + (j > 0 ? 0 : 1), y - h + 2, 1, Math.max(1, h - 3));
+    }
+    ctx.fillStyle = PAL.w;
+    ctx.fillRect(x - 1, y - 4, 2, 3);
+  }
+
+  function drawCandleFlame(x, y) {
+    ctx.fillStyle = Math.sin(hideClock * 19) > 0.3 ? PAL.w : PAL.y;
+    ctx.fillRect(x, y - 1, 1, 2);
+    ctx.fillStyle = PAL.o;
+    ctx.fillRect(x, y + 1, 1, 1);
+  }
+
+  // The string lights: each bulb glows and dims on its own.
+  function drawHideLights() {
+    HIDE_BULBS.forEach((b, i) => {
+      const on = Math.sin(hideClock * 1.7 + i * 1.3) > -0.5;
+      ctx.globalAlpha = on ? 1 : 0.35;
+      ctx.fillStyle = b.color;
+      ctx.fillRect(b.x, b.y, 1, 2);
+      if (on) {
+        ctx.globalAlpha = 0.25;
+        ctx.fillRect(b.x - 1, b.y, 3, 2);
+      }
+    });
+    ctx.globalAlpha = 1;
+  }
+
+  // Embers and steam (hideFx.embers, hideFx.puffs), and dust in the hatch's daylight.
+  function drawHideAir() {
+    for (const e of hideFx.embers) {
+      ctx.globalAlpha = Math.min(1, e.life / e.max * 1.5);
+      ctx.fillStyle = e.life / e.max > 0.5 ? PAL.y : e.life / e.max > 0.25 ? PAL.o : PAL.r;
+      ctx.fillRect(Math.round(e.x), Math.round(e.y), 1, 1);
+    }
+    for (const p of hideFx.puffs) {
+      const k = p.life / p.max;
+      ctx.globalAlpha = k * 0.45;
+      ctx.fillStyle = PAL.l;
+      const sz = k > 0.6 ? 1 : 2;
+      ctx.fillRect(Math.round(p.x), Math.round(p.y), sz, sz);
+    }
+    for (let i = 0; i < 12; i++) {
+      const x = 8 + ((i * 37 + hideClock * (2 + (i % 3))) % 30);
+      const y = (i * 23 + hideClock * (3 + (i % 4))) % 100;
+      ctx.globalAlpha = 0.25 + 0.25 * Math.sin(hideClock * 2 + i);
+      ctx.fillStyle = PAL.w;
+      ctx.fillRect(Math.round(x), Math.round(y), 1, 1);
+    }
+    ctx.globalAlpha = 1;
   }
 
   // The gunsmith's rack: a slot of two pegs per weapon, two to a row, in shop order.
@@ -6604,6 +6902,27 @@
       }
     }
     hideFx.shake = hideFx.shake.map((v) => Math.max(0, v - dt));
+    // Embers up from the fire; steam from the kettle's spout and the two mugs.
+    if (Math.random() < dt * 9) {
+      const life = 0.8 + Math.random() * 0.7;
+      hideFx.embers.push({ x: HIDE_FIRE.x - 4 + Math.random() * 8, y: HIDE_FIRE.y - 14, vx: (Math.random() * 2 - 1) * 6, vy: -18 - Math.random() * 14, life, max: life });
+    }
+    const pit = propTop(HIDE_PROPS.find((p) => p.kind === 'firepit'));
+    const tab = propTop(HIDE_PROPS.find((p) => p.kind === 'table'));
+    for (const [sx, sy, rate] of [[pit.x + 24, pit.y + 10, 3], [tab.x + 3, tab.y + 2, 1.2], [tab.x + 7, tab.y + 2, 1.2]]) {
+      if (Math.random() < dt * rate) {
+        const life = 1.2 + Math.random() * 0.8;
+        hideFx.puffs.push({ x: sx, y: sy, vx: 2 + Math.random() * 3, vy: -7 - Math.random() * 4, life, max: life });
+      }
+    }
+    for (const list of [hideFx.embers, hideFx.puffs]) {
+      for (let i = list.length - 1; i >= 0; i--) {
+        const p = list[i];
+        p.x += (p.vx + Math.sin(hideClock * 3 + i) * 3) * dt;
+        p.y += p.vy * dt;
+        if ((p.life -= dt) <= 0) list.splice(i, 1);
+      }
+    }
   }
 
   function drawHideout() {
