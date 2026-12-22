@@ -5870,6 +5870,7 @@
 
   function update(dt) {
     clock += dt;
+    updateCrowd(dt);
     shake = Math.max(0, shake - dt * 20);
 
     if (updateFade(dt)) {
@@ -7560,8 +7561,6 @@
   ];
   const TAV_REGULAR = { x: 80, y: 100 }; // the hunter at the bar: feet
   const PUB_W = 44; // a table with its two stools
-  // Voices: the pitch of each talker's murmur.
-  const TAV_VOICE = { green: 300, orange: 340, blue: 280, red: 250, purple: 320, farmer: 210, sailor: 150, stranger: 110, storyteller: 140 };
   // Conversations, one list per group (tables, then the bar). A line is [who, text]:
   // who is the seat (0 or 1; at the bar 0 is the storyteller), or 'laugh' or
   // 'toast' for both. { need: i } only after stage i's boss is beaten, { before: i }
@@ -7624,17 +7623,17 @@
   // Each group's talk and each seat's sip: reset by tavernCrowd() on entering.
   let tavChat = [];
   let tavServer = null;
-  const tavSound = { murmur: 0, crackle: 0 };
+  const tavSound = { crackle: 0 };
   const TAV_TABLE_NPCS = TAV_TABLES.map((t, i) => ({ key: 't' + i, name: t.name, x: t.x + PUB_W / 2, color: PAL.y, bubbleY: t.y - 25 }));
   TAV_NPCS.push(...TAV_TABLE_NPCS, TAV_SERVER);
 
-  // Where a group's talkers are: x, the bubble's y and their voice, by seat.
+  // Where a group's talkers are: x and the bubble's y, by seat.
   function chatSpots(i) {
     if (i === TAV_TABLES.length) {
-      return [{ x: TAV_NPCS[0].x, y: 43, voice: TAV_VOICE.storyteller }, { x: TAV_REGULAR.x, y: 70, voice: TAV_VOICE.purple }];
+      return [{ x: TAV_NPCS[0].x, y: 43 }, { x: TAV_REGULAR.x, y: 70 }];
     }
     const t = TAV_TABLES[i];
-    return t.seats.map((k, s) => ({ x: t.x + (s ? PUB_W - 5 : 5), y: t.y - 25, voice: TAV_VOICE[k] || 200 }));
+    return t.seats.map((k, s) => ({ x: t.x + (s ? PUB_W - 5 : 5), y: t.y - 25 }));
   }
 
   function tavRand(a, b) {
@@ -7701,17 +7700,6 @@
         return;
       }
       c.t += dt;
-      const who = c.convo[c.line][0];
-      const spots = chatSpots(i);
-      // A soft blip per few letters while the line types out, louder up close.
-      const n = c.convo[c.line][1].length;
-      if (c.t * BUBBLE_TYPE < n && Math.floor(c.t * 8) !== Math.floor((c.t - dt) * 8)) {
-        const sp = typeof who === 'number' ? spots[who] : spots[1];
-        const d = Math.hypot(walker.x - sp.x, walker.y - (sp.y + 30));
-        const v = 0.004 + 0.01 * Math.max(0, 1 - d / 150);
-        const f = sp.voice * tavRand(0.85, 1.2);
-        tone('triangle', f, f * 0.8, 0.05, v);
-      }
       if (c.t >= CHAT_LINE) {
         c.line++;
         c.t = 0;
@@ -7730,7 +7718,8 @@
     const who = c.convo[c.line][0];
     if (who === 'laugh') {
       c.laugh = 1.2;
-      for (let k = 0; k < 4; k++) tone('square', 440 - k * 30, 380 - k * 30, 0.07, 0.006, k * 0.11);
+      const sp = chatSpots(i)[1];
+      crowdLaugh(Math.max(0, 1 - Math.hypot(walker.x - sp.x, walker.y - (sp.y + 30)) / 150));
     } else if (who === 'toast') {
       c.toast = 1.2;
       tone('sine', 1900, 1800, 0.12, 0.02, 0.35);
@@ -7780,14 +7769,152 @@
     TAV_SERVER.bubbleY = Math.round(sv.y) - 30;
   }
 
-  // The room's murmur: soft blips under the chatter, and the hearth crackling when
-  // the hero is near it.
-  function updateTavernSound(dt) {
-    if ((tavSound.murmur -= dt) <= 0) {
-      tavSound.murmur = tavRand(0.12, 0.4);
-      const f = tavRand(150, 320);
-      tone('triangle', f, f * tavRand(0.8, 1.1), 0.05, 0.004);
+  // Crowd noise: a room full of people talking, synthesized like everything else.
+  // CROWD_VOICES voices, each a buzzing sawtooth through two formant filters whose
+  // vowel, pitch and loudness change every syllable (with pauses between phrases),
+  // over a low rumble of noise, all muffled by a lowpass as if from across the room.
+  // updateCrowd runs every frame: the crowd swells in as the hero enters the
+  // tavern, is a little louder near the tables, ducks under a panel, and fades out
+  // anywhere else, or when muted.
+  const CROWD_VOICES = 7;
+  const CROWD_VOL = 0.065;
+  let crowd = null; // the audio graph, built the first time it's needed
+  let crowdLevel = 0; // the gain it's heading for
+
+  function buildCrowd() {
+    const out = actx.createGain();
+    out.gain.value = 0;
+    out.connect(master);
+    const room = actx.createBiquadFilter();
+    room.type = 'lowpass';
+    room.frequency.value = 1700;
+    room.Q.value = 0.5;
+    room.connect(out);
+    // The rumble: brown noise, looped, low and soft.
+    const len = actx.sampleRate * 2;
+    const buf = actx.createBuffer(1, len, actx.sampleRate);
+    const d = buf.getChannelData(0);
+    for (let i = 0, last = 0; i < len; i++) {
+      last = (last + 0.02 * (Math.random() * 2 - 1)) / 1.02;
+      d[i] = last * 3.5;
     }
+    const bed = actx.createBufferSource();
+    bed.buffer = buf;
+    bed.loop = true;
+    const bedLp = actx.createBiquadFilter();
+    bedLp.type = 'lowpass';
+    bedLp.frequency.value = 450;
+    const bedGain = actx.createGain();
+    bedGain.gain.value = 0.5;
+    bed.connect(bedLp);
+    bedLp.connect(bedGain);
+    bedGain.connect(room);
+    bed.start();
+    const voices = [];
+    for (let i = 0; i < CROWD_VOICES; i++) {
+      const osc = actx.createOscillator();
+      osc.type = 'sawtooth';
+      const pitch = tavRand(95, 230);
+      osc.frequency.value = pitch;
+      const amp = actx.createGain();
+      amp.gain.value = 0;
+      const f1 = actx.createBiquadFilter();
+      f1.type = 'bandpass';
+      f1.Q.value = 6;
+      f1.frequency.value = 600;
+      const f2 = actx.createBiquadFilter();
+      f2.type = 'bandpass';
+      f2.Q.value = 9;
+      f2.frequency.value = 1500;
+      osc.connect(f1);
+      osc.connect(f2);
+      f1.connect(amp);
+      f2.connect(amp);
+      amp.connect(room);
+      osc.start();
+      voices.push({ osc, f1, f2, amp, pitch, next: tavRand(0, 1) });
+    }
+    return { out, room, voices };
+  }
+
+  function updateCrowd(dt) {
+    let target = 0;
+    if (state === 'tavern' && !muted && volume > 0) {
+      // A little louder up close to the tables.
+      let near = Infinity;
+      for (const t of TAV_TABLES) near = Math.min(near, Math.hypot(walker.x - (t.x + PUB_W / 2), walker.y - t.y));
+      target = CROWD_VOL * (roomPanel ? 0.35 : 0.75 + 0.25 * Math.max(0, 1 - near / 120));
+    }
+    crowdLevel = target;
+    if (!actx || !master) return;
+    if (!crowd) {
+      if (!target) return;
+      crowd = buildCrowd();
+    }
+    const now = actx.currentTime;
+    crowd.out.gain.setTargetAtTime(target, now, 0.4);
+    if (!target && crowd.out.gain.value < 0.0005) return; // silent: no syllables needed
+    for (const v of crowd.voices) {
+      if ((v.next -= dt) > 0) continue;
+      if (Math.random() < 0.18) {
+        // A breath between phrases, and a new speaker's pitch after it.
+        v.amp.gain.setTargetAtTime(0, now, 0.05);
+        v.next = tavRand(0.3, 1.4);
+        v.pitch = tavRand(95, 230);
+        continue;
+      }
+      const syl = tavRand(0.11, 0.28);
+      const a = tavRand(0.35, 1);
+      v.next = syl;
+      v.f1.frequency.setTargetAtTime(tavRand(300, 850), now, 0.03);
+      v.f2.frequency.setTargetAtTime(tavRand(900, 2300), now, 0.03);
+      v.osc.frequency.setTargetAtTime(v.pitch * tavRand(0.88, 1.18), now, 0.05);
+      v.amp.gain.setTargetAtTime(a, now, 0.02);
+      v.amp.gain.setTargetAtTime(a * 0.25, now + syl * 0.6, 0.04);
+    }
+  }
+
+  // A laugh from a table: a few voices going "ha ha ha", falling in pitch,
+  // through the crowd's muffled room, louder the closer the hero is (k 0 to 1).
+  function crowdLaugh(k) {
+    if (!crowd || !crowdLevel) return;
+    const now = actx.currentTime;
+    for (let n = 0; n < 2; n++) {
+      const osc = actx.createOscillator();
+      osc.type = 'sawtooth';
+      const f1 = actx.createBiquadFilter();
+      f1.type = 'bandpass';
+      f1.Q.value = 5;
+      f1.frequency.value = 750;
+      const f2 = actx.createBiquadFilter();
+      f2.type = 'bandpass';
+      f2.Q.value = 7;
+      f2.frequency.value = 1250;
+      const amp = actx.createGain();
+      amp.gain.value = 0;
+      osc.connect(f1);
+      osc.connect(f2);
+      f1.connect(amp);
+      f2.connect(amp);
+      amp.connect(crowd.room);
+      const p = tavRand(170, 290);
+      const start = now + n * 0.07;
+      const hits = 4 + Math.floor(Math.random() * 3);
+      const gap = tavRand(0.11, 0.15);
+      const loud = (0.5 + 1.5 * k) / (crowdLevel / CROWD_VOL || 1);
+      for (let h = 0; h < hits; h++) {
+        const t = start + h * gap;
+        osc.frequency.setValueAtTime(p * (1 - h * 0.04), t);
+        amp.gain.setTargetAtTime(loud * (1 - h * 0.12), t, 0.01);
+        amp.gain.setTargetAtTime(0, t + gap * 0.5, 0.025);
+      }
+      osc.start(now);
+      osc.stop(start + hits * gap + 0.3);
+    }
+  }
+
+  // The hearth crackling when the hero is near it (the crowd is updateCrowd).
+  function updateTavernSound(dt) {
     const h = TAV_PROPS[2];
     const d = Math.hypot(walker.x - (h.x + 13), walker.y - (h.y + h.h));
     if (d < 100 && (tavSound.crackle -= dt) <= 0) {

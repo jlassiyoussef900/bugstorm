@@ -37,7 +37,7 @@ The **tavern** is your base between runs. Walk around it with the movement keys 
 - **The regulars** fill four tables: fellow bug hunters, a farmer, an old sailor and a hooded stranger who sits alone. Another hunter leans on the bar. They swap war stories about the stages, sip, laugh and raise their mugs, and what they talk about changes as you beat bosses. Walk up to a table and they'll talk to you; once you've beaten a boss, they know who you are.
 - **The server** carries a tray from the bar round the tables, refilling mugs. She waits if you're in her way, and you can talk to her too.
 
-The room murmurs with chatter, mugs clink at every toast and the hearth crackles as you pass. It all pauses while a panel is open.
+The room is full of the hum of a crowd talking, a little louder by the tables. Laughter breaks out at the tables, mugs clink at every toast and the hearth crackles as you pass. The crowd quiets while a panel is open and fades out when you leave.
 
 Walk out through the front door at the bottom (or press Esc) to go back to the title screen.
 
