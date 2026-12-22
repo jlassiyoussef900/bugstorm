@@ -546,8 +546,8 @@
     keys.add(e.code);
     if (bound('dash', e.code)) dashQueued = true;
     if (bound('ult', e.code)) ultQueued = true;
-    if (state === 'hideout' && bound('interact', e.code)) roomInteract();
-    if (e.code === 'Escape' && state === 'hideout') roomEscape();
+    if (ROOMS[state] && bound('interact', e.code)) roomInteract();
+    if (e.code === 'Escape' && ROOMS[state]) roomEscape();
     else if (e.code === 'Escape' && (state === 'character' || state === 'settings')) state = 'lobby';
     else if (bound('pause', e.code) || e.code === 'Escape') togglePause();
     if (bound('mute', e.code)) setMuted(!muted);
@@ -5876,8 +5876,8 @@
       else if (pressed(BTN.shop)) openHideout('lobby');
       else if (pressed(BTN.settings)) state = 'settings';
       else if (pressed(BTN.play) && selected < unlocked) startRun(selected);
-    } else if (state === 'hideout') {
-      updateHideout(dt);
+    } else if (ROOMS[state]) {
+      updateRoom(dt);
     } else if (state === 'character') {
       updateCharacter(dt);
     } else if (state === 'settings') {
@@ -5939,11 +5939,225 @@
     buildFloor(STAGES[i].theme);
   }
 
+  // --------------------------------------------------------------- rooms
+  // The places the hero walks round between runs. Each is an entry in ROOMS, keyed
+  // by its state; the shared code below walks the hero, greets him at NPCs, opens
+  // their panels, takes him through doors and draws it all. A room supplies:
+  //   bounds {left, right, top, bottom} for the hero's feet; props (solid footprints);
+  //   npcs [{ key, x, color, ... }], nearOf() the one the hero stands at, npcBox(n)
+  //   for clicks; lines {npcKey: [...]}, bubbleY; doors [{ box, go }];
+  //   hooks: enter(), tick(dt) (always), life(dt) (while walking), petFrom(key),
+  //   draw() (the room and its depth-sorted props and hero), drawLabels(),
+  //   drawHud(), and panel { open(key, sel), update(), draw() }.
+  const ROOM_SPEED = 70; // walking speed, pixels per second
+  const ROOM_PET_SPEED = 5; // how quickly the pet catches up with the hero (an easing rate)
+  const BUBBLE_TIME = 2.8; // seconds a speech bubble stays up
+  const BUBBLE_TYPE = 30; // letters per second as it types out
+  const ROOMS = {};
+  // The hero in a room. y is the feet line, like player.y + 3 in a run.
+  const walker = { x: 0, y: 0, face: 1, t: 0, moving: false, near: null };
+  let roomPanel = null; // the open panel's key, or null while walking
+  // The room's own clock: it only runs while the hero walks, so everything freezes under a panel.
+  let roomClock = 0;
+  let bubble = null; // { s, text, age }
+  const bubbleLast = {}; // each NPC's last line, so it isn't said twice running
+  let greeted = null; // the NPC the hero stood at last frame, so walking up to one starts a line
+  // The equipped pet flying round the room. key: the pet it is (a change sends the
+  // new one out from the room's petFrom spot).
+  const roomPet = { key: null, x: 0, y: 0, t: 0, face: 1 };
+
+  // Puts the hero in room key at (x, y), facing right. near: an NPC to stand at
+  // without being greeted (opened straight onto their panel).
+  function enterRoom(key, x, y, near = null) {
+    const r = ROOMS[key];
+    state = key;
+    roomPanel = null;
+    walker.x = x;
+    walker.y = y;
+    walker.face = 1;
+    walker.t = 0;
+    walker.moving = false;
+    walker.near = near;
+    bubble = null;
+    greeted = near;
+    roomPet.key = petKey; // the pet comes in with the hero
+    roomPet.x = x - 11;
+    roomPet.y = y - 17;
+    roomPet.face = 1;
+    if (r.enter) r.enter();
+  }
+
+  function inBox(o, b) {
+    return o.x >= b.x && o.x < b.x + b.w && o.y >= b.y && o.y < b.y + b.h;
+  }
+
+  function updateRoom(dt) {
+    const r = ROOMS[state];
+    if (r.tick) r.tick(dt);
+    if (roomPanel) {
+      r.panel.update();
+      return;
+    }
+    let mx = 0;
+    let my = 0;
+    if (held('left')) mx -= 1;
+    if (held('right')) mx += 1;
+    if (held('up')) my -= 1;
+    if (held('down')) my += 1;
+    const len = Math.hypot(mx, my);
+    walker.moving = len > 0;
+    walker.t += dt;
+    if (len) {
+      walker.x += (mx / len) * ROOM_SPEED * dt;
+      walker.y += (my / len) * ROOM_SPEED * dt;
+      if (mx) walker.face = Math.sign(mx);
+    }
+    for (const p of r.props) pushOutRect(walker, p, PLAYER_RADIUS);
+    const b = r.bounds;
+    walker.x = Math.max(b.left, Math.min(b.right, walker.x));
+    walker.y = Math.max(b.top, Math.min(b.bottom, walker.y));
+    for (const d of r.doors) {
+      if (inBox(walker, d.box)) {
+        d.go();
+        return;
+      }
+    }
+    walker.near = r.nearOf();
+    roomClock += dt;
+    updateRoomPet(dt);
+    // A new line each time the hero walks up to an NPC.
+    const s = walker.near;
+    if (s && s !== greeted) {
+      const lines = r.lines[s.key].filter((l) => l !== bubbleLast[s.key]);
+      const text = lines[Math.floor(Math.random() * lines.length)];
+      bubbleLast[s.key] = text;
+      bubble = { s, text, age: 0 };
+      tone('triangle', 520, 700, 0.06, 0.03);
+    }
+    greeted = s;
+    if (bubble && (bubble.age += dt) >= BUBBLE_TIME) bubble = null;
+    if (r.life) r.life(dt);
+    if (walker.near && pressed(r.npcBox(walker.near))) openRoomPanel(walker.near.key);
+  }
+
+  function openRoomPanel(key, sel) {
+    roomPanel = key;
+    ROOMS[state].panel.open(key, sel);
+  }
+
+  function drawRoom() {
+    const r = ROOMS[state];
+    r.draw();
+    if (roomPanel) {
+      dim(0.6);
+      r.panel.draw();
+      return;
+    }
+    if (r.drawLabels) r.drawLabels();
+    if (bubble) drawBubble(bubble);
+    if (walker.near) drawRoomPrompt();
+    if (r.drawHud) r.drawHud();
+  }
+
+  // INTERACT: talk to the NPC the hero is standing at.
+  function roomInteract() {
+    if (!roomPanel && walker.near) openRoomPanel(walker.near.key);
+  }
+
+  // Esc: close the open panel, or leave the room.
+  function roomEscape() {
+    const r = ROOMS[state];
+    if (roomPanel) r.panel.close();
+    else r.leave();
+  }
+
+  function updateRoomPet(dt) {
+    if (roomPet.key !== petKey) {
+      roomPet.key = petKey;
+      const from = petKey && ROOMS[state].petFrom ? ROOMS[state].petFrom(petKey) : null;
+      if (from) {
+        roomPet.x = from.x; // newly equipped: it flies out from the room's spot for it
+        roomPet.y = from.y;
+      }
+    }
+    if (!petKey) return;
+    roomPet.t += dt;
+    const tx = walker.x - walker.face * 11;
+    const ty = walker.y - 17 + Math.sin(roomPet.t * 3) * 2;
+    const k = 1 - Math.exp(-ROOM_PET_SPEED * dt);
+    if (Math.abs(tx - roomPet.x) > 0.5) roomPet.face = tx > roomPet.x ? 1 : -1;
+    roomPet.x += (tx - roomPet.x) * k;
+    roomPet.y += (ty - roomPet.y) * k;
+  }
+
+  function drawRoomPet() {
+    if (!petKey || roomPet.key !== petKey) return;
+    const spr = PETS[petKey].spr[Math.floor(roomPet.t * 8) % 2];
+    drawShadow(roomPet.x, walker.y + 3, 3);
+    drawSprite(spr, Math.round(roomPet.x - spr.width / 2), Math.round(roomPet.y - spr.height / 2), roomPet.face < 0);
+  }
+
+  // The hero walks with the equipped weapon held low, pointing the way he faces.
+  function drawWalker() {
+    const x = walker.x;
+    const py = walker.y - 3; // as player.y
+    const flip = walker.face < 0;
+    let legs = 0;
+    let bob;
+    if (walker.moving) {
+      const f = Math.floor(walker.t * 10) % 4;
+      legs = [1, 0, 2, 0][f];
+      bob = f % 2;
+    } else {
+      bob = Math.floor(walker.t * 2) % 2;
+    }
+    drawShadow(x, py + 5, 9);
+    drawSprite(SPR.playerLegs[legs], x - 6, py + 3, flip);
+    drawSprite(hero().body, x - 6, py - 7 + bob, flip);
+    const gun = WEAPONS[weaponKey].spr;
+    drawSprite(gun, flip ? x + 2 - gun.width : x - 2, py + 1 + bob, flip);
+  }
+
+  function drawRoomPrompt() {
+    const key = actionKey('interact');
+    const verb = walker.near.verb || 'TALK';
+    const kw = textWidth(key) + 6;
+    const tw = kw + 4 + textWidth(verb);
+    const x = Math.round(Math.max(5, Math.min(W - 5 - tw, walker.x - tw / 2)));
+    const y = Math.round(walker.y) + 9 - (blink() ? 0 : 1);
+    drawPanel(x - 3, y - 3, tw + 6, 13, '#171a2a', PAL.D);
+    drawPanel(x, y - 1, kw, 9, PAL.D, PAL.d);
+    drawText(ctx, key, x + 3, y + 1, PAL.w);
+    drawTextShadow(ctx, verb, x + kw + 4, y + 1, walker.near.color);
+  }
+
+  // A speech bubble over a seller's head, typing its line out, then fading.
+  function drawBubble(b) {
+    const w = textWidth(b.text) + 8;
+    const x = Math.round(Math.max(2, Math.min(W - 2 - w, b.s.x - w / 2)));
+    const y = ROOMS[state].bubbleY;
+    const tx = b.s.x; // the tail points down at the seller
+    ctx.globalAlpha = Math.min(1, (BUBBLE_TIME - b.age) / 0.3);
+    ctx.fillStyle = PAL.k;
+    ctx.fillRect(x + 1, y, w - 2, 11);
+    ctx.fillRect(x, y + 1, w, 9);
+    ctx.fillRect(tx - 2, y + 11, 5, 1);
+    ctx.fillRect(tx - 1, y + 12, 3, 1);
+    ctx.fillStyle = PAL.w;
+    ctx.fillRect(x + 1, y + 1, w - 2, 9);
+    ctx.fillRect(tx - 1, y + 10, 3, 2);
+    ctx.fillRect(tx, y + 12, 1, 1);
+    ctx.fillStyle = PAL.k;
+    ctx.fillRect(tx, y + 13, 1, 1);
+    const n = Math.min(b.text.length, Math.floor(b.age * BUBBLE_TYPE));
+    drawText(ctx, b.text.slice(0, n), x + 4, y + 3, PAL.k);
+    ctx.globalAlpha = 1;
+  }
+
   // -------------------------------------------------------------- hideout
   // The shop is a room: an underground bunker the hero walks around in, with
   // three sellers along the back wall. Walking into a seller's zone and pressing
   // INTERACT (or clicking the seller) opens their panel over the room.
-  const ROOM_SPEED = 70; // walking speed, pixels per second
   const HIDE_WALL = 60; // y where the back wall meets the floor
   const HIDE_COUNTER_Y = 74; // top of every counter; its front ends 18px lower
   const HIDE_SELLER_Y = 78; // sellers' feet, hidden behind their counters
@@ -5975,9 +6189,6 @@
   function propTop(p) {
     return { x: Math.round(p.x + (p.w - p.img.width) / 2), y: p.y + p.h - p.img.height };
   }
-  // The hero in the hideout. y is the feet line, like player.y + 3 in a run.
-  const walker = { x: HIDE_START.x, y: HIDE_START.y, face: 1, t: 0, moving: false, near: null };
-  let roomPanel = null; // the open seller panel's key, or null while walking
   let hideFrom = 'lobby'; // the screen leaving returns to
   let hideShortcut = false; // opened on a panel from the character screen: closing it goes back there
 
@@ -5988,18 +6199,10 @@
     tinkerer: ['BRING IT HERE!', 'I CAN MAKE IT BETTER.', 'MIND THE SPARKS!', 'ONE MORE BOLT...'],
     keeper: ['ADOPT A BUDDY!', 'THEY DONT BITE. MOSTLY.', 'SHH. THEY ARE NAPPING.', 'FRESH FROM THE SWAMP.'],
   };
-  const BUBBLE_TIME = 2.8; // seconds a speech bubble stays up
-  const BUBBLE_TYPE = 30; // letters per second as it types out
   const HAMMER_GAP = 0.9; // the tinkerer strikes the anvil this often
   const FEED_GAP = 4.5; // the keeper tosses a seed into a cage this often
   const SEED_TIME = 0.6; // a seed's flight
   const POLISH_GAP = 6; // the gunsmith polishes, then holds the gun up for its last 1.2 s
-  // The room's own clock: it only runs while the hero walks, so everything freezes under a panel.
-  let roomClock = 0;
-  let bubble = null; // { s, text, age }
-  const bubbleLast = {}; // each seller's last line, so it isn't said twice running
-  // greeted: the NPC the hero stood at last frame, so walking up to one starts a line.
-  let greeted = null;
   const hideFx = { sparks: [], seeds: [], embers: [], puffs: [], shake: HIDE_CAGES.map(() => 0), strike: 0, feed: 0 };
 
   // The room, built once: the back layer (wall, floor, beams and what hangs on the
@@ -6106,10 +6309,6 @@
     return c;
   };
   const CAGE = { back: cageImg('back'), closed: cageImg('closed'), open: cageImg('open') };
-  const ROOM_PET_SPEED = 5; // how quickly the pet catches up with the hero (an easing rate)
-  // The equipped pet flying round the hideout. key: the pet it is (a change sends the
-  // new one out of its cage).
-  const roomPet = { key: null, x: 0, y: 0, t: 0, face: 1 };
   (function buildHideout() {
     hideBack.width = hideFront.width = W;
     hideBack.height = hideFront.height = H;
@@ -6465,74 +6664,8 @@
     else o.y = b.y + b.h + r;
   }
 
-  // from: the screen leaving returns to. seller: null to climb down the ladder,
-  // or a seller's key to stand at their stall with their panel open on row sel.
-  function openHideout(from, seller = null, sel) {
-    hideFrom = from;
-    hideShortcut = !!seller;
-    roomPanel = null;
-    const s = SELLERS.find((x) => x.key === seller);
-    walker.x = s ? s.x : HIDE_START.x;
-    walker.y = s ? HIDE_FLOOR + 4 : HIDE_START.y;
-    walker.face = 1;
-    walker.t = 0;
-    walker.moving = false;
-    walker.near = s || null;
-    bubble = null;
-    greeted = s || null; // opened straight onto a seller: no greeting
-    roomPet.key = petKey; // the pet comes down the ladder with the hero
-    roomPet.x = walker.x - 11;
-    roomPet.y = walker.y - 17;
-    roomPet.face = 1;
-    hideFx.sparks = [];
-    hideFx.seeds = [];
-    hideFx.strike = Math.floor((roomClock + HAMMER_GAP * 0.25) / HAMMER_GAP);
-    hideFx.feed = Math.floor(roomClock / FEED_GAP);
-    shopMsg = null;
-    shopSparks = [];
-    shopShake = 0;
-    if (s) openPanel(seller, sel);
-    state = 'hideout';
-  }
 
-  function leaveHideout() {
-    roomPanel = null;
-    state = hideFrom;
-  }
 
-  // sel: the row to show first; by default the equipped weapon (the keeper keeps his last row).
-  function openPanel(key, sel) {
-    roomPanel = key;
-    shopMsg = null;
-    shopSparks = [];
-    shopShake = 0;
-    if (key === 'keeper') {
-      if (sel !== undefined) petSel = sel;
-    } else {
-      shopSel = sel !== undefined ? sel : WEAPON_ORDER.indexOf(weaponKey);
-    }
-    sfx.xpTick();
-  }
-
-  function closePanel() {
-    if (hideShortcut) {
-      leaveHideout();
-      return;
-    }
-    roomPanel = null;
-    shopMsg = null;
-  }
-
-  // Esc: close the open panel, or leave.
-  function roomEscape() {
-    if (roomPanel) closePanel();
-    else leaveHideout();
-  }
-
-  // INTERACT: talk to the seller the hero is standing at.
-  function roomInteract() {
-    if (!roomPanel && walker.near) openPanel(walker.near.key);
-  }
 
   // A seller's stall, for clicks.
   function sellerBox(s) {
@@ -6552,59 +6685,7 @@
     }
   }
 
-  function updateHideout(dt) {
-    shopTick(dt);
-    if (roomPanel) {
-      updatePanel();
-      return;
-    }
-    let mx = 0;
-    let my = 0;
-    if (held('left')) mx -= 1;
-    if (held('right')) mx += 1;
-    if (held('up')) my -= 1;
-    if (held('down')) my += 1;
-    const len = Math.hypot(mx, my);
-    walker.moving = len > 0;
-    walker.t += dt;
-    if (len) {
-      walker.x += (mx / len) * ROOM_SPEED * dt;
-      walker.y += (my / len) * ROOM_SPEED * dt;
-      if (mx) walker.face = Math.sign(mx);
-    }
-    for (const p of HIDE_PROPS) pushOutRect(walker, p, PLAYER_RADIUS);
-    walker.x = Math.max(12, Math.min(W - 12, walker.x));
-    walker.y = Math.max(HIDE_FLOOR, Math.min(HIDE_BOTTOM, walker.y));
-    const e = HIDE_EXIT;
-    if (walker.x >= e.x && walker.x < e.x + e.w && walker.y >= e.y && walker.y < e.y + e.h) {
-      leaveHideout();
-      return;
-    }
-    walker.near = SELLERS.find((s) => Math.abs(walker.x - s.x) < 36 && walker.y < HIDE_FLOOR + 18) || null;
-    updateHideLife(dt);
-    if (walker.near && pressed(sellerBox(walker.near))) openPanel(walker.near.key);
-  }
 
-  // The hero walks with the equipped weapon held low, pointing the way he faces.
-  function drawWalker() {
-    const x = walker.x;
-    const py = walker.y - 3; // as player.y
-    const flip = walker.face < 0;
-    let legs = 0;
-    let bob;
-    if (walker.moving) {
-      const f = Math.floor(walker.t * 10) % 4;
-      legs = [1, 0, 2, 0][f];
-      bob = f % 2;
-    } else {
-      bob = Math.floor(walker.t * 2) % 2;
-    }
-    drawShadow(x, py + 5, 9);
-    drawSprite(SPR.playerLegs[legs], x - 6, py + 3, flip);
-    drawSprite(hero().body, x - 6, py - 7 + bob, flip);
-    const gun = WEAPONS[weaponKey].spr;
-    drawSprite(gun, flip ? x + 2 - gun.width : x - 2, py + 1 + bob, flip);
-  }
 
   function drawHideoutRoom() {
     ctx.drawImage(hideBack, 0, 0);
@@ -6774,68 +6855,9 @@
     });
   }
 
-  // The equipped pet trails behind the hero's shoulder, as in a run.
-  function updateRoomPet(dt) {
-    if (roomPet.key !== petKey) {
-      roomPet.key = petKey;
-      const c = HIDE_CAGES[PET_ORDER.indexOf(petKey)];
-      if (c) {
-        roomPet.x = c.x + 6; // newly equipped: it flies out of its cage
-        roomPet.y = c.y + 6;
-      }
-    }
-    if (!petKey) return;
-    roomPet.t += dt;
-    const tx = walker.x - walker.face * 11;
-    const ty = walker.y - 17 + Math.sin(roomPet.t * 3) * 2;
-    const k = 1 - Math.exp(-ROOM_PET_SPEED * dt);
-    if (Math.abs(tx - roomPet.x) > 0.5) roomPet.face = tx > roomPet.x ? 1 : -1;
-    roomPet.x += (tx - roomPet.x) * k;
-    roomPet.y += (ty - roomPet.y) * k;
-  }
 
-  function drawRoomPet() {
-    if (!petKey || roomPet.key !== petKey) return;
-    const spr = PETS[petKey].spr[Math.floor(roomPet.t * 8) % 2];
-    drawShadow(roomPet.x, walker.y + 3, 3);
-    drawSprite(spr, Math.round(roomPet.x - spr.width / 2), Math.round(roomPet.y - spr.height / 2), roomPet.face < 0);
-  }
 
-  // Under the hero's feet: the INTERACT key in a keycap, then TALK.
-  function drawRoomPrompt() {
-    const key = actionKey('interact');
-    const kw = textWidth(key) + 6;
-    const tw = kw + 4 + textWidth('TALK');
-    const x = Math.round(Math.max(5, Math.min(W - 5 - tw, walker.x - tw / 2)));
-    const y = Math.round(walker.y) + 9 - (blink() ? 0 : 1);
-    drawPanel(x - 3, y - 3, tw + 6, 13, '#171a2a', PAL.D);
-    drawPanel(x, y - 1, kw, 9, PAL.D, PAL.d);
-    drawText(ctx, key, x + 3, y + 1, PAL.w);
-    drawTextShadow(ctx, 'TALK', x + kw + 4, y + 1, walker.near.color);
-  }
 
-  // A speech bubble over a seller's head, typing its line out, then fading.
-  function drawBubble(b) {
-    const w = textWidth(b.text) + 8;
-    const x = Math.round(Math.max(2, Math.min(W - 2 - w, b.s.x - w / 2)));
-    const y = 43;
-    const tx = b.s.x; // the tail points down at the seller
-    ctx.globalAlpha = Math.min(1, (BUBBLE_TIME - b.age) / 0.3);
-    ctx.fillStyle = PAL.k;
-    ctx.fillRect(x + 1, y, w - 2, 11);
-    ctx.fillRect(x, y + 1, w, 9);
-    ctx.fillRect(tx - 2, y + 11, 5, 1);
-    ctx.fillRect(tx - 1, y + 12, 3, 1);
-    ctx.fillStyle = PAL.w;
-    ctx.fillRect(x + 1, y + 1, w - 2, 9);
-    ctx.fillRect(tx - 1, y + 10, 3, 2);
-    ctx.fillRect(tx, y + 12, 1, 1);
-    ctx.fillStyle = PAL.k;
-    ctx.fillRect(tx, y + 13, 1, 1);
-    const n = Math.min(b.text.length, Math.floor(b.age * BUBBLE_TYPE));
-    drawText(ctx, b.text.slice(0, n), x + 4, y + 3, PAL.k);
-    ctx.globalAlpha = 1;
-  }
 
   // Lantern light, flickering: each lantern's pool of light and flame wavers on its own.
   function drawHideLanterns() {
@@ -6918,20 +6940,8 @@
 
   // Runs the room's life while the hero walks: the clock, the bubble, the sparks
   // from the anvil (with a quiet clink when the hero is close) and the seeds.
-  function updateHideLife(dt) {
-    roomClock += dt;
-    updateRoomPet(dt);
-    // A new line each time the hero walks up to a seller.
-    const s = walker.near;
-    if (s && s !== greeted) {
-      const lines = SELLER_LINES[s.key].filter((l) => l !== bubbleLast[s.key]);
-      const text = lines[Math.floor(Math.random() * lines.length)];
-      bubbleLast[s.key] = text;
-      bubble = { s, text, age: 0 };
-      tone('triangle', 520, 700, 0.06, 0.03);
-    }
-    greeted = s;
-    if (bubble && (bubble.age += dt) >= BUBBLE_TIME) bubble = null;
+  // The hideout's life while the hero walks: the anvil, the seeds, the fire and the steam.
+  function hideLife(dt) {
     // The anvil: sparks on every strike.
     const strike = Math.floor((roomClock + HAMMER_GAP * 0.25) / HAMMER_GAP);
     if (strike !== hideFx.strike) {
@@ -6991,20 +7001,78 @@
     }
   }
 
-  function drawHideout() {
-    drawHideoutRoom();
-    if (roomPanel) {
-      dim(0.6);
-      drawSellerPanel();
-      return;
-    }
-    drawTextShadow(ctx, 'EXIT', 23, 108, PAL.g, 1, 'center');
-    if (bubble) drawBubble(bubble);
-    if (walker.near) drawRoomPrompt();
-    drawWallet(W - 6, 5);
-    drawGems(W - 6, 14);
+
+
+  // from: the state leaving returns to. seller: null to climb down the ladder,
+  // or a seller's key to stand at their stall with their panel open on row sel.
+  function openHideout(from, seller = null, sel) {
+    hideFrom = from;
+    hideShortcut = !!seller;
+    const s = SELLERS.find((x) => x.key === seller) || null;
+    enterRoom('hideout', s ? s.x : HIDE_START.x, s ? HIDE_FLOOR + 4 : HIDE_START.y, s);
+    if (s) openRoomPanel(seller, sel);
   }
 
+  function leaveHideout() {
+    roomPanel = null;
+    state = hideFrom;
+  }
+
+  // sel: the row to show first; by default the equipped weapon (the keeper keeps his last row).
+  function openPanel(key, sel) {
+    shopMsg = null;
+    shopSparks = [];
+    shopShake = 0;
+    if (key === 'keeper') {
+      if (sel !== undefined) petSel = sel;
+    } else {
+      shopSel = sel !== undefined ? sel : WEAPON_ORDER.indexOf(weaponKey);
+    }
+    sfx.xpTick();
+  }
+
+  function closePanel() {
+    if (hideShortcut) {
+      leaveHideout();
+      return;
+    }
+    roomPanel = null;
+    shopMsg = null;
+  }
+
+  ROOMS.hideout = {
+    bounds: { left: 12, right: W - 12, top: HIDE_FLOOR, bottom: HIDE_BOTTOM },
+    props: HIDE_PROPS,
+    npcs: SELLERS,
+    lines: SELLER_LINES,
+    bubbleY: 43,
+    doors: [{ box: HIDE_EXIT, go: leaveHideout }],
+    nearOf: () => SELLERS.find((s) => Math.abs(walker.x - s.x) < 36 && walker.y < HIDE_FLOOR + 18) || null,
+    npcBox: sellerBox,
+    enter() {
+      hideFx.sparks = [];
+      hideFx.seeds = [];
+      hideFx.strike = Math.floor((roomClock + HAMMER_GAP * 0.25) / HAMMER_GAP);
+      hideFx.feed = Math.floor(roomClock / FEED_GAP);
+      shopMsg = null;
+      shopSparks = [];
+      shopShake = 0;
+    },
+    tick: shopTick,
+    life: hideLife,
+    petFrom(key) {
+      const c = HIDE_CAGES[PET_ORDER.indexOf(key)];
+      return c ? { x: c.x + 6, y: c.y + 6 } : null;
+    },
+    draw: drawHideoutRoom,
+    drawLabels: () => drawTextShadow(ctx, 'EXIT', 23, 108, PAL.g, 1, 'center'),
+    drawHud() {
+      drawWallet(W - 6, 5);
+      drawGems(W - 6, 14);
+    },
+    leave: leaveHideout,
+    panel: { open: openPanel, update: updatePanel, draw: drawSellerPanel, close: closePanel },
+  };
 
   // --------------------------------------------------------------- shop
   // The seller panels: a list on the left, the picked item's details and a button
@@ -9036,8 +9104,8 @@
 
     if (state === 'lobby') {
       drawLobby();
-    } else if (state === 'hideout') {
-      drawHideout();
+    } else if (ROOMS[state]) {
+      drawRoom();
     } else if (state === 'character') {
       drawCharacter();
     } else if (state === 'settings') {
