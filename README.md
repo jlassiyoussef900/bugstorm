@@ -12,7 +12,7 @@ A top-down, wave-based arena shooter in pixel art. Bugs pour in from every edge 
 
 | The tavern | A stage 1 swarm |
 |---|---|
-| ![The tavern: hunters talking at a table, the hooded Ranger walking past, the hooded stranger muttering, the server carrying her tray, the storyteller behind the bar, the stage door and its device, the wanted board, and the banker by the bank door](media/lobby.png) | ![The Hive: bugs closing in between stone pillars and honey pools, under drifting pollen and light shafts](media/gameplay.png) |
+| ![The tavern: the bar and the kitchen hatch, the stage door, the stairs up to the balcony, hunters talking at their tables and the hooded Ranger walking between them](media/lobby.png) | ![The Hive: bugs closing in between stone pillars and honey pools, under drifting pollen and light shafts](media/gameplay.png) |
 | **Stage 1 boss: the Hive Queen** | **Stage 2 boss: the Spore King** |
 | ![The Hive Queen firing a ring of acid](media/hive-queen.png) | ![The Spore King erupting beside its toxic pools](media/spore-king.png) |
 | **Stage 4: Coral Beach** | **Stage 4 boss: the King Crab** |
@@ -27,17 +27,21 @@ It is plain browser JavaScript drawn on a 2D canvas, with no dependencies and no
 
 The game opens on the title screen: press **ENTER** to walk into the tavern, or **SETTINGS** to see the controls and change them and the volume.
 
-The **tavern** is your base between runs. Walk around it with the movement keys and press **F** (or Enter) to talk or use things:
+The **tavern** is your base between runs: a big, dim, lamp-lit hall, bigger than the screen, so the view follows you as you walk around it with the movement keys. Press **F** (or Enter) to talk or use things:
 
 - **The stage door**, at the top, opens with the brass **device** beside it. Use the device to pick a stage: a window shows the stage's floor with its bugs chasing your hero, along with its boss (and its trophy, once you've beaten it). Browse with the arrows or the left and right keys. Press **GO** and the door swings open, light pours out, and your hero walks through into the stage.
-- **The storyteller** tends the bar on the left. He has tales for another night.
-- **The banker** keeps the **BANK** door in the bottom right, which leads down to the hideout and its shops.
-- **The ARMORY** door, top right, leads to the armory, where you change your loadout (see The armory). A blinking **!** beside the door means you have new XP or unspent points.
+- **The storyteller** tends the long bar on the left. He has tales for another night.
+- **The cook** works behind the **kitchen hatch** beside the bar, stirring the stew pot while steam rolls out. Plates wait on the hatch for the server.
+- **The banker** keeps the **BANK** door in the right wall, which leads down to the hideout and its shops.
+- **The ARMORY** door, under the balcony on the right, leads to the armory, where you change your loadout (see The armory). A blinking **!** beside the door means you have new XP or unspent points.
 - The **WANTED** board has a poster for each boss, stamped once you've beaten it.
-- **The regulars** fill four tables: fellow bug hunters, a farmer, an old sailor and a hooded stranger who sits alone. Another hunter leans on the bar. They swap war stories about the stages, sip, laugh and raise their mugs, and what they talk about changes as you beat bosses. Walk up to a table and they'll talk to you; once you've beaten a boss, they know who you are.
-- **The server** carries a tray from the bar round the tables, refilling mugs. She waits if you're in her way, and you can talk to her too.
+- **The balcony** runs along the back wall, up a flight of stairs, with a few drinkers leaning on its rail.
+- **The bard** plays his lute on a little stage in the bottom-left corner. You hear his tune as you get close.
+- **The games corner**, bottom right, has a darts player, two card players and a pair of arm wrestlers. Talk to any of them.
+- **The regulars** fill six tables: fellow bug hunters, old veterans, trappers, a farmer, an old sailor and a hooded stranger who sits alone. Another hunter leans on the bar. They swap war stories about the stages, sip, laugh and raise their mugs, and what they talk about changes as you beat bosses. Walk up to a table and they'll talk to you; once you've beaten a boss, they know who you are.
+- **The server** picks up plates at the kitchen hatch and carries her tray round the tables, refilling mugs. She waits if you're in her way, and you can talk to her too.
 
-The room is full of the hum of a crowd talking, a little louder by the tables. Laughter breaks out at the tables, mugs clink at every toast and the hearth crackles as you pass. The crowd quiets while a panel is open and fades out when you leave.
+The room is full of the hum of a crowd talking, a little louder by the tables. Laughter breaks out at the tables, mugs clink at every toast, darts thunk into the board and the hearth crackles as you pass. The crowd quiets while a panel is open and fades out when you leave.
 
 Walk out through the front door at the bottom (or press Esc) to go back to the title screen.
 

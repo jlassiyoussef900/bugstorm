@@ -5972,17 +5972,20 @@
   // W x H when it has none). It eases after the hero and stops at the room's edges.
   const roomCam = { x: 0, y: 0 };
   const ROOM_CAM_EASE = 8;
+  // How far below the view's top the hero's feet sit: low on the screen, so near a
+  // back wall its top shows.
+  const ROOM_CAM_BELOW = 124;
 
   function roomSize() {
     return ROOMS[state].size || { w: W, h: H };
   }
 
-  // Where the view wants to be: the hero in the middle, clamped to the room.
+  // Where the view wants to be: on the hero, clamped to the room.
   function roomCamAim() {
     const z = roomSize();
     return {
       x: Math.max(0, Math.min(z.w - W, walker.x - W / 2)),
-      y: Math.max(0, Math.min(z.h - H, walker.y - 8 - H / 2)),
+      y: Math.max(0, Math.min(z.h - H, walker.y - ROOM_CAM_BELOW)),
     };
   }
 
@@ -7175,92 +7178,134 @@
   // armory door is top right, and the stage door is top centre, opened with the
   // device beside it (its panel picks the stage; GO opens the door and the hero
   // walks through into the run).
-  const TAV_WALL = 60; // y where the back wall meets the floor
-  const TAV_TOP = 68; // the highest the hero's feet go
-  const TAV_BOTTOM = 174; // the lowest
-  const TAV_COUNTER_Y = 74; // top of the bar; its front ends 18px lower
-  const TAV_STAGE_DOOR = { x: 144, w: 32, top: 24 }; // the doorway, down to the wall's foot
-  const TAV_ARMORY_DOOR = { x: 272, w: 24, top: 30 };
+  const TAV_SIZE = { w: 640, h: 360 }; // the room; the view follows the hero round it
+  const TAV_WALL = 112; // y where the back wall meets the floor
+  const TAV_TOP = 120; // the highest the hero's feet go
+  const TAV_BOTTOM = 352; // the lowest
+  const TAV_COUNTER_Y = 126; // top of the bar; its front ends 20px lower
+  const TAV_BAR_W = 150; // the bar runs from the left wall to here
+  const TAV_HATCH = { x: 158, w: 46, top: 64, sill: 100 }; // the kitchen hatch, in the back wall
+  const TAV_STAGE_DOOR = { x: 284, w: 40, top: 52 }; // the doorway, down to the wall's foot
+  const TAV_ARMORY_DOOR = { x: 560, w: 28, top: 78 };
+  const TAV_LOFT = { x: 396, w: 240, floor: 58, rail: 50 }; // the balcony along the back wall
+  const TAV_BANK_DOOR = { y: 212, h: 52 }; // in the right wall
   const TAV_DOOR_TIME = 0.6; // the stage door swinging open
   const TAV_STARTS = {
-    front: { x: 160, y: 164, face: 1 }, // in from the street (the title screen)
-    stage: { x: 160, y: 84, face: 1 }, // back from a run
-    armory: { x: 284, y: 82, face: -1 },
-    bank: { x: 298, y: 158, face: -1 }, // up from the hideout
+    front: { x: 320, y: 342, face: 1 }, // in from the street (the title screen)
+    stage: { x: 304, y: 128, face: 1 }, // back from a run
+    armory: { x: 574, y: 126, face: -1 },
+    bank: { x: 612, y: 254, face: -1 }, // up from the hideout
   };
   const TAV_NPCS = [
-    { key: 'storyteller', name: 'STORYTELLER', x: 46, spr: SPR.storyteller, color: PAL.y },
-    { key: 'banker', name: 'BANKER', x: 254, spr: SPR.banker, color: PAL.g, bubbleY: 84 },
-    { key: 'device', name: 'STAGE SELECT', x: 196, color: PAL.B, verb: 'USE' },
-    // The four tables (TAV_TABLES) and the server, added below with the crowd.
+    { key: 'storyteller', name: 'STORYTELLER', x: 60, spr: SPR.storyteller, color: PAL.y },
+    { key: 'banker', name: 'BANKER', x: 568, spr: SPR.banker, color: PAL.g, bubbleY: 198 },
+    { key: 'device', name: 'STAGE SELECT', x: 256, color: PAL.B, verb: 'USE' },
+    { key: 'cook', name: 'COOK', x: 181, color: PAL.w, bubbleY: 66 },
+    { key: 'bard', name: 'BARD', x: 60, color: PAL.g, bubbleY: 282 },
+    { key: 'darts', name: 'DARTS', x: 562, color: PAL.o, bubbleY: 274 },
+    { key: 'cards', name: 'CARDS', x: 492, color: PAL.l, bubbleY: 276 },
+    { key: 'arm', name: 'ARM WRESTLERS', x: 538, color: PAL.r, bubbleY: 312 },
+    // The tables (TAV_TABLES) and the server, added below with the crowd.
   ];
   // Only characters the 3x5 font has: no commas, apostrophes or question marks.
   const TAV_LINES = {
     storyteller: ['SIT. THE NIGHT IS LONG.', 'I HAVE TALES. ANOTHER NIGHT.', 'THE HIVE WAS NOT ALWAYS EMPTY...', 'COME BACK WHEN THE FIRE IS LOW.', 'EVERY BUG HAS A STORY.'],
     banker: ['YOUR GOLD IS SAFE DOWN THERE.', 'THE SHOPS ARE BELOW.', 'MIND THE LADDER.', 'SPEND IT WISELY.', 'NO LOANS. NO EXCEPTIONS.'],
+    cook: ['STEW TONIGHT. STEW EVERY NIGHT.', 'NO BUGS IN THE STEW. PROMISE.', 'MIND THE HOT PLATES.', 'THE PIE IS FOR THE BARD.', 'OUT OF MY KITCHEN!'],
+    bard: ['A SONG FOR THE BRAVE!', 'COIN IN THE HAT KEEPS ME IN TUNE.', 'REQUESTS COST EXTRA.', 'THIS ONE IS ABOUT YOU.', 'I KNOW ALL FIVE VERSES.'],
+    darts: ['STAND BACK. I THROW WILD.', 'BULLSEYE. ALMOST.', 'BEAT MY SCORE. YOU CANNOT.'],
+    cards: ['NO PEEKING.', 'DEAL YOU IN NEXT ROUND.', 'HE CHEATS. I CHEAT BETTER.'],
+    arm: ['GRRR...', 'NOT NOW. WINNING.', 'YOU ARE NEXT. LOSER PAYS.'],
   };
-  // Solid footprints. The bar is drawn in the layers, the regular live; the rest have
-  // art (buildTavProp).
+  // Solid footprints. The bar is drawn in the layers, the regular and the darts
+  // player live; the rest have art (buildTavProp).
   const TAV_PROPS = [
-    { kind: 'bar', x: 2, y: 60, w: 100, h: 36 },
-    { kind: 'device', x: 188, y: 62, w: 16, h: 8 },
-    { kind: 'hearth', x: 2, y: 128, w: 26, h: 10 },
-    { kind: 'dog', x: 48, y: 132, w: 14, h: 5 },
-    { kind: 'kegs', x: 6, y: 158, w: 30, h: 12 },
-    { kind: 'booth', x: 226, y: 108, w: 56, h: 28 },
-    { kind: 'regular', x: 74, y: 96, w: 12, h: 5 }, // the hunter at the bar (drawn live)
+    { kind: 'bar', x: 2, y: TAV_WALL, w: TAV_BAR_W, h: 36 },
+    { kind: 'device', x: 248, y: 114, w: 16, h: 8 },
+    { kind: 'hearth', x: 2, y: 196, w: 36, h: 12 },
+    { kind: 'dog', x: 66, y: 246, w: 14, h: 5 },
+    { kind: 'kegs', x: 4, y: 262, w: 40, h: 14 },
+    { kind: 'booth', x: 540, y: 222, w: 56, h: 28 },
+    { kind: 'regular', x: 124, y: 148, w: 12, h: 5 }, // the hunter at the bar (drawn live)
+    { kind: 'stage', x: 8, y: 300, w: 104, h: 40 }, // the bard's (he is drawn live on it)
+    { kind: 'cards', x: 470, y: 304, w: 44, h: 8 },
+    { kind: 'darts', x: 612, y: 300, w: 12, h: 6 },
+    { kind: 'thrower', x: 557, y: 306, w: 10, h: 4 }, // the darts player (drawn live)
+    { kind: 'wrestle', x: 520, y: 338, w: 36, h: 8 },
+    // Clutter, with the hideout's art: firewood by the hearth, crates and barrels.
+    { kind: 'firewood', x: 8, y: 226, w: 20, h: 8 },
+    { kind: 'crates', x: 398, y: 124, w: 30, h: 12 },
+    { kind: 'barrel', x: 606, y: 138, w: 14, h: 6 },
+    { kind: 'barrel', x: 516, y: 246, w: 14, h: 6 },
     // The pub tables (TAV_TABLES), each with its stools: x, y and their index.
-    ...[[94, 112], [94, 150], [180, 118], [180, 156]].map(([x, y], table) => ({ kind: 'pub', x, y, w: 44, h: 8, table })),
+    ...[[150, 184], [150, 282], [370, 184], [370, 282], [226, 232], [440, 232]].map(([x, y], table) => ({ kind: 'pub', x, y, w: 44, h: 8, table })),
   ];
-  const TAV_RUG = { x: 32, y: 112, w: 58, h: 34 };
-  const TAV_SCONCES = [122, 206]; // wall lamps: x of the flame, at y 19-24 like the hideout's
+  const TAV_RUG = { x: 44, y: 198, w: 76, h: 42 };
+  // Wall lamps: the flame's spot.
+  const TAV_SCONCES = [{ x: 262, y: 60 }, { x: 366, y: 40 }, { x: 512, y: 86 }, { x: 606, y: 86 }];
+  const TAV_BAR_LAMP = { x: 139, y: TAV_COUNTER_Y - 4 };
+  const TAV_LOFT_LAMP = { x: 560, y: 30 };
   let tavGo = null; // the door sequence: { phase: 'open' | 'walk' | 'gone', t }
-  const tavFx = { embers: [] };
+  const tavFx = { embers: [], steam: [], notes: [], plates: 2, plateT: 0 };
 
   const tavBack = document.createElement('canvas');
   const tavFront = document.createElement('canvas');
+  const tavLoft = document.createElement('canvas'); // the balcony's rail and beam, over its folk
   (function buildTavern() {
-    tavBack.width = tavFront.width = W;
-    tavBack.height = tavFront.height = H;
+    const RW = TAV_SIZE.w;
+    const RH = TAV_SIZE.h;
+    tavBack.width = tavFront.width = tavLoft.width = RW;
+    tavBack.height = tavFront.height = RH;
+    tavLoft.height = TAV_LOFT.floor + 8;
     let g = tavBack.getContext('2d');
     const box = (x, y, w, h, c) => {
       g.fillStyle = c;
       g.fillRect(x, y, w, h);
     };
-    // Floorboards in 8px rows, with staggered seams and nails.
-    box(0, TAV_WALL, W, H - TAV_WALL, '#4f3728');
-    for (let y = TAV_WALL, row = 0; y < H; y += 8, row++) {
-      box(0, y, W, 8, row % 2 ? '#553b2b' : '#5b4030');
-      box(0, y + 7, W, 1, '#33241a');
-      for (let x = (row % 3) * 22; x < W; x += 66) {
+    // Floorboards in 8px rows, with staggered seams, nails and knots.
+    box(0, TAV_WALL, RW, RH - TAV_WALL, '#4f3728');
+    for (let y = TAV_WALL, row = 0; y < RH; y += 8, row++) {
+      box(0, y, RW, 8, row % 2 ? '#553b2b' : '#5b4030');
+      box(0, y + 7, RW, 1, '#33241a');
+      for (let x = (row % 3) * 22; x < RW; x += 66) {
         box(x, y, 1, 7, '#33241a');
         box(x + 3, y + 3, 1, 1, '#2a1d15');
       }
-      for (let i = 0; i < 18; i++) box(Math.floor(Math.random() * W), y + 1 + Math.floor(Math.random() * 6), 2 + Math.floor(Math.random() * 4), 1, row % 2 ? '#4c3426' : '#634636');
+      for (let i = 0; i < 36; i++) box(Math.floor(Math.random() * RW), y + 1 + Math.floor(Math.random() * 6), 2 + Math.floor(Math.random() * 4), 1, row % 2 ? '#4c3426' : '#634636');
+      if (Math.random() < 0.7) box(Math.floor(Math.random() * RW), y + 3, 2, 2, '#3e2a1f');
     }
-    // The back wall: dark planks, a beam on top, a wainscot with a rail.
-    box(0, 0, W, TAV_WALL, '#3d2b20');
-    for (let x = 0; x < W; x += 10) {
+    // The back wall: dark planks, a beam on top, a wainscot with a rail, posts.
+    box(0, 0, RW, TAV_WALL, '#3d2b20');
+    for (let x = 0; x < RW; x += 10) {
       box(x, 0, 1, TAV_WALL, '#2a1d15');
       box(x + 1, 0, 1, TAV_WALL, '#46322a');
-      for (let i = 0; i < 3; i++) box(x + 2 + Math.floor(Math.random() * 7), 6 + Math.floor(Math.random() * 36), 1, 2 + Math.floor(Math.random() * 4), '#35251b');
+      for (let i = 0; i < 6; i++) box(x + 2 + Math.floor(Math.random() * 7), 6 + Math.floor(Math.random() * 84), 1, 2 + Math.floor(Math.random() * 4), '#35251b');
     }
-    box(0, 0, W, 5, PAL.k);
-    box(0, 0, W, 4, PAL.N);
-    box(0, 0, W, 1, PAL.n);
-    box(0, 44, W, TAV_WALL - 44, '#33241a');
-    for (let x = 4; x < W; x += 16) box(x, 47, 12, 10, '#2c1f17');
-    box(0, 43, W, 2, '#5e4232');
-    box(0, 43, W, 1, '#74523a');
-    box(0, TAV_WALL, W, 2, 'rgba(0,0,0,0.35)');
-    box(0, TAV_WALL + 2, W, 2, 'rgba(0,0,0,0.18)');
+    // The balcony's back wall is in shadow, under the roof.
+    box(TAV_LOFT.x, 5, TAV_LOFT.w, TAV_LOFT.floor - 5, 'rgba(10,6,12,0.35)');
+    box(0, 0, RW, 5, PAL.k);
+    box(0, 0, RW, 4, PAL.N);
+    box(0, 0, RW, 1, PAL.n);
+    const ws = TAV_WALL - 16; // the wainscot's top
+    box(0, ws, RW, 16, '#33241a');
+    for (let x = 4; x < RW; x += 16) box(x, ws + 3, 12, 10, '#2c1f17');
+    box(0, ws - 1, RW, 2, '#5e4232');
+    box(0, ws - 1, RW, 1, '#74523a');
+    // Posts in front of the wall, holding up the roof beam.
+    for (const px of [208, 632]) {
+      box(px - 1, 4, 8, TAV_WALL - 4, PAL.k);
+      box(px, 4, 6, TAV_WALL - 4, PAL.N);
+      box(px, 4, 2, TAV_WALL - 4, PAL.n);
+    }
+    box(0, TAV_WALL, RW, 2, 'rgba(0,0,0,0.35)');
+    box(0, TAV_WALL + 2, RW, 2, 'rgba(0,0,0,0.18)');
 
-    // Behind the bar: two shelves of bottles and a sign.
-    for (const sy of [24, 40]) {
-      box(6, sy, 92, 3, PAL.k);
-      box(7, sy, 90, 2, PAL.n);
-      box(7, sy, 90, 1, '#9a7350');
-      for (let x = 9; x < 94; x += 4 + Math.floor(Math.random() * 2)) {
+    // Behind the bar: three shelves of bottles and the TALES sign.
+    for (const sy of [52, 72, 92]) {
+      box(6, sy, 116, 3, PAL.k);
+      box(7, sy, 114, 2, PAL.n);
+      box(7, sy, 114, 1, '#9a7350');
+      for (let x = 9; x < 118; x += 4 + Math.floor(Math.random() * 2)) {
         if (Math.random() < 0.15) continue;
         const c = [PAL.g, PAL.G, PAL.r, PAL.y, PAL.B, PAL.o][Math.floor(Math.random() * 6)];
         const h = 6 + Math.floor(Math.random() * 3);
@@ -7270,25 +7315,58 @@
         box(x + 1, sy - h - 1, 1, 1, PAL.l);
       }
     }
-    box(30, 5, 42, 11, PAL.k);
-    box(31, 6, 40, 9, PAL.N);
-    box(31, 6, 40, 1, PAL.n);
-    drawText(g, 'TALES', 51, 8, PAL.y, 1, 'center');
-    // A mounted beetle head on a shield, between the bar and the stage door.
-    box(104, 10, 26, 22, PAL.k);
-    box(105, 11, 24, 20, PAL.n);
-    box(105, 11, 24, 1, '#9a7350');
-    box(109, 13, 16, 12, PAL.k);
-    box(110, 14, 14, 10, PAL.p);
-    box(111, 14, 12, 3, '#7a3a7a');
-    box(112, 18, 2, 2, PAL.r);
-    box(120, 18, 2, 2, PAL.r);
-    box(108, 9, 2, 6, PAL.k); // horns
-    box(124, 9, 2, 6, PAL.k);
-    box(107, 8, 2, 2, PAL.l);
-    box(125, 8, 2, 2, PAL.l);
-    box(113, 25, 2, 4, PAL.k); // mandibles
-    box(119, 25, 2, 4, PAL.k);
+    box(43, 18, 42, 11, PAL.k);
+    box(44, 19, 40, 9, PAL.N);
+    box(44, 19, 40, 1, PAL.n);
+    drawText(g, 'TALES', 64, 21, PAL.y, 1, 'center');
+    box(56, 8, 1, 10, PAL.D); // its chains
+    box(72, 8, 1, 10, PAL.D);
+
+    // The kitchen hatch: a dark window onto the kitchen (the cook and the sill are
+    // drawn live), with pans on hooks, a shelf of pots and the stove's glow.
+    {
+      const k = TAV_HATCH;
+      box(k.x - 3, k.top - 3, k.w + 6, k.sill - k.top + 3, PAL.k);
+      box(k.x - 2, k.top - 2, k.w + 4, k.sill - k.top + 2, PAL.N);
+      box(k.x, k.top, k.w, k.sill - k.top, '#1a100c');
+      box(k.x, k.top + 18, k.w, 2, '#2a1a12'); // the shelf
+      for (const [px, c] of [[k.x + 4, PAL.d], [k.x + 12, PAL.n], [k.x + 31, PAL.d], [k.x + 39, PAL.r]]) {
+        box(px, k.top + 12, 5, 6, PAL.k);
+        box(px + 1, k.top + 13, 3, 4, c);
+      }
+      for (const px of [k.x + 8, k.x + 22, k.x + 36]) {
+        box(px, k.top, 1, 4, PAL.D); // the pans on their hooks
+        box(px - 3, k.top + 4, 7, 4, PAL.k);
+        box(px - 2, k.top + 5, 5, 2, PAL.D);
+      }
+      for (let y = k.sill - 14; y < k.sill; y++) box(k.x, y, k.w, 1, 'rgba(239,125,87,' + ((y - k.sill + 14) * 0.016).toFixed(3) + ')');
+      box(k.x + 2, k.sill - 9, 12, 9, PAL.k); // the stew pot on the stove
+      box(k.x + 3, k.sill - 8, 10, 7, PAL.D);
+      box(k.x + 3, k.sill - 8, 10, 1, PAL.d);
+      box(k.x + k.w / 2 - 21, k.top - 15, 42, 10, PAL.k);
+      box(k.x + k.w / 2 - 20, k.top - 14, 40, 8, PAL.N);
+      drawText(g, 'KITCHEN', k.x + k.w / 2, k.top - 13, PAL.w, 1, 'center');
+    }
+
+    // A mounted beetle head on a shield, by the stage door.
+    {
+      const bx = 216;
+      const by = 34;
+      box(bx, by, 26, 22, PAL.k);
+      box(bx + 1, by + 1, 24, 20, PAL.n);
+      box(bx + 1, by + 1, 24, 1, '#9a7350');
+      box(bx + 5, by + 3, 16, 12, PAL.k);
+      box(bx + 6, by + 4, 14, 10, PAL.p);
+      box(bx + 7, by + 4, 12, 3, '#7a3a7a');
+      box(bx + 8, by + 8, 2, 2, PAL.r);
+      box(bx + 16, by + 8, 2, 2, PAL.r);
+      box(bx + 4, by - 1, 2, 6, PAL.k); // horns
+      box(bx + 20, by - 1, 2, 6, PAL.k);
+      box(bx + 3, by - 2, 2, 2, PAL.l);
+      box(bx + 21, by - 2, 2, 2, PAL.l);
+      box(bx + 9, by + 15, 2, 4, PAL.k); // mandibles
+      box(bx + 15, by + 15, 2, 4, PAL.k);
+    }
 
     // The stage door: a stone arch, a dark doorway (the leaves are drawn live), a sign.
     const d = TAV_STAGE_DOOR;
@@ -7311,12 +7389,34 @@
       if (hw > 0) box(cx - hw, y, hw * 2, 1, '#120c10');
     }
     box(d.x - 4, TAV_WALL - 2, d.w + 8, 2, PAL.D); // the step
-    box(cx - 20, 5, 40, 11, PAL.k);
-    box(cx - 19, 6, 38, 9, PAL.N);
-    box(cx - 19, 6, 38, 1, PAL.n);
-    drawText(g, 'STAGES', cx, 8, PAL.y, 1, 'center');
+    box(cx - 20, 26, 40, 11, PAL.k);
+    box(cx - 19, 27, 38, 9, PAL.N);
+    box(cx - 19, 27, 38, 1, PAL.n);
+    drawText(g, 'STAGES', cx, 29, PAL.y, 1, 'center');
 
-    // The armory door: a heavy studded door under a sign and two crossed swords.
+    // The stairs up to the balcony, against the wall, with a handrail.
+    for (let i = 0; i < 13; i++) {
+      const x = 340 + i * 4;
+      const y = TAV_WALL - 4 - i * 4;
+      box(x, y + 4, 8, TAV_WALL - y - 4, '#2e2018'); // the stair's side
+      box(x, y, 8, 4, PAL.k);
+      box(x + 1, y, 7, 1, '#9a7350');
+      box(x + 1, y + 1, 7, 2, '#6a4a30');
+    }
+    for (let i = 0; i <= 54; i++) box(341 + i, TAV_WALL - 18 - i, 2, 1, i % 2 ? PAL.n : PAL.N);
+    for (let i = 0; i <= 48; i += 12) box(342 + i, TAV_WALL - 17 - i, 1, 14, PAL.N);
+
+    // Under the balcony: its shadow, the wanted board (its posters are drawn live),
+    // and the armory door.
+    box(TAV_LOFT.x, TAV_LOFT.floor + 6, TAV_LOFT.w, 6, 'rgba(0,0,0,0.3)');
+    box(TAV_LOFT.x, TAV_LOFT.floor + 12, TAV_LOFT.w, 4, 'rgba(0,0,0,0.15)');
+    box(417, 71, 70, 36, PAL.k);
+    box(418, 72, 68, 34, '#9a7350');
+    for (let i = 0; i < 40; i++) box(419 + Math.floor(Math.random() * 66), 73 + Math.floor(Math.random() * 32), 1, 1, '#7a5a3e');
+    box(418, 72, 68, 1, '#b48a63');
+    box(439, 66, 26, 8, PAL.k);
+    box(440, 67, 24, 6, PAL.r);
+    drawText(g, 'WANTED', 452, 68, PAL.w, 1, 'center');
     const a = TAV_ARMORY_DOOR;
     const ax = a.x + a.w / 2;
     box(a.x - 3, a.top - 3, a.w + 6, TAV_WALL - a.top + 3, PAL.k);
@@ -7329,39 +7429,40 @@
     }
     box(a.x + a.w - 6, a.top + 16, 2, 3, PAL.y); // the handle
     box(a.x - 4, TAV_WALL - 2, a.w + 8, 2, PAL.D);
-    for (let i = 0; i < 14; i++) {
-      box(ax - 9 + i, 6 + i, 1, 1, PAL.l); // two crossed swords behind the sign
-      box(ax + 8 - i, 6 + i, 1, 1, PAL.l);
+    box(ax - 16, a.top - 13, 32, 9, PAL.k);
+    box(ax - 15, a.top - 12, 30, 7, PAL.N);
+    drawText(g, 'ARMORY', ax, a.top - 11, PAL.y, 1, 'center');
+    for (const sx of [ax - 22, ax + 19]) {
+      box(sx, a.top - 14, 1, 11, PAL.l); // a sword each side of the sign
+      box(sx - 1, a.top - 6, 3, 1, PAL.y);
     }
-    box(ax - 10, 18, 3, 3, PAL.y);
-    box(ax + 7, 18, 3, 3, PAL.y);
-    box(ax - 15, 10, 30, 9, PAL.k);
-    box(ax - 14, 11, 28, 7, PAL.N);
-    drawText(g, 'ARMORY', ax, 12, PAL.y, 1, 'center');
 
-    // The wanted board (its posters are drawn live).
-    box(207, 13, 56, 35, PAL.k);
-    box(208, 14, 54, 33, '#9a7350');
-    for (let i = 0; i < 30; i++) box(209 + Math.floor(Math.random() * 52), 15 + Math.floor(Math.random() * 31), 1, 1, '#7a5a3e');
-    box(208, 14, 54, 1, '#b48a63');
-    box(222, 9, 26, 7, PAL.k);
-    box(223, 10, 24, 5, PAL.r);
-    drawText(g, 'WANTED', 235, 10, PAL.w, 1, 'center');
+    // The balcony itself: a curtained doorway and a bench on its back wall.
+    box(470, 22, 26, TAV_LOFT.floor - 22, PAL.k);
+    box(471, 23, 24, TAV_LOFT.floor - 23, '#7a2a34');
+    for (let x = 473; x < 495; x += 4) box(x, 23, 1, TAV_LOFT.floor - 23, PAL.r);
+    box(470, 22, 26, 3, PAL.y);
+    box(580, 40, 40, 4, PAL.N);
+    box(580, 40, 40, 1, PAL.n);
 
     // The bank door, in the right wall: the frame, the door seen edge-on, a hanging sign.
-    box(306, 124, 14, 50, PAL.k);
-    box(307, 125, 13, 49, PAL.N);
-    box(309, 128, 11, 46, '#120c10');
-    box(309, 128, 5, 46, '#6a4a30');
-    box(309, 128, 1, 46, '#8a6444');
-    box(312, 150, 1, 2, PAL.y);
-    box(296, 106, 1, 6, PAL.D);
-    box(316, 106, 1, 6, PAL.D);
-    box(292, 111, 28, 10, PAL.k);
-    box(293, 112, 26, 8, PAL.N);
-    drawText(g, 'BANK', 306, 114, PAL.y, 1, 'center');
-    box(298, 152, 10, 20, '#5a2a24'); // a mat by the door
-    for (let y = 154; y < 170; y += 3) box(299, y, 8, 1, '#7a3a30');
+    {
+      const y = TAV_BANK_DOOR.y;
+      const h = TAV_BANK_DOOR.h;
+      box(626, y - 4, 14, h + 4, PAL.k);
+      box(627, y - 3, 13, h + 3, PAL.N);
+      box(629, y, 11, h, '#120c10');
+      box(629, y, 5, h, '#6a4a30');
+      box(629, y, 1, h, '#8a6444');
+      box(632, y + 24, 1, 2, PAL.y);
+      box(614, y - 22, 1, 6, PAL.D);
+      box(634, y - 22, 1, 6, PAL.D);
+      box(610, y - 17, 28, 10, PAL.k);
+      box(611, y - 16, 26, 8, PAL.N);
+      drawText(g, 'BANK', 624, y - 14, PAL.y, 1, 'center');
+      box(612, y + 22, 12, 22, '#5a2a24'); // a mat by the door
+      for (let my = y + 24; my < y + 42; my += 3) box(613, my, 10, 1, '#7a3a30');
+    }
 
     // The rug by the hearth, and the way out at the bottom: a mat over a lit gap.
     {
@@ -7377,37 +7478,57 @@
         box(r.x + r.w, y, 2, 1, '#c8a06a');
       }
     }
-    box(146, 175, 28, 5, '#2a1d15');
-    box(148, 176, 24, 4, 'rgba(255,220,150,0.35)');
-    box(148, 166, 24, 9, '#5a2a24');
-    for (let x = 150; x < 172; x += 3) box(x, 167, 1, 7, '#7a3a30');
+    box(304, RH - 5, 32, 5, '#2a1d15');
+    box(306, RH - 4, 28, 4, 'rgba(255,220,150,0.35)');
+    box(306, RH - 15, 28, 10, '#5a2a24');
+    for (let x = 308; x < 334; x += 3) box(x, RH - 14, 1, 8, '#7a3a30');
 
     // The front layer: the bar counter, with its taps, a lamp and mugs.
     g = tavFront.getContext('2d');
     const cy = TAV_COUNTER_Y;
-    box(2, cy, 100, 20, PAL.k);
-    box(3, cy + 1, 98, 5, '#9a7350');
-    box(3, cy + 1, 98, 1, '#b48a63');
-    box(3, cy + 6, 98, 13, '#6a4a30');
-    for (let x = 10; x < 100; x += 12) {
+    const bw = TAV_BAR_W;
+    box(2, cy, bw, 20, PAL.k);
+    box(3, cy + 1, bw - 2, 5, '#9a7350');
+    box(3, cy + 1, bw - 2, 1, '#b48a63');
+    box(3, cy + 6, bw - 2, 13, '#6a4a30');
+    for (let x = 10; x < bw - 2; x += 12) {
       box(x, cy + 8, 9, 9, '#5e4028');
       box(x, cy + 8, 9, 1, '#7a5a3e');
     }
-    box(3, cy + 18, 98, 1, PAL.N);
-    for (const tx of [16, 24, 32]) {
+    box(3, cy + 18, bw - 2, 1, PAL.N);
+    for (const tx of [18, 26, 34, 42]) {
       box(tx, cy - 6, 3, 7, PAL.k);
       box(tx + 1, cy - 5, 1, 5, PAL.y);
       box(tx - 1, cy - 7, 5, 2, PAL.k);
-      box(tx, cy - 7, 3, 1, tx === 24 ? PAL.r : PAL.l);
+      box(tx, cy - 7, 3, 1, tx === 26 ? PAL.r : PAL.l);
     }
-    for (const [mx, c] of [[66, PAL.y], [78, PAL.w]]) {
+    for (const [mx, c] of [[84, PAL.y], [96, PAL.w], [108, PAL.y]]) {
       box(mx, cy - 4, 5, 6, PAL.k);
       box(mx + 1, cy - 3, 3, 4, c);
       box(mx + 5, cy - 2, 1, 2, PAL.k);
     }
-    box(90, cy - 8, 7, 9, PAL.k); // the lamp on the bar (its flame is live)
-    box(91, cy - 7, 5, 7, PAL.D);
-    box(92, cy - 6, 3, 5, '#2a1d15');
+    const lx = TAV_BAR_LAMP.x;
+    box(lx - 3, cy - 8, 7, 9, PAL.k); // the lamp on the bar (its flame is live)
+    box(lx - 2, cy - 7, 5, 7, PAL.D);
+    box(lx - 1, cy - 6, 3, 5, '#2a1d15');
+
+    // The balcony's front: its floor beam and the rail, drawn over its folk.
+    g = tavLoft.getContext('2d');
+    const L = TAV_LOFT;
+    box(L.x, L.floor, L.w, 6, PAL.k);
+    box(L.x, L.floor + 1, L.w, 4, PAL.N);
+    box(L.x, L.floor + 1, L.w, 1, PAL.n);
+    for (let x = L.x + 3; x < L.x + L.w; x += 6) {
+      box(x, L.rail + 2, 2, L.floor - L.rail - 2, PAL.k);
+      box(x, L.rail + 2, 1, L.floor - L.rail - 2, PAL.n);
+    }
+    box(L.x, L.rail, L.w, 3, PAL.k);
+    box(L.x, L.rail, L.w, 2, '#8a6444');
+    box(L.x, L.rail, L.w, 1, '#b48a63');
+    for (const px of [L.x, L.x + 118, L.x + L.w - 6]) {
+      box(px, L.rail - 3, 6, L.floor - L.rail + 9, PAL.k);
+      box(px + 1, L.rail - 2, 4, L.floor - L.rail + 7, PAL.n);
+    }
   })();
 
   // Half-width of an arched doorway's row y: round on top (from y top), straight below.
@@ -7418,12 +7539,16 @@
   }
 
   function buildTavProp(p) {
-    if (p.kind === 'bar' || p.kind === 'regular') return;
+    if (p.kind === 'bar' || p.kind === 'regular' || p.kind === 'thrower') return;
+    if (p.kind === 'firewood' || p.kind === 'crates' || p.kind === 'barrel') {
+      buildHideProp(p);
+      return;
+    }
     if (p.kind === 'dog') {
       p.img = SPR.dog[0];
       return;
     }
-    const size = { device: [18, 30], hearth: [26, 42], pub: [44, 22], kegs: [30, 24], booth: [56, 24] }[p.kind];
+    const size = { device: [18, 30], hearth: [36, 56], pub: [44, 22], cards: [44, 22], kegs: [40, 30], booth: [56, 24], stage: [104, 44], darts: [16, 40], wrestle: [36, 16] }[p.kind];
     p.img = document.createElement('canvas');
     p.img.width = size[0];
     p.img.height = size[1];
@@ -7431,6 +7556,11 @@
     const box = (x, y, w, h, c) => {
       g.fillStyle = c;
       g.fillRect(x, y, w, h);
+    };
+    const stool = (sx, sy) => {
+      box(sx, sy, 6, 3, PAL.k);
+      box(sx + 1, sy, 4, 2, '#9a7350');
+      box(sx + 2, sy + 3, 2, 5, PAL.k);
     };
     if (p.kind === 'device') {
       // A brass console on a post: a screen (lit live), dials and a lever.
@@ -7451,46 +7581,52 @@
       box(17, 3, 1, 3, PAL.k);
     } else if (p.kind === 'hearth') {
       // A stone hearth against the left wall: a chimney breast, a mantel, the firebox.
-      for (let y = 0; y < 42; y++) {
-        for (let x = 0; x < 26; x++) {
+      for (let y = 0; y < 56; y++) {
+        for (let x = 0; x < 36; x++) {
           const stone = ((Math.floor(x / 5 + (Math.floor(y / 4) % 2) * 0.5)) + Math.floor(y / 4)) % 3;
           box(x, y, 1, 1, ['#6a7a90', PAL.d, '#5a687c'][stone]);
           if (y % 4 === 0) box(x, y, 1, 1, PAL.D);
         }
       }
-      box(0, 0, 26, 1, PAL.k);
-      box(0, 0, 1, 42, PAL.k);
-      box(25, 0, 1, 42, PAL.k);
-      box(0, 16, 26, 4, PAL.k);
-      box(1, 17, 24, 2, PAL.n);
-      box(1, 17, 24, 1, '#9a7350');
-      box(4, 12, 3, 5, PAL.k); // a candle and a mug on the mantel
-      box(5, 13, 1, 4, PAL.w);
-      box(17, 12, 5, 5, PAL.k);
-      box(18, 13, 3, 3, PAL.y);
-      box(5, 22, 16, 17, PAL.k);
-      box(6, 23, 14, 16, '#1a0e0a');
-      box(6, 38, 14, 1, '#3a1a10');
-      box(2, 39, 22, 3, '#5a687c');
-      box(2, 39, 22, 1, PAL.l);
-    } else if (p.kind === 'pub') {
+      box(0, 0, 36, 1, PAL.k);
+      box(0, 0, 1, 56, PAL.k);
+      box(35, 0, 1, 56, PAL.k);
+      box(0, 22, 36, 5, PAL.k);
+      box(1, 23, 34, 3, PAL.n);
+      box(1, 23, 34, 1, '#9a7350');
+      box(5, 17, 3, 6, PAL.k); // a candle, a mug and a skull on the mantel
+      box(6, 18, 1, 5, PAL.w);
+      box(26, 18, 5, 5, PAL.k);
+      box(27, 19, 3, 3, PAL.y);
+      box(15, 17, 6, 6, PAL.k);
+      box(16, 18, 4, 3, PAL.l);
+      box(16, 19, 1, 1, PAL.k);
+      box(19, 19, 1, 1, PAL.k);
+      box(17, 21, 2, 1, PAL.l);
+      box(6, 30, 24, 23, PAL.k); // the firebox
+      box(7, 31, 22, 22, '#1a0e0a');
+      box(7, 52, 22, 1, '#3a1a10');
+      box(9, 49, 18, 3, PAL.N); // the logs
+      box(9, 49, 18, 1, PAL.n);
+      box(2, 53, 32, 3, '#5a687c');
+      box(2, 53, 32, 1, PAL.l);
+    } else if (p.kind === 'pub' || p.kind === 'cards') {
       // A round table with a stool at each end and a candle stub; the patrons sit
       // on the stools, drawn live (drawPubTable), with their mugs.
-      for (const sx of [1, 37]) {
-        box(sx, 14, 6, 3, PAL.k);
-        box(sx + 1, 14, 4, 2, '#9a7350');
-        box(sx + 2, 17, 2, 5, PAL.k);
-      }
+      stool(1, 14);
+      stool(37, 14);
       const top = [[14, 16], [12, 20], [11, 22], [12, 20], [14, 16]];
       top.forEach(([x, w], i) => box(x, 6 + i, w, 1, PAL.k));
-      top.forEach(([x, w], i) => box(x + 1, 6 + i, w - 2, 1, i < 3 ? '#9a7350' : '#7a5a3e'));
+      top.forEach(([x, w], i) => box(x + 1, 6 + i, w - 2, 1, i < 3 ? (p.kind === 'cards' ? '#3a7a4a' : '#9a7350') : '#7a5a3e'));
       box(21, 11, 3, 9, PAL.k);
       box(22, 11, 1, 9, PAL.N);
       box(18, 20, 9, 2, PAL.k);
-      box(21, 2, 3, 6, PAL.k);
-      box(22, 3, 1, 4, PAL.w);
+      if (p.kind === 'pub') {
+        box(21, 2, 3, 6, PAL.k);
+        box(22, 3, 1, 4, PAL.w);
+      }
     } else if (p.kind === 'kegs') {
-      // Three kegs end-on, two below and one on top, with hoops and a tap.
+      // Five kegs end-on, three below and two on top, with hoops and a tap.
       const keg = (x, y) => {
         box(x + 2, y, 9, 13, PAL.k);
         box(x, y + 2, 13, 9, PAL.k);
@@ -7502,11 +7638,13 @@
         box(x + 1, y + 2, 11, 1, PAL.D);
         box(x + 1, y + 10, 11, 1, PAL.D);
       };
-      keg(2, 11);
-      keg(15, 11);
-      keg(8, 0);
-      box(13, 20, 4, 2, PAL.l);
-    } else {
+      keg(0, 17);
+      keg(13, 17);
+      keg(26, 17);
+      keg(6, 5);
+      keg(19, 5);
+      box(17, 26, 4, 2, PAL.l);
+    } else if (p.kind === 'booth') {
       // The banker's booth: a counter (he stands behind it, drawn live) with a ledger and coins.
       box(0, 0, 56, 24, PAL.k);
       box(1, 1, 54, 5, '#9a7350');
@@ -7524,6 +7662,53 @@
         box(cx2, cy2, 3, 2, PAL.k);
         box(cx2, cy2, 2, 1, PAL.y);
       }
+    } else if (p.kind === 'stage') {
+      // The bard's stage: a plank platform with a lit front edge, candles along it
+      // (lit live), a stool and his hat for coins.
+      box(0, 0, 104, 34, PAL.k);
+      for (let y = 1; y < 34; y += 5) {
+        box(1, y, 102, 5, (y / 5) % 2 < 1 ? '#7a5a3e' : '#6e5038');
+        box(1, y + 4, 102, 1, '#4a3222');
+        for (let x = 6 + ((y * 7) % 23); x < 102; x += 31) box(x, y, 1, 4, '#4a3222');
+      }
+      box(0, 34, 104, 10, PAL.k);
+      box(1, 34, 102, 2, '#b48a63');
+      box(1, 36, 102, 7, '#5e4028');
+      for (let x = 4; x < 100; x += 12) box(x, 37, 8, 5, '#4a3222');
+      for (const x of [10, 36, 62, 88]) {
+        box(x, 29, 3, 5, PAL.k); // the candle stubs along the front
+        box(x + 1, 30, 1, 4, PAL.w);
+      }
+      box(82, 10, 8, 3, PAL.k); // the stool
+      box(83, 10, 6, 2, '#9a7350');
+      box(84, 13, 1, 6, PAL.k);
+      box(88, 13, 1, 6, PAL.k);
+      box(18, 20, 11, 4, PAL.k); // the hat, with coins in it
+      box(19, 21, 9, 2, PAL.r);
+      box(20, 20, 2, 1, PAL.y);
+      box(24, 20, 2, 1, PAL.y);
+    } else if (p.kind === 'darts') {
+      // The dartboard on a post: rings round a bullseye.
+      box(7, 14, 3, 26, PAL.k);
+      box(8, 14, 1, 26, PAL.n);
+      box(4, 37, 9, 3, PAL.k);
+      for (let y = 0; y < 15; y++) {
+        for (let x = 0; x < 16; x++) {
+          const r = Math.hypot(x - 7.5, y - 7);
+          if (r > 7.6) continue;
+          box(x, y, 1, 1, r > 6.6 ? PAL.k : r > 5.2 ? PAL.N : r > 3.8 ? (Math.floor(Math.atan2(y - 7, x - 7.5) * 3) % 2 ? PAL.r : PAL.w) : r > 2.2 ? PAL.g : r > 1 ? PAL.k : PAL.r);
+        }
+      }
+    } else {
+      // The arm-wrestling table: a small square top on a post, a stool each side.
+      stool(0, 8);
+      stool(30, 8);
+      box(9, 2, 18, 6, PAL.k);
+      box(10, 3, 16, 3, '#9a7350');
+      box(10, 3, 16, 1, '#b48a63');
+      box(10, 6, 16, 1, '#6a4a30');
+      box(16, 8, 4, 6, PAL.k);
+      box(13, 14, 10, 2, PAL.k);
     }
   }
   for (const p of TAV_PROPS) buildTavProp(p);
@@ -7532,6 +7717,8 @@
     const p = TAV_STARTS[spot];
     tavGo = null;
     tavFx.embers = [];
+    tavFx.steam = [];
+    tavFx.notes = [];
     tavernCrowd();
     enterRoom('tavern', p.x, p.y);
     walker.face = p.face;
@@ -7601,12 +7788,14 @@
   // A table is an NPC too: walk up to it and they turn and talk to the hero. All of
   // it runs on roomClock and tavernLife, so it freezes under a panel.
   const TAV_TABLES = [
-    { x: 94, y: 112, seats: ['green', 'orange'], name: 'HUNTERS', row: 'top' },
-    { x: 94, y: 150, seats: ['farmer', 'sailor'], name: 'LOCALS', row: 'bottom' },
-    { x: 180, y: 118, seats: ['blue', 'red'], name: 'HUNTERS', row: 'top' },
-    { x: 180, y: 156, seats: [null, 'stranger'], name: 'STRANGER', row: 'bottom' },
+    { x: 150, y: 184, seats: ['green', 'orange'], name: 'HUNTERS', row: 'top' },
+    { x: 150, y: 282, seats: ['farmer', 'sailor'], name: 'LOCALS', row: 'bottom' },
+    { x: 370, y: 184, seats: ['blue', 'red'], name: 'HUNTERS', row: 'top' },
+    { x: 370, y: 282, seats: [null, 'stranger'], name: 'STRANGER', row: 'bottom' },
+    { x: 226, y: 232, seats: ['yellow', 'grey'], name: 'VETERANS', row: 'mid' },
+    { x: 440, y: 232, seats: ['brown', 'teal'], name: 'TRAPPERS', row: 'mid' },
   ];
-  const TAV_REGULAR = { x: 80, y: 100 }; // the hunter at the bar: feet
+  const TAV_REGULAR = { x: 130, y: 152 }; // the hunter at the bar: feet
   const PUB_W = 44; // a table with its two stools
   // Conversations, one list per group (tables, then the bar). A line is [who, text]:
   // who is the seat (0 or 1; at the bar 0 is the storyteller), or 'laugh' or
@@ -7644,6 +7833,22 @@
       { need: 4, lines: [[1, 'SO. THE BREWMASTER FELL.'], [1, 'IT BEGINS.']] },
     ],
     [
+      [[0, 'I REMEMBER THE FIRST SWARM.'], [1, 'YOU REMEMBER EVERYTHING.'], [0, 'AND I TELL IT TOO.']],
+      [[1, 'MY KNEES PREDICT RAIN.'], [0, 'MINE PREDICT BUGS.'], ['laugh', 'HAR HAR!']],
+      [[0, 'TO OLD WOUNDS.'], ['toast', 'AND NEW ONES!']],
+      [[1, 'THE SPITTERS AIM HIGH.'], [0, 'SO DUCK LOW.']],
+      { before: 4, lines: [[0, 'SOMETHING BREWS IN THE CELLAR.'], [1, 'THE ALE MOVES ON ITS OWN.']] },
+      { need: 4, lines: [[1, 'NO MORE ROACHES IN THE CELLAR.'], [0, 'THE ALE TASTES BETTER TOO.'], ['toast', 'CHEERS!']] },
+    ],
+    [
+      [[0, 'I SET A TRAP FOR A MOTH.'], [1, 'AND THEN.'], [0, 'I CAUGHT MY OWN BOOT.'], ['laugh', 'HA HA HA!']],
+      [[1, 'BEETLES CHARGE STRAIGHT.'], [0, 'SO STEP ASIDE.'], [1, 'EASY TO SAY.']],
+      [[0, 'FIREFLIES MAKE GOOD PETS.'], [1, 'WASPS MAKE BETTER ONES.']],
+      [[1, 'TO A FULL NET.'], ['toast', 'CHEERS!']],
+      { before: 2, lines: [[0, 'THE FOREST HAS A MOTHER.'], [1, 'A SPIDER MOTHER. A BIG ONE.']] },
+      { need: 2, lines: [[0, 'THE MATRIARCH IS GONE.'], [1, 'GOOD. I HATE WEBS.']] },
+    ],
+    [
       [[1, 'ANOTHER ONE.'], [0, 'YOU HAVE HAD SIX.'], [1, 'SO MAKE IT SEVEN.']],
       [[1, 'TELL ME A STORY.'], [0, 'NOT TONIGHT.']],
       [[0, 'YOUR TAB IS LONG.'], [1, 'SO ARE MY STORIES.'], ['laugh', 'HA!']],
@@ -7651,21 +7856,26 @@
   ];
   const CHAT_LINE = 2.4; // seconds a line stays up
   const CHAT_GAP = [3, 8]; // seconds between a group's conversations
-  const CHAT_MAX = 2; // groups talking at once (one per row)
+  const CHAT_MAX = 3; // groups talking at once (one per row)
   const SIP_GAP = [4, 9];
   const SIP_TIME = 0.9;
   const SERVER_SPEED = 30;
   const SERVER_PATH = [
-    { x: 112, y: 100, stop: 'bar' },
-    { x: 142, y: 102 },
-    { x: 143, y: 118, stop: 0 },
-    { x: 143, y: 156, stop: 1 },
-    { x: 160, y: 170 },
-    { x: 176, y: 162, stop: 3 },
-    { x: 176, y: 124, stop: 2 },
-    { x: 172, y: 100 },
+    { x: 181, y: 124, stop: 'bar' }, // the kitchen hatch, for the plates
+    { x: 206, y: 160 },
+    { x: 200, y: 190, stop: 0 },
+    { x: 220, y: 238, stop: 4 },
+    { x: 200, y: 288, stop: 1 },
+    { x: 320, y: 316 },
+    { x: 364, y: 288, stop: 3 },
+    { x: 364, y: 262 },
+    { x: 434, y: 238, stop: 5 },
+    { x: 420, y: 212 },
+    { x: 364, y: 190, stop: 2 },
+    { x: 320, y: 150 },
+    { x: 220, y: 136 },
   ];
-  const TAV_SERVER = { key: 'server', name: 'SERVER', x: 112, y: 100, color: PAL.o, bubbleY: 70 };
+  const TAV_SERVER = { key: 'server', name: 'SERVER', x: 181, y: 124, color: PAL.o, bubbleY: 94 };
   const TAV_SERVER_LINES = ['WHAT CAN I GET YOU.', 'COMING THROUGH!', 'MIND THE DOG.', 'THE STEW IS... WARM.', 'NO FIGHTING INSIDE.'];
   // Each group's talk and each seat's sip: reset by tavernCrowd() on entering.
   let tavChat = [];
@@ -7677,7 +7887,7 @@
   // Where a group's talkers are: x and the bubble's y, by seat.
   function chatSpots(i) {
     if (i === TAV_TABLES.length) {
-      return [{ x: TAV_NPCS[0].x, y: 43 }, { x: TAV_REGULAR.x, y: 70 }];
+      return [{ x: TAV_NPCS[0].x, y: ROOMS.tavern.bubbleY }, { x: TAV_REGULAR.x, y: TAV_REGULAR.y - 30 }];
     }
     const t = TAV_TABLES[i];
     return t.seats.map((k, s) => ({ x: t.x + (s ? PUB_W - 5 : 5), y: t.y - 25 }));
@@ -7698,6 +7908,9 @@
     TAV_LINES.t1 = ['THE BUGS ATE MY CABBAGES.', 'YOU LOOK HUNGRY. EAT.', 'I SAILED ALL FIVE SEAS. TWO WERE PUDDLES.'];
     TAV_LINES.t2 = ['WE ARE OFF DUTY.', 'BUY US A ROUND. THEN WE TALK.', ...cheer];
     TAV_LINES.t3 = ['...', 'NOT YET.', 'ASK THE STORYTELLER ABOUT THE HIVE.'];
+    TAV_LINES.t4 = ['BACK IN MY DAY THE BUGS WERE BIGGER.', 'SIT. HEAR A WAR STORY.', ...cheer];
+    TAV_LINES.t5 = ['WANT A NET. CHEAP.', 'WE CATCH WHAT YOU MISS.', 'THE FOREST IS QUIET TONIGHT.'];
+    tavGamesReset();
     TAV_LINES.server = TAV_SERVER_LINES;
   }
 
@@ -7799,6 +8012,8 @@
         if (to.stop === 'bar') {
           sv.wait = 2;
           sv.tray = 4;
+          tavFx.plates = 0; // she takes the plates off the hatch
+          tavFx.plateT = tavRand(2, 4);
         } else if (to.stop !== undefined) {
           sv.wait = 1.4;
           sv.tray = Math.max(0, sv.tray - 1);
@@ -7963,7 +8178,7 @@
   // The hearth crackling when the hero is near it (the crowd is updateCrowd).
   function updateTavernSound(dt) {
     const h = TAV_PROPS[2];
-    const d = Math.hypot(walker.x - (h.x + 13), walker.y - (h.y + h.h));
+    const d = Math.hypot(walker.x - (h.x + 18), walker.y - (h.y + h.h));
     if (d < 100 && (tavSound.crackle -= dt) <= 0) {
       tavSound.crackle = tavRand(0.08, 0.5);
       tone('square', tavRand(80, 160), 40, 0.03, 0.003 + 0.006 * (1 - d / 100));
@@ -8082,15 +8297,423 @@
     });
   }
 
+  // ------------------------------------------------------- tavern corners
+  // The kitchen hatch (the cook stirring, steam, plates for the server), the bard
+  // on his stage (a plucked tune, louder near him), the games corner (darts, cards,
+  // arm wrestling) and the balcony's crowd. It all runs in tavernLife, on
+  // roomClock, so it freezes under a panel too.
+  const TAV_BARD = { x: 60, y: 318 }; // his feet, on the stage
+  const TAV_THROWER = { x: 562, y: 310 }; // the darts player's feet
+  const TAV_BOARD = { x: 617, y: 273 }; // the dartboard's bullseye
+  const DART_FLIGHT = 0.3;
+  const TAV_LOFT_FOLK = [
+    { k: 'loft1', x: 436, face: 1 },
+    { k: 'loft2', x: 524, face: -1 },
+    { k: 'loft3', x: 606, face: -1 },
+  ];
+  // The bard's tune: [step of the scale, beats], null a rest. BARD_NOTES is an A
+  // minor pentatonic scale from the G below.
+  const BARD_TUNE = [[1, 1], [3, 1], [5, 1], [3, 1], [6, 2], [5, 1], [3, 1], [1, 2], [0, 1], [1, 1], [3, 2], [5, 1], [6, 1], [8, 2], [6, 1], [5, 3], [null, 2],
+    [5, 1], [6, 1], [5, 1], [3, 1], [2, 2], [3, 1], [1, 1], [0, 2], [1, 1], [3, 1], [2, 2], [1, 4], [null, 2]];
+  const BARD_NOTES = [196, 220, 261.6, 293.7, 329.6, 392, 440, 523.3, 587.3];
+  const BARD_BEAT = 0.24;
+  const BARD_HEAR = 260; // how far away the tune can be heard
+  let tavGames = null; // reset by tavernCrowd()
+
+  function tavGamesReset() {
+    tavGames = {
+      bard: { next: 0.6, i: 0, strum: 0 },
+      dart: null,
+      dartT: tavRand(1, 2.5),
+      stuck: [],
+      wind: 0,
+      armT: 0,
+      armLen: tavRand(5, 9),
+      armWin: 0,
+      armSide: 0,
+      cardT: tavRand(1, 3),
+      card: 0,
+      cardSide: 0,
+      pile: 1,
+    };
+    tavFx.plates = 2;
+    tavFx.plateT = 0;
+  }
+
+  // True while key's speech bubble is still typing out (their mouth moves).
+  function tavTalking(key) {
+    return !!bubble && bubble.s.key === key && bubble.age * BUBBLE_TYPE < bubble.text.length;
+  }
+
+  function tavNear(x, y, r) {
+    return Math.max(0, 1 - Math.hypot(walker.x - x, walker.y - y) / r);
+  }
+
+  function updateCorners(dt) {
+    const gm = tavGames;
+    // The kitchen: a plate ready every few seconds, and steam off the pot.
+    if (tavFx.plates < 2 && (tavFx.plateT -= dt) <= 0) {
+      tavFx.plates++;
+      tavFx.plateT = tavRand(3, 6);
+    }
+    if (Math.random() < dt * 3) tavFx.steam.push({ x: TAV_HATCH.x + 6 + Math.random() * 6, y: TAV_HATCH.sill - 10, t: 0, max: tavRand(1.6, 2.4), s: Math.random() * 6 });
+    for (let i = tavFx.steam.length - 1; i >= 0; i--) {
+      const p = tavFx.steam[i];
+      p.t += dt;
+      p.y -= 14 * dt;
+      p.x += Math.sin(p.t * 2 + p.s) * 4 * dt;
+      if (p.t >= p.max) tavFx.steam.splice(i, 1);
+    }
+    // The bard: the next note of his tune.
+    const b = gm.bard;
+    b.strum = Math.max(0, b.strum - dt);
+    if ((b.next -= dt) <= 0) {
+      const [n, len] = BARD_TUNE[b.i];
+      b.i = (b.i + 1) % BARD_TUNE.length;
+      b.next += len * BARD_BEAT;
+      if (n !== null) {
+        b.strum = 0.12;
+        const k = tavNear(TAV_BARD.x, TAV_BARD.y, BARD_HEAR);
+        if (k > 0) {
+          const f = BARD_NOTES[n];
+          tone('triangle', f, f * 0.996, len * BARD_BEAT * 1.3, 0.003 + 0.02 * k);
+          tone('sine', f / 2, f / 2, len * BARD_BEAT, 0.008 * k);
+        }
+        if (Math.random() < 0.4) tavFx.notes.push({ x: TAV_BARD.x + 6, y: TAV_BARD.y - 18, t: 0, s: Math.random() * 6 });
+      }
+    }
+    for (let i = tavFx.notes.length - 1; i >= 0; i--) {
+      const p = tavFx.notes[i];
+      p.t += dt;
+      p.y -= 10 * dt;
+      p.x += (6 + Math.sin(p.t * 4 + p.s) * 8) * dt;
+      if (p.t >= 1.8) tavFx.notes.splice(i, 1);
+    }
+    // Darts: one every few seconds, after a wind-up; with three in the board he
+    // pulls them out.
+    if (gm.dart) {
+      if ((gm.dart.t += dt) >= DART_FLIGHT) {
+        gm.stuck.push({ x: gm.dart.tx, y: gm.dart.ty });
+        gm.dart = null;
+        const k = tavNear(TAV_BOARD.x, TAV_THROWER.y, 160);
+        if (k > 0) tone('square', 220, 120, 0.03, 0.006 * k);
+      }
+    } else if (gm.wind > 0) {
+      if ((gm.wind -= dt) <= 0) {
+        gm.wind = 0;
+        gm.dart = { t: 0, tx: TAV_BOARD.x + Math.round(tavRand(-4, 4)), ty: TAV_BOARD.y + Math.round(tavRand(-4, 4)) };
+        gm.dartT = tavRand(1.6, 3);
+      }
+    } else if ((gm.dartT -= dt) <= 0) {
+      if (gm.stuck.length >= 3) {
+        gm.stuck = [];
+        gm.dartT = 1.4;
+      } else {
+        gm.wind = 0.35;
+      }
+    }
+    // Arm wrestling: the locked hands sway; now and then one side slams down.
+    gm.armT += dt;
+    if (gm.armWin > 0) {
+      if ((gm.armWin -= dt) <= 0) {
+        gm.armWin = 0;
+        gm.armSide = 0;
+        gm.armT = 0;
+        gm.armLen = tavRand(5, 9);
+      }
+    } else if (gm.armT > gm.armLen) {
+      gm.armSide = Math.random() < 0.5 ? -1 : 1;
+      gm.armWin = 1.6;
+      const k = tavNear(538, 342, 180);
+      if (k > 0) tone('square', 90, 50, 0.08, 0.02 * k);
+    }
+    // Cards: now and then one of them slaps a card down on the pile.
+    gm.card = Math.max(0, gm.card - dt);
+    if ((gm.cardT -= dt) <= 0) {
+      gm.card = 0.3;
+      gm.cardSide = Math.random() < 0.5 ? 0 : 1;
+      gm.cardT = tavRand(1.5, 4);
+      gm.pile = Math.min(5, gm.pile + 1);
+      if (Math.random() < 0.25) gm.pile = 1; // a new hand
+      const k = tavNear(492, 312, 140);
+      if (k > 0) tone('triangle', 1400, 900, 0.02, 0.006 * k);
+    }
+  }
+
+  // The cook behind the hatch (clipped to it), the plates on its sill and the steam.
+  function drawKitchen() {
+    const k = TAV_HATCH;
+    const move = Math.cos(roomClock * 0.5);
+    const cx = k.x + 25 + Math.round(Math.sin(roomClock * 0.5) * 10);
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(k.x, k.top, k.w, k.sill - k.top);
+    ctx.clip();
+    const frame = tavTalking('cook') ? Math.floor(roomClock * 8) % 2 : 0;
+    drawSprite(SPR.folk.cook[frame], cx - 7, k.sill - 14 + (Math.floor(roomClock * 3) % 2), move < 0);
+    ctx.restore();
+    ctx.fillStyle = PAL.k;
+    ctx.fillRect(k.x - 4, k.sill, k.w + 8, 6);
+    ctx.fillStyle = '#9a7350';
+    ctx.fillRect(k.x - 3, k.sill + 1, k.w + 6, 3);
+    ctx.fillStyle = '#b48a63';
+    ctx.fillRect(k.x - 3, k.sill + 1, k.w + 6, 1);
+    for (let i = 0; i < tavFx.plates; i++) {
+      const px = k.x + 22 + i * 11;
+      ctx.fillStyle = PAL.k;
+      ctx.fillRect(px - 1, k.sill - 2, 9, 3);
+      ctx.fillStyle = PAL.w;
+      ctx.fillRect(px, k.sill - 1, 7, 1);
+      ctx.fillStyle = PAL.n;
+      ctx.fillRect(px + 2, k.sill - 3, 3, 2);
+    }
+    for (const p of tavFx.steam) {
+      ctx.globalAlpha = 0.35 * Math.min(1, p.t * 3) * (1 - p.t / p.max);
+      ctx.fillStyle = PAL.w;
+      const r = 1 + Math.floor(p.t * 1.5);
+      ctx.fillRect(Math.round(p.x) - r, Math.round(p.y) - r, r * 2, r * 2);
+    }
+    ctx.globalAlpha = 1;
+  }
+
+  // The folk on the balcony, leaning on its rail, then the rail over them.
+  function drawLoft() {
+    TAV_LOFT_FOLK.forEach((f, i) => {
+      const x = f.x - 7;
+      const bob = Math.floor(roomClock * 1.2 + i * 0.7) % 2;
+      const talk = Math.sin(roomClock * 1.1 + i * 2.3) > 0.5 ? Math.floor(roomClock * 6) % 2 : 0;
+      drawSprite(SPR.folkLegs[0], x, TAV_LOFT.floor - 4, f.face < 0);
+      drawSprite(SPR.folk[f.k][talk], x, TAV_LOFT.floor - 16 + bob, f.face < 0);
+    });
+    ctx.drawImage(tavLoft, 0, 0);
+    drawMug(TAV_LOFT_FOLK[0].x + 8, TAV_LOFT.rail - 5, false); // a mug on the rail
+  }
+
+  // A wall lamp's bracket and flame (n: its flicker, -1 to 1).
+  function drawTavLamp(x, y, n, bracket) {
+    ctx.fillStyle = PAL.k;
+    if (bracket === 'wall') {
+      ctx.fillRect(x - 3, y + 3, 7, 3);
+      ctx.fillRect(x - 2, y - 4, 5, 8);
+      ctx.fillStyle = PAL.D;
+      ctx.fillRect(x - 2, y + 4, 5, 1);
+    } else if (bracket === 'hang') {
+      ctx.fillRect(x, 5, 1, y - 9);
+      ctx.fillRect(x - 3, y - 5, 7, 10);
+      ctx.fillStyle = PAL.D;
+      ctx.fillRect(x - 2, y - 4, 5, 1);
+      ctx.fillRect(x - 2, y + 3, 5, 1);
+    }
+    ctx.fillStyle = n < -0.4 ? PAL.o : PAL.y;
+    ctx.fillRect(x - 1, y - 3, 3, 5);
+    ctx.fillStyle = n > 0 ? PAL.w : PAL.y;
+    ctx.fillRect(x, y - (n > 0.5 ? 3 : 2), 1, 2);
+  }
+
+  function tavFlicker(i) {
+    return (Math.sin(roomClock * 13 + i * 2.1) + Math.sin(roomClock * 7.3 + i * 5)) / 2;
+  }
+
+  // The tavern's lamps: the wall sconces, the bar's lamp and the balcony's lantern.
+  function tavLamps() {
+    return [...TAV_SCONCES.map((s) => ({ x: s.x, y: s.y, kind: 'wall' })), { x: TAV_BAR_LAMP.x, y: TAV_BAR_LAMP.y, kind: 'bar' }, { x: TAV_LOFT_LAMP.x, y: TAV_LOFT_LAMP.y, kind: 'hang' }];
+  }
+
+  // The bard on his stage, tapping along, strumming his lute.
+  function drawBard() {
+    const { x, y } = TAV_BARD;
+    const b = tavGames.bard;
+    const bob = Math.floor(roomClock * 4) % 2;
+    drawShadow(x, y - 1, 9);
+    drawSprite(SPR.folkLegs[0], x - 7, y - 4, false);
+    drawSprite(SPR.folk.bard[tavTalking('bard') ? Math.floor(roomClock * 8) % 2 : 0], x - 7, y - 16 + bob, false);
+    const ly = y - 8 + bob; // the lute: its body at his belly, the neck up to the right
+    ctx.fillStyle = PAL.k;
+    ctx.fillRect(x - 3, ly - 1, 8, 7);
+    ctx.fillRect(x + 4, ly - 4, 7, 3);
+    ctx.fillStyle = '#c8a06a';
+    ctx.fillRect(x - 2, ly, 6, 5);
+    ctx.fillStyle = PAL.n;
+    ctx.fillRect(x + 5, ly - 3, 5, 1);
+    ctx.fillStyle = PAL.k;
+    ctx.fillRect(x, ly + 2, 2, 1);
+    ctx.fillStyle = PAL.s; // the strumming hand
+    ctx.fillRect(x - 1, ly + (b.strum > 0 ? 3 : 1), 2, 2);
+  }
+
+  // A tiny note, floating up from the bard.
+  function drawNote(x, y, a) {
+    ctx.globalAlpha = a;
+    ctx.fillStyle = PAL.y;
+    ctx.fillRect(x + 2, y, 1, 4);
+    ctx.fillRect(x + 3, y, 1, 1);
+    ctx.fillRect(x, y + 3, 2, 2);
+    ctx.globalAlpha = 1;
+  }
+
+  // The darts player, his arm drawn back as he winds up.
+  function drawThrower() {
+    const { x, y } = TAV_THROWER;
+    const gm = tavGames;
+    drawShadow(x, y - 1, 9);
+    drawSprite(SPR.folkLegs[0], x - 7, y - 4, false);
+    drawSprite(SPR.folk.darts[tavTalking('darts') ? Math.floor(roomClock * 8) % 2 : 0], x - 7, y - 16, false);
+    const back = gm.wind > 0;
+    const hx = back ? x + 2 : gm.dart && gm.dart.t < 0.12 ? x + 9 : x + 7;
+    const hy = back ? y - 15 : y - 11;
+    pixelLine(x + 4, y - 8, hx, hy, PAL.o);
+    ctx.fillStyle = PAL.s;
+    ctx.fillRect(hx, hy, 2, 2);
+    if (!gm.dart && gm.stuck.length < 3) {
+      ctx.fillStyle = PAL.l; // the next dart, in hand
+      ctx.fillRect(hx + 1, hy - 2, 1, 3);
+    }
+  }
+
+  function drawDarts() {
+    const gm = tavGames;
+    for (const s of gm.stuck) {
+      ctx.fillStyle = PAL.l;
+      ctx.fillRect(s.x - 2, s.y, 3, 1);
+      ctx.fillStyle = PAL.r;
+      ctx.fillRect(s.x - 3, s.y - 1, 1, 3);
+    }
+    if (gm.dart) {
+      const k = gm.dart.t / DART_FLIGHT;
+      const sx = TAV_THROWER.x + 9;
+      const sy = TAV_THROWER.y - 13;
+      const px = Math.round(sx + (gm.dart.tx - sx) * k);
+      const py = Math.round(sy + (gm.dart.ty - sy) * k - Math.sin(Math.PI * k) * 6);
+      ctx.fillStyle = PAL.l;
+      ctx.fillRect(px - 2, py, 3, 1);
+      ctx.fillStyle = PAL.r;
+      ctx.fillRect(px - 3, py - 1, 1, 3);
+    }
+  }
+
+  // Two card players at the green table, holding their hands; one slaps a card
+  // down now and then.
+  function drawCardTable(p) {
+    const gm = tavGames;
+    const top = propTop(p);
+    ctx.drawImage(p.img, top.x, top.y);
+    const py = top.y + 2;
+    [['cards1', top.x - 3, 1], ['cards2', top.x + PUB_W - 11, -1]].forEach(([k, x, fx], s) => {
+      const talk = tavTalking('cards') && s === 0 ? Math.floor(roomClock * 8) % 2 : 0;
+      const lean = gm.card > 0 && gm.cardSide === s ? fx : 0;
+      drawSprite(SPR.folkSeated, x, py + 12, fx < 0);
+      drawSprite(SPR.folk[k][talk], x + lean, py, fx < 0);
+      ctx.fillStyle = PAL.k; // the hand of cards
+      const hx = fx > 0 ? x + 12 : x - 1;
+      ctx.fillRect(hx, py + 6, 4, 4);
+      ctx.fillStyle = PAL.w;
+      ctx.fillRect(hx + 1, py + 7, 2, 2);
+    });
+    for (let i = 0; i < gm.pile; i++) {
+      ctx.fillStyle = PAL.k;
+      ctx.fillRect(top.x + 18 + (i % 3) * 2, top.y + 6 + (i % 2), 4, 3);
+      ctx.fillStyle = PAL.w;
+      ctx.fillRect(top.x + 19 + (i % 3) * 2, top.y + 7 + (i % 2), 2, 1);
+    }
+    if (gm.card > 0) {
+      // The card in flight to the pile.
+      const k = 1 - gm.card / 0.3;
+      const from = gm.cardSide ? top.x + 32 : top.x + 10;
+      const cx2 = Math.round(from + (top.x + 20 - from) * k);
+      ctx.fillStyle = PAL.k;
+      ctx.fillRect(cx2, top.y + 4, 4, 3);
+      ctx.fillStyle = PAL.w;
+      ctx.fillRect(cx2 + 1, top.y + 5, 2, 1);
+    }
+    drawCandleFlame(top.x + 22, top.y + 1);
+  }
+
+  // The arm wrestlers: their locked hands sway over the table until one slams down.
+  function drawWrestlers(p) {
+    const gm = tavGames;
+    const top = propTop(p);
+    ctx.drawImage(p.img, top.x, top.y);
+    let sway = Math.round(Math.sin(gm.armT * 3) * 2);
+    if (gm.armWin > 0) sway = gm.armSide * Math.min(7, Math.round((1.6 - gm.armWin) * 40));
+    const lx = top.x + 18 + sway;
+    const ly = top.y - (gm.armWin > 0 ? Math.max(0, 6 - Math.round((1.6 - gm.armWin) * 30)) : 6) + 2;
+    const py = top.y - 6;
+    [['arm1', top.x - 4, 1], ['arm2', top.x + 26, -1]].forEach(([k, x, fx], s) => {
+      const won = gm.armWin > 0 && gm.armSide === (s ? -1 : 1);
+      const strain = gm.armWin > 0 ? 0 : Math.round(Math.sin(gm.armT * 9 + s * 2));
+      const talk = tavTalking('arm') && s === 0 ? Math.floor(roomClock * 8) % 2 : 0;
+      drawSprite(SPR.folkSeated, x, py + 12, fx < 0);
+      drawSprite(SPR.folk[k][won ? Math.floor(roomClock * 8) % 2 : talk], x + (strain > 0 ? fx : 0), py - (won ? Math.floor(roomClock * 8) % 2 : 0), fx < 0);
+      const sx = fx > 0 ? x + 10 : x + 3;
+      pixelLine(sx, py + 8, lx, ly, k === 'arm1' ? PAL.r : PAL.B);
+      pixelLine(sx, py + 9, lx, ly + 1, k === 'arm1' ? PAL.r : PAL.B);
+    });
+    ctx.fillStyle = PAL.k;
+    ctx.fillRect(lx - 2, ly - 2, 5, 4);
+    ctx.fillStyle = PAL.s;
+    ctx.fillRect(lx - 1, ly - 1, 3, 2);
+  }
+
+  // The light: the room is dim, with warm pools round its lamps, candles and the
+  // hearth. A room-sized shade, dithered with BAYER in three steps so it stays crisp,
+  // built once (the flicker is the glows drawn over it).
+  const TAV_DARK = 56; // alpha of each step of shade (two steps at the darkest)
+  let tavShade = null;
+
+  function tavLights() {
+    return [
+      { x: 20, y: 200, r: 130 }, // the hearth
+      { x: TAV_BAR_LAMP.x, y: TAV_BAR_LAMP.y, r: 84 },
+      ...TAV_SCONCES.map((s) => ({ x: s.x, y: s.y + 14, r: 76 })),
+      { x: TAV_LOFT_LAMP.x, y: TAV_LOFT_LAMP.y + 10, r: 70 },
+      { x: TAV_HATCH.x + TAV_HATCH.w / 2, y: TAV_HATCH.sill, r: 64 },
+      { x: TAV_BARD.x, y: TAV_BARD.y - 10, r: 96 },
+      ...TAV_TABLES.map((t) => ({ x: t.x + PUB_W / 2, y: t.y - 6, r: 60 })),
+      { x: 492, y: 298, r: 64 }, // the card table's candle
+      { x: 591, y: 222, r: 60 }, // the banker's candle
+      { x: 320, y: 362, r: 56 }, // the street, through the front door
+      { x: TAV_STAGE_DOOR.x + TAV_STAGE_DOOR.w / 2, y: TAV_WALL, r: 50 },
+    ];
+  }
+
+  function buildTavShade() {
+    const c = document.createElement('canvas');
+    c.width = TAV_SIZE.w;
+    c.height = TAV_SIZE.h;
+    const g = c.getContext('2d');
+    const img = g.createImageData(c.width, c.height);
+    const lights = tavLights();
+    for (let y = 0; y < c.height; y++) {
+      for (let x = 0; x < c.width; x++) {
+        let b = 0;
+        for (const l of lights) {
+          const d = Math.hypot(x - l.x, (y - l.y) * 1.3) / l.r;
+          if (d < 1) b = Math.max(b, 1 - d);
+        }
+        const level = 2 * (1 - Math.min(1, b * 1.7));
+        const base = Math.floor(level);
+        const n = base + (level - base > (BAYER[(x & 3) + ((y & 3) << 2)] + 0.5) / 16 ? 1 : 0);
+        const i = (y * c.width + x) * 4;
+        img.data[i] = 10;
+        img.data[i + 1] = 6;
+        img.data[i + 2] = 18;
+        img.data[i + 3] = n * TAV_DARK;
+      }
+    }
+    g.putImageData(img, 0, 0);
+    return c;
+  }
+
   function tavernLife(dt) {
     updateChat(dt);
     updateServer(dt);
     updateTavernSound(dt);
+    updateCorners(dt);
     // Sparks up the hearth's chimney.
     const h = TAV_PROPS[2];
     if (Math.random() < dt * 4) {
       const life = 0.6 + Math.random() * 0.5;
-      tavFx.embers.push({ x: h.x + 10 + Math.random() * 6, y: h.y + h.h - 18, vx: (Math.random() * 2 - 1) * 5, vy: -14 - Math.random() * 10, life, max: life });
+      tavFx.embers.push({ x: h.x + 12 + Math.random() * 12, y: h.y + h.h - 24, vx: (Math.random() * 2 - 1) * 5, vy: -14 - Math.random() * 10, life, max: life });
     }
     for (let i = tavFx.embers.length - 1; i >= 0; i--) {
       const p = tavFx.embers[i];
@@ -8101,27 +8724,40 @@
   }
 
   function tavernNear() {
-    const [st, bk, dev] = TAV_NPCS;
-    if (walker.y < 108 && walker.x < 104) return st;
-    if (Math.abs(walker.x - dev.x) < 16 && walker.y < 86) return dev;
-    if (Math.abs(walker.x - bk.x) < 32 && walker.y > 136 && walker.y < 158) return bk;
-    if (tavServer && Math.hypot(walker.x - tavServer.x, walker.y - tavServer.y) < 12) return TAV_SERVER;
+    const [st, bk, dev, cook, bard, darts, cards, arm] = TAV_NPCS;
+    const x = walker.x;
+    const y = walker.y;
+    if (y < 160 && x < TAV_BAR_W + 4) return st;
+    if (Math.abs(x - dev.x) < 16 && y < 140) return dev;
+    if (x > TAV_HATCH.x - 2 && x < TAV_HATCH.x + TAV_HATCH.w + 2 && y < 140) return cook;
+    if (Math.abs(x - bk.x) < 32 && y > 250 && y < 274) return bk;
+    if (x < 130 && y > 286) return bard;
+    if (x > 546 && x < 580 && y > 298 && y < 326) return darts;
+    if (x > 462 && x < 522 && y > 294 && y < 324) return cards;
+    if (x > 510 && x < 566 && y > 326) return arm;
+    if (tavServer && Math.hypot(x - tavServer.x, y - tavServer.y) < 12) return TAV_SERVER;
     for (let i = 0; i < TAV_TABLES.length; i++) {
       const t = TAV_TABLES[i];
-      if (walker.x > t.x - 8 && walker.x < t.x + PUB_W + 8 && walker.y > t.y - 8 && walker.y < t.y + 18) return TAV_TABLE_NPCS[i];
+      if (x > t.x - 8 && x < t.x + PUB_W + 8 && y > t.y - 8 && y < t.y + 18) return TAV_TABLE_NPCS[i];
     }
     return null;
   }
 
   function tavernBox(n) {
-    if (n.key === 'storyteller') return { x: 6, y: 56, w: 92, h: 40 };
-    if (n.key === 'device') return { x: 184, y: 38, w: 24, h: 34 };
+    const boxes = {
+      storyteller: { x: 6, y: 96, w: TAV_BAR_W - 8, h: 52 },
+      device: { x: 244, y: 90, w: 24, h: 34 },
+      cook: { x: TAV_HATCH.x, y: TAV_HATCH.top, w: TAV_HATCH.w, h: TAV_HATCH.sill - TAV_HATCH.top + 6 },
+      banker: { x: 540, y: 206, w: 56, h: 44 },
+      bard: { x: TAV_BARD.x - 12, y: TAV_BARD.y - 20, w: 26, h: 22 },
+      darts: { x: TAV_THROWER.x - 9, y: TAV_THROWER.y - 18, w: 18, h: 20 },
+      cards: { x: 466, y: 284, w: 52, h: 28 },
+      arm: { x: 514, y: 322, w: 48, h: 26 },
+    };
+    if (boxes[n.key]) return boxes[n.key];
     if (n.key === 'server') return { x: tavServer.x - 8, y: tavServer.y - 18, w: 16, h: 20 };
-    if (n.key[0] === 't' && n.key.length === 2) {
-      const t = TAV_TABLES[+n.key[1]];
-      return { x: t.x - 2, y: t.y - 22, w: PUB_W + 4, h: 32 };
-    }
-    return { x: 226, y: 92, w: 56, h: 44 };
+    const t = TAV_TABLES[+n.key[1]];
+    return { x: t.x - 2, y: t.y - 22, w: PUB_W + 4, h: 32 };
   }
 
   // The stage door's leaves, swinging open (o from 0 to 1) onto bright light that
@@ -8178,9 +8814,9 @@
   // stamp across it once it's beaten.
   function drawWantedPosters() {
     STAGES.forEach((st, i) => {
-      if (i >= 5) return;
-      const x = 210 + i * 10;
-      const y = 18 + (i % 2) * 2;
+      if (i >= 6) return;
+      const x = 422 + i * 11;
+      const y = 78 + (i % 2) * 2;
       ctx.fillStyle = PAL.k;
       ctx.fillRect(x - 1, y - 1, 11, 18);
       ctx.fillStyle = '#e8d8b0';
@@ -8201,45 +8837,38 @@
 
   function drawTavernRoom() {
     ctx.drawImage(tavBack, 0, 0);
-    // The wall lamps and the bar's lamp, flickering.
-    [...TAV_SCONCES, 93].forEach((lx, i) => {
-      const ly = i < TAV_SCONCES.length ? 22 : TAV_COUNTER_Y - 4;
-      const n = (Math.sin(roomClock * 13 + i * 2.1) + Math.sin(roomClock * 7.3 + i * 5)) / 2;
-      ctx.globalAlpha = 0.8 + 0.2 * n;
-      ctx.drawImage(hideGlow, lx - HIDE_GLOW_R, ly - HIDE_GLOW_R);
-      ctx.globalAlpha = 1;
-      if (i < TAV_SCONCES.length) {
-        ctx.fillStyle = PAL.k;
-        ctx.fillRect(lx - 3, 25, 7, 3);
-        ctx.fillRect(lx - 2, 18, 5, 8);
-        ctx.fillStyle = PAL.D;
-        ctx.fillRect(lx - 2, 26, 5, 1);
-      }
-      ctx.fillStyle = n < -0.4 ? PAL.o : PAL.y;
-      ctx.fillRect(lx - 1, ly - 3, 3, 5);
-      ctx.fillStyle = n > 0 ? PAL.w : PAL.y;
-      ctx.fillRect(lx, ly - (n > 0.5 ? 3 : 2), 1, 2);
-    });
+    drawKitchen();
+    drawLoft();
+    const lamps = tavLamps();
+    lamps.forEach((l, i) => drawTavLamp(l.x, l.y, tavFlicker(i), l.kind));
     drawWantedPosters();
     drawStageDoor();
     // The storyteller behind the bar, wiping a mug.
     const st = TAV_NPCS[0];
     const bob = Math.floor(roomClock * 1.5) % 2;
-    drawSprite(st.spr, st.x - 7, 78 - st.spr.height + bob, false);
+    drawSprite(st.spr, st.x - 7, TAV_COUNTER_Y + 4 - st.spr.height + bob, false);
     ctx.drawImage(tavFront, 0, 0);
     const wipe = Math.round(Math.sin(roomClock * 6) * 2);
     ctx.fillStyle = PAL.k;
-    ctx.fillRect(st.x + 4, 68, 5, 6);
+    ctx.fillRect(st.x + 4, TAV_COUNTER_Y - 6, 5, 6);
     ctx.fillStyle = PAL.w;
-    ctx.fillRect(st.x + 5, 69, 3, 4);
+    ctx.fillRect(st.x + 5, TAV_COUNTER_Y - 5, 3, 4);
     ctx.fillStyle = PAL.l;
-    ctx.fillRect(st.x + 4 + wipe, 70, 4, 2);
-    // Props and the hero, the lower ones in front.
+    ctx.fillRect(st.x + 4 + wipe, TAV_COUNTER_Y - 4, 4, 2);
+    // Props and people, the lower ones in front.
     const items = TAV_PROPS.filter((p) => p.img).map((p) => ({
       y: p.y + p.h,
       draw: () => {
         if (p.kind === 'pub') {
           drawPubTable(p);
+          return;
+        }
+        if (p.kind === 'cards') {
+          drawCardTable(p);
+          return;
+        }
+        if (p.kind === 'wrestle') {
+          drawWrestlers(p);
           return;
         }
         const t = propTop(p);
@@ -8256,7 +8885,19 @@
           drawSprite(bk.spr, bk.x - 7, t.y - 10 + bb, false);
         }
         ctx.drawImage(p.img, t.x, t.y);
-        if (p.kind === 'hearth') drawHideFire(t.x + 13, t.y + 38);
+        if (p.kind === 'booth') {
+          ctx.fillStyle = PAL.k; // the banker's candle
+          ctx.fillRect(t.x + 50, t.y - 3, 3, 4);
+          ctx.fillStyle = PAL.w;
+          ctx.fillRect(t.x + 51, t.y - 2, 1, 3);
+          drawCandleFlame(t.x + 51, t.y - 5);
+        }
+        if (p.kind === 'hearth') drawHideFire(t.x + 18, t.y + 51);
+        if (p.kind === 'stage') {
+          for (const x of [10, 36, 62, 88]) drawCandleFlame(t.x + x + 1, t.y + 27);
+          drawBard();
+        }
+        if (p.kind === 'darts') drawDarts();
         if (p.kind === 'device') {
           // The screen shows the picked stage, pulsing.
           ctx.fillStyle = blink() ? '#1e4a6a' : '#173a54';
@@ -8270,20 +8911,29 @@
     items.push({ y: walker.y, draw: drawWalker });
     items.push({ y: TAV_REGULAR.y, draw: drawRegular });
     items.push({ y: tavServer.y, draw: drawServer });
+    items.push({ y: TAV_THROWER.y, draw: drawThrower });
     items.sort((a, b) => a.y - b.y);
     for (const it of items) it.draw();
     drawRoomPet();
+    // The shade over it all, then what glows through it: the lamps, the hearth's
+    // light and its sparks, and the bard's notes.
+    if (!tavShade) tavShade = buildTavShade();
+    ctx.drawImage(tavShade, 0, 0);
+    lamps.forEach((l, i) => {
+      ctx.globalAlpha = 0.8 + 0.2 * tavFlicker(i);
+      ctx.drawImage(hideGlow, l.x - HIDE_GLOW_R, l.y - HIDE_GLOW_R);
+    });
+    const n = (Math.sin(roomClock * 11) + Math.sin(roomClock * 17.3) * 0.6) / 1.6;
+    ctx.globalAlpha = 0.8 + 0.2 * n;
+    ctx.drawImage(fireLight, 20 - FIRE_LIGHT_R + Math.round(n), 200 - FIRE_LIGHT_R);
+    ctx.globalAlpha = 1;
     for (const e of tavFx.embers) {
       ctx.globalAlpha = Math.min(1, (e.life / e.max) * 1.5);
       ctx.fillStyle = e.life / e.max > 0.5 ? PAL.y : PAL.o;
       ctx.fillRect(Math.round(e.x), Math.round(e.y), 1, 1);
     }
     ctx.globalAlpha = 1;
-    // The hearth's light, flickering, then shadow round the edges.
-    const n = (Math.sin(roomClock * 11) + Math.sin(roomClock * 17.3) * 0.6) / 1.6;
-    ctx.globalAlpha = 0.8 + 0.2 * n;
-    ctx.drawImage(fireLight, 16 - FIRE_LIGHT_R + Math.round(n), 128 - FIRE_LIGHT_R);
-    ctx.globalAlpha = 1;
+    for (const p of tavFx.notes) drawNote(Math.round(p.x), Math.round(p.y), Math.min(1, p.t * 4) * (1 - p.t / 1.8));
     drawViewShade();
   }
 
@@ -8292,7 +8942,7 @@
     drawChat();
     if (!xpPending() && pointsFree(xp) <= 0) return;
     const x = TAV_ARMORY_DOOR.x + TAV_ARMORY_DOOR.w + 6;
-    const y = 30;
+    const y = TAV_ARMORY_DOOR.top;
     ctx.fillStyle = PAL.k;
     ctx.fillRect(x - 1, y - 1, 8, 9);
     ctx.fillStyle = blink() ? PAL.y : PAL.o;
@@ -8356,15 +9006,16 @@
   }
 
   ROOMS.tavern = {
-    bounds: { left: 8, right: W - 8, top: TAV_TOP, bottom: TAV_BOTTOM },
+    size: TAV_SIZE,
+    bounds: { left: 8, right: TAV_SIZE.w - 8, top: TAV_TOP, bottom: TAV_BOTTOM },
     props: TAV_PROPS,
     npcs: TAV_NPCS,
     lines: TAV_LINES,
-    bubbleY: 43,
+    bubbleY: 92,
     doors: [
       { box: { x: TAV_ARMORY_DOOR.x + 2, y: 0, w: TAV_ARMORY_DOOR.w - 4, h: TAV_TOP + 2 }, go: () => fadeTo(() => enterArmory('door')) },
-      { box: { x: 302, y: 138, w: 20, h: 40 }, go: () => fadeTo(() => openHideout('tavern')) },
-      { box: { x: 148, y: TAV_BOTTOM - 2, w: 24, h: 10 }, go: () => fadeTo(() => { state = 'title'; }) },
+      { box: { x: 622, y: TAV_BANK_DOOR.y, w: 20, h: TAV_BANK_DOOR.h }, go: () => fadeTo(() => openHideout('tavern')) },
+      { box: { x: 308, y: TAV_BOTTOM - 2, w: 24, h: 10 }, go: () => fadeTo(() => { state = 'title'; }) },
     ],
     nearOf: tavernNear,
     npcBox: tavernBox,

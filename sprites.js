@@ -948,6 +948,10 @@ const PATRONS = {
   blue: HUNTER('B', 'b'),
   red: HUNTER('r', 'p'),
   purple: HUNTER('p', 'D'),
+  yellow: HUNTER('y', 'n'),
+  grey: HUNTER('l', 'd'),
+  brown: HUNTER('n', 'N'),
+  teal: HUNTER('v', 'G'),
   farmer: [
     '....kkkk....',
     '...kyyyyk...',
@@ -986,6 +990,68 @@ const PATRONS = {
   ],
 };
 const SEATED_LEGS = ['...kDDDDDDk.', '...kkkkkkDk.', '........kkk.'];
+// The tavern folk, 14x16 like the heroes and facing right: a 12-row body (two
+// frames, the second with the mouth open) over legs, standing (FOLK_LEGS: still and
+// two strides) or seated (FOLK_SEATED). Every body comes from one template: H is the
+// hair, A the hat, C the clothes and c their shade; a look picks them, a hat shape,
+// and a beard, an apron or a feather.
+const FOLK_HATS = {
+  none: ['.....kkkkk....', '....kHHHHHk...', '...kHHHHHHHk..'],
+  cap: ['.....kkkkk....', '....kAAAAAk...', '...kAAAAAAAkkk'],
+  hood: ['....kkkkkk....', '...kAAAAAAk...', '..kAAAAAAAAk..'],
+  wide: ['....kkkkkk....', '...kAAAAAAk...', '.kkAAAAAAAAkkk'],
+  chef: ['...kkkkkkk....', '...kwwwwwwk...', '...kkkkkkkkk..'],
+  bald: ['..............', '.....kkkkk....', '....kHHHHHk...'],
+};
+function folkBody(o) {
+  const hat = FOLK_HATS[o.hat || 'none'].slice();
+  if (o.feather) hat[0] = '.yy' + hat[0].slice(3);
+  const frame = (talk) => {
+    const rows = [
+      ...hat,
+      '...kHHssssssk.',
+      '...kHsskssksk.',
+      talk ? '...kHssssskSk.' : '...kHsssssSsk.',
+      '....kksSSSkk..',
+      '...kCCCCCCCk..',
+      '..kCCCCCCCCck.',
+      '..ksCCCCCCcsk.',
+      '...kCCCCCCck..',
+      '...kkkkkkkkk..',
+    ];
+    if (o.beard) {
+      rows[5] = talk ? '...kHsssHkHHk.' : '...kHsssHHHHk.';
+      rows[6] = '....kHHHHHHk..';
+    }
+    if (o.apron) {
+      rows[8] = '..kCCwwwwwwck.';
+      rows[9] = '..kswwwwwwwsk.';
+      rows[10] = '...kwwwwwwwk..';
+    }
+    const map = { H: o.H || 'N', A: o.A || o.H || 'N', C: o.C, c: o.c };
+    return rows.map((r) => r.replace(/[HACc]/g, (ch) => map[ch]));
+  };
+  return [frame(false), frame(true)];
+}
+const FOLK = {
+  bard: folkBody({ hat: 'wide', A: 'r', H: 'n', C: 'g', c: 'G', feather: true }),
+  cook: folkBody({ hat: 'chef', H: 'N', C: 'w', c: 'l', beard: true }),
+  darts: folkBody({ hat: 'cap', A: 'b', H: 'y', C: 'o', c: 'r' }),
+  cards1: folkBody({ hat: 'bald', H: 's', C: 'p', c: 'D', beard: true }),
+  cards2: folkBody({ hat: 'hood', A: 'd', C: 'd', c: 'D' }),
+  arm1: folkBody({ H: 'o', C: 'r', c: 'p', beard: true }),
+  arm2: folkBody({ H: 'D', C: 'B', c: 'b' }),
+  loft1: folkBody({ H: 'y', C: 'b', c: 'D', apron: true }),
+  loft2: folkBody({ hat: 'wide', A: 'N', H: 'l', C: 'n', c: 'N' }),
+  loft3: folkBody({ H: 'r', C: 'y', c: 'n' }),
+};
+const FOLK_LEGS = [
+  ['.....kDkkDk...', '.....kDkkDk...', '.....knnkknnk.', '.....kkkkkkkk.'],
+  ['....kDk..kDk..', '...kDk....kDk.', '...knnk...knnk', '...kkkk...kkkk'],
+  ['.....kDkkDk...', '......kDDk....', '.....knnnnk...', '.....kkkkkk...'],
+];
+const FOLK_SEATED = ['....kDDDDDDk..', '....kkkkkkDk..', '.........kkk..'];
+
 // The tavern's server, front-on, 12x12 (she walks on the hero's legs): red hair,
 // a white blouse and apron, a red skirt.
 const BARMAID = [
@@ -1096,6 +1162,9 @@ const SPR = {
   patrons: Object.fromEntries(Object.entries(PATRONS).map(([k, rows]) => [k, makeSprite(rows)])),
   seatedLegs: makeSprite(SEATED_LEGS),
   barmaid: makeSprite(BARMAID),
+  folk: Object.fromEntries(Object.entries(FOLK).map(([k, f]) => [k, f.map((rows) => makeSprite(rows))])),
+  folkLegs: FOLK_LEGS.map((rows) => makeSprite(rows)),
+  folkSeated: makeSprite(FOLK_SEATED),
   trophies: Object.fromEntries(Object.entries(TROPHIES).map(([k, rows]) => [k, makeSprite(rows)])),
   barrelHit: makeSprite(BARREL, PAL.w),
   gem: GEM.map((f) => makeSprite(f)),
