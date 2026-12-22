@@ -825,6 +825,71 @@ const TRAINER = [
   '.kNNNNkkNNNNk.',
   '.kkkkkkkkkkkk.',
 ];
+// The tavern's regulars, 12x10 bodies facing right like the hero's: hunters in
+// their own armour colours, and three locals (a farmer in a straw hat, an old
+// sailor and a hooded stranger with glowing eyes). They sit on SEATED_LEGS, or
+// stand on the hero's legs at the bar.
+const HUNTER = (a, sh) => PLAYER_BODY.map((r) => r.replace(/g/g, a).replace(/G/g, sh));
+const PATRONS = {
+  green: HUNTER('g', 'G'),
+  orange: HUNTER('o', 'r'),
+  blue: HUNTER('B', 'b'),
+  red: HUNTER('r', 'p'),
+  purple: HUNTER('p', 'D'),
+  farmer: [
+    '....kkkk....',
+    '...kyyyyk...',
+    '.kkkyyyykkk.',
+    'kyyyyyyyyyyk',
+    '.kkkkkkkkkk.',
+    '..ksssssksk.',
+    '..kssssssSk.',
+    '...kSSSSkk..',
+    '.kbbbbbbbbk.',
+    '.kbybbbbybk.',
+  ],
+  sailor: [
+    '...kkkkkk...',
+    '..kbbbbbbk..',
+    '..kbbwwbbk..',
+    '.kkkkkkkkkkk',
+    '..ksssssksk.',
+    '..kwssssssk.',
+    '..kwwwwwwwk.',
+    '...kwwwwwk..',
+    '.kbwbwbwbwk.',
+    '.kwbwbwbwbk.',
+  ],
+  stranger: [
+    '....kkkk....',
+    '...kppppk...',
+    '..kppppppk..',
+    '.kppkkkkkpk.',
+    '.kpkkkkykyk.',
+    '.kppkkkkkkk.',
+    '.kpppkkkkpk.',
+    '.kppppppppk.',
+    '.kpppppppppk',
+    '.kpppppppppk',
+  ],
+};
+const SEATED_LEGS = ['...kDDDDDDk.', '...kkkkkkDk.', '........kkk.'];
+// The tavern's server, front-on, 12x12 (she walks on the hero's legs): red hair,
+// a white blouse and apron, a red skirt.
+const BARMAID = [
+  '...kkkkkk...',
+  '..kooooook..',
+  '.koosssssok.',
+  '.koskssksok.',
+  '.kossssssok.',
+  '.kooSSSSook.',
+  '..kkwwwwkk..',
+  '.kswwwwwwsk.',
+  '.kkwwrrwwkk.',
+  '..kwwwwwwk..',
+  '..krrrrrrk..',
+  '..kkkkkkkk..',
+];
 // A dog asleep on the tavern's rug, 15x7, two frames: its tail thumps.
 const DOG = [
   [
@@ -916,6 +981,9 @@ const SPR = {
   banker: makeSprite(BANKER),
   dog: DOG.map((f) => makeSprite(f)),
   trainer: makeSprite(TRAINER),
+  patrons: Object.fromEntries(Object.entries(PATRONS).map(([k, rows]) => [k, makeSprite(rows)])),
+  seatedLegs: makeSprite(SEATED_LEGS),
+  barmaid: makeSprite(BARMAID),
   trophies: Object.fromEntries(Object.entries(TROPHIES).map(([k, rows]) => [k, makeSprite(rows)])),
   barrelHit: makeSprite(BARREL, PAL.w),
   gem: GEM.map((f) => makeSprite(f)),
