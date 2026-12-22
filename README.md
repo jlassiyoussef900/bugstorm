@@ -25,7 +25,7 @@ It is plain browser JavaScript drawn on a 2D canvas, with no dependencies and no
 - **Online:** [jlassiyoussef900.github.io/bugstorm/](https://jlassiyoussef900.github.io/bugstorm/). It always runs the latest version on `main`.
 - **Locally:** download or clone the repository and open `index.html` in a browser. It runs straight from the file system, so you don't need a server.
 
-Pick a stage in the lobby and press **PLAY**. The floor and the bugs chasing your hero across the lobby change to match the stage you pick. **CHARACTER** is where you pick your hero, equip your weapon and spend stat points, **SHOP** is where you buy new ones, and **SETTINGS** shows the controls and lets you change them and the volume.
+Pick a stage in the lobby and press **PLAY**. The floor and the bugs chasing your hero across the lobby change to match the stage you pick. **CHARACTER** is where you pick your hero, equip your weapon and spend stat points, **HIDEOUT** is where you buy new ones, and **SETTINGS** shows the controls and lets you change them and the volume.
 
 ## Controls
 
@@ -38,6 +38,7 @@ These are the default keys. Every keyboard action has two key slots that you can
 | Left click (hold) | Shoot |
 | Space / Shift / Right click | Skill (the Ranger's dash, the Grenadier's grenade, the Swordsman's sword wave) |
 | Q / E | Ultimate (the Ranger's lock-on, the Grenadier's big rocket, the Swordsman's shadow storm) |
+| F / Enter | Talk to a seller in the hideout |
 | P / Esc | Pause (resume or return to the lobby) |
 | M | Mute |
 
@@ -73,10 +74,10 @@ The game also pauses when the window loses focus.
   - **Broken glass**: every mug shatters into a patch of glinting shards that costs you a heart if you step in it. The glass blinks and is swept away after 9 seconds. A dash crosses it safely.
   - **Drops of strong drink** fall near you every 2.5 to 4.5 seconds, each marked by a wide blinking amber ring for about a second. If you're inside the ring when it lands, it splashes yellow drink all over your screen, which trickles down and fades over a couple of seconds, and you're **drunk** for 3.5 seconds: your movement keys (and your dash) go the opposite way, the screen swims with double vision, and stars spin round your head. Aiming and shooting still work as normal. Step out of the ring or dash through the drop to stay sober. Every drop also leaves a **puddle** of drink that lasts 5 seconds, shrinking as it dries: step in one and you get the same splash and the same 3.5 seconds of flipped controls.
 - **Barrels** drop into the arena at random spots during a run, one every 5 to 9 seconds, up to 4 at a time. You can't walk through them, but any weapon breaks them (3 hits with the blaster). A broken barrel drops a power-up orb (40%), a heal (25%, only while you're hurt; otherwise you get a power-up instead) or nothing (35%). Walk over an orb to collect it before it blinks out. Bugs don't drop orbs.
-- Bugs drop gold coins: small bugs sometimes, tough ones more often and more of them (the bug table below lists each one's drop), and bosses a big pile. Get close and coins fly to you. Your gold is kept between runs. It's shown in the top-right corner during a run and in the shop, where you spend it on weapons, and the game-over screen shows what you earned that run.
+- Bugs drop gold coins: small bugs sometimes, tough ones more often and more of them (the bug table below lists each one's drop), and bosses a big pile. Get close and coins fly to you. Your gold is kept between runs. It's shown in the top-right corner during a run and in the hideout, where you spend it on weapons and upgrades, and the game-over screen shows what you earned that run.
 - Every run earns experience (XP), and the further you get, the more you earn. Each wave you survive is worth more than the last, and later stages pay more per wave. Clearing a stage adds a bonus of 100 XP times the stage number, so clearing stage 2 is worth 200. You still keep the XP from a run you die in or leave from the pause menu.
 - Your level and XP bar are on the **CHARACTER** screen. After a run, a blinking **!** on the lobby's CHARACTER button means you have new XP or unspent stat points. Open it and the XP you earned fills into the bar, and **LEVEL UP!** flashes when you reach a new level. Level 2 takes 100 XP, and each level after that needs 50 more than the one before. The level cap starts at 10: once you reach it, XP stops counting until you promote your hero (see Leveling up).
-- Very rarely a bug drops a **gem** instead, with a chime and a cyan flash. Gems hover and twinkle on the floor and wait 20 s before vanishing. Grab them! They're a second, rare currency that buys **pets** in the shop. Each boss always drops a few. Your gems show under your gold during a run and in the shop, and the end-of-run screens show how many you found.
+- Very rarely a bug drops a **gem** instead, with a chime and a cyan flash. Gems hover and twinkle on the floor and wait 20 s before vanishing. Grab them! They're a second, rare currency that buys **pets** from the pet keeper in the hideout. Each boss always drops a few. Your gems show under your gold during a run and in the hideout, and the end-of-run screens show how many you found.
 - Your best score (shown when a run ends), gold, gems, XP, stat points, promotions, heroes, weapons and their upgrades, pets, keys and audio settings are saved in the browser.
 - When you die, choose **PLAY AGAIN** or go back to the **LOBBY**.
 
@@ -127,15 +128,21 @@ Level 20 is the highest. It gives 19 points, one short of maxing all four stats,
 
 ### Weapons
 
-You start with the Blaster. Spend your gold on more weapons in the **SHOP**, which you open from the lobby. Click a weapon to see its description and its damage, fire rate, range and crowd-control ratings, then press **BUY** (it's equipped straight away) or **EQUIP** for one you already own. Press **BACK** or Esc to leave.
+You start with the Blaster. Spend your gold in the **HIDEOUT**, an underground bunker you open from the lobby. Walk around it with the movement keys, step up to a seller's counter and press **F** (or Enter), or click the seller, to see what they have:
 
-Weapons start out weak, at 80% of the damage below and 83% of their fire rate. Each weapon you own can be **UPGRADED** 5 times with gold in the shop, for 50, 80, 120, 180 and 250 gold. Each upgrade adds 6% damage and makes it fire a little faster. A fully upgraded weapon (shown as **+5**) does 110% damage at 105% fire rate. Your hero's stats and pet stack on top. The shop shows a weapon's current damage and fire rate next to what the next upgrade gives, and its upgrades are saved.
+- The **Gunsmith** sells weapons for gold. Click a weapon to see its description and its damage, fire rate, range and crowd-control ratings, then press **BUY** (it's equipped straight away) or **EQUIP** for one you already own.
+- The **Tinkerer** upgrades the weapons you own (see below).
+- The **Pet keeper** sells pets for gems (see Pets).
 
-To change weapons, open **CHARACTER** from the lobby. It shows your hero holding the equipped weapon, along with your level, XP and abilities. Next to the hero, the **WEAPONS** tab is a grid of every weapon: click one you own to equip it, or click a locked one to jump to it in the shop. Hover over a weapon to compare its ratings. Your weapons and your choice are saved.
+Press **BACK** or Esc to step away from a seller, and climb the ladder in the corner (or press Esc) to go back to the lobby.
 
-| The weapon shop | The character screen |
+Weapons start out weak, at 80% of the damage below and 83% of their fire rate. Each weapon you own can be **UPGRADED** 5 times by the Tinkerer, for 50, 80, 120, 180 and 250 gold. Each upgrade adds 6% damage and makes it fire a little faster. A fully upgraded weapon (shown as **+5**) does 110% damage at 105% fire rate. Your hero's stats and pet stack on top. The Tinkerer shows a weapon's current damage and fire rate next to what the next upgrade gives, and its upgrades are saved.
+
+To change weapons, open **CHARACTER** from the lobby. It shows your hero holding the equipped weapon, along with your level, XP and abilities. Next to the hero, the **WEAPONS** tab is a grid of every weapon: click one you own to equip it, or click a locked one to jump to it at the Gunsmith. Hover over a weapon to compare its ratings. Your weapons and your choice are saved.
+
+| The hideout | The character screen |
 |---|---|
-| ![The weapon shop, with all eight weapons listed and the shotgun +2 picked and its upgrade shown](media/shop.png) | ![The character screen, with the hero holding the sword and the STATS tab open](media/character.png) |
+| ![The hideout: the Gunsmith, the Tinkerer and the Pet keeper behind their counters, and the hero walking up to them](media/shop.png) | ![The character screen, with the hero holding the sword and the STATS tab open](media/character.png) |
 
 | Weapon | Price | Damage (at 100%) | Fire rate | How it works |
 |---|---|---|---|---|
@@ -200,7 +207,7 @@ The Tavern has four bugs of its own:
 
 ### Pets
 
-Pets are bought with gems on the **PETS** tab of the shop. You can have one pet out at a time: it flies at your hero's shoulder during runs and shows next to them on the character screen. In the shop, **EQUIP** swaps pets and **UNEQUIP** sends yours home. Pets and your choice are saved.
+Pets are bought with gems from the **Pet keeper** in the hideout. You can have one pet out at a time: it flies at your hero's shoulder during runs and shows next to them on the character screen. At the keeper, **EQUIP** swaps pets and **UNEQUIP** sends yours home. Pets and your choice are saved.
 
 | Pet | Price | Effect |
 |---|---|---|
