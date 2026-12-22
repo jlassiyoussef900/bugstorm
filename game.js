@@ -154,19 +154,19 @@
   const WEAPONS = {
     blaster: {
       name: 'BLASTER', spr: SPR.gun, kind: 'bullet', cd: 0.15, dmg: 1, speed: 280, pellets: 1, cone: 0,
-      jitter: 0.06, life: 2, kb: 0.25, muzzle: 9, shake: 1, sfx: 'shoot', price: 0, mag: 16, reload: 0.7,
+      jitter: 0.06, life: 2, kb: 0.25, muzzle: 9, shake: 1, sfx: 'shoot', price: 0,
       stats: [1, 4, 5, 1], desc: ['YOUR TRUSTY STARTER GUN.', 'FAST AND ACCURATE AT ANY RANGE.'],
     },
     // Many weak, loose shots: a little more damage per second than the blaster,
     // but sprayed and shorter-ranged.
     smg: {
       name: 'SMG', spr: SPR.smg, kind: 'bullet', cd: 0.07, dmg: 0.5, speed: 300, pellets: 1, cone: 0,
-      jitter: 0.16, life: 0.9, kb: 0.12, muzzle: 11, shake: 1, sfx: 'smg', price: 100, mag: 30, reload: 0.9,
+      jitter: 0.16, life: 0.9, kb: 0.12, muzzle: 11, shake: 1, sfx: 'smg', price: 100,
       stats: [1, 5, 3, 2], desc: ['A HAIL OF LIGHT ROUNDS.', 'WEAK HITS - BUT SO MANY OF THEM.'],
     },
     shotgun: {
       name: 'SHOTGUN', spr: SPR.shotgun, kind: 'bullet', cd: 0.6, dmg: 1, speed: 260, pellets: 6, cone: 0.5,
-      jitter: 0.08, life: 0.3, kb: 0.2, muzzle: 12, shake: 3, sfx: 'shotgun', price: 120, mag: 6, reload: 0.9,
+      jitter: 0.08, life: 0.3, kb: 0.2, muzzle: 12, shake: 3, sfx: 'shotgun', price: 120,
       stats: [5, 2, 1, 3], desc: ['FANS 6 PELLETS IN A WIDE CONE.', 'SHORT RANGE - BRUTAL UP CLOSE.'],
     },
     // melee: hits every bug within `reach` across an `arc` (radians) in front,
@@ -178,26 +178,26 @@
     },
     launcher: {
       name: 'ROCKETS', spr: SPR.launcher, kind: 'rocket', cd: 0.85, dmg: 4, speed: 170, pellets: 1, cone: 0,
-      jitter: 0.02, life: 2, kb: 200, blast: 26, muzzle: 13, shake: 2, sfx: 'rocket', price: 250, mag: 3, reload: 1.1,
+      jitter: 0.02, life: 2, kb: 200, blast: 26, muzzle: 13, shake: 2, sfx: 'rocket', price: 250,
       stats: [4, 2, 4, 5], desc: ['EXPLODES ON IMPACT AND THROWS', 'BACK EVERYTHING NEARBY.'],
     },
     railgun: {
       name: 'RAILGUN', spr: SPR.railgun, kind: 'rail', cd: 0.7, dmg: 4, range: 320, pellets: 1, cone: 0,
-      jitter: 0, kb: 90, muzzle: 13, shake: 3, sfx: 'rail', price: 300, mag: 4, reload: 1,
+      jitter: 0, kb: 90, muzzle: 13, shake: 3, sfx: 'rail', price: 300,
       stats: [4, 2, 5, 3], desc: ['AN INSTANT BEAM THAT PIERCES', 'EVERY BUG IN A LINE.'],
     },
     // flame: puffs of fire (see sprayFlame) that pass through bugs and set them
     // alight: burn seconds, losing burnDmg every BURN_TICK. cone: random spread.
     flamer: {
       name: 'FLAMER', spr: SPR.flamer, kind: 'flame', cd: 0.05, dmg: 0.25, speed: 150, life: 0.4, pellets: 1, cone: 0.35,
-      jitter: 0, kb: 0.04, burn: 2.5, burnDmg: 0.5, muzzle: 14, shake: 0, sfx: 'flame', price: 350, heat: 3,
+      jitter: 0, kb: 0.04, burn: 2.5, burnDmg: 0.5, muzzle: 14, shake: 0, sfx: 'flame', price: 350,
       stats: [3, 5, 1, 5], desc: ['A ROARING CONE OF FIRE.', 'SETS EVERY BUG IT TOUCHES ALIGHT.'],
     },
     // Heavy rounds that pass through `pierce` bugs. spin: seconds of held fire to
     // reach full rate; the cooldown eases from cdSlow down to cd as it spins up.
     hmg: {
       name: 'HEAVY MG', spr: SPR.hmg, kind: 'bullet', cd: 0.13, cdSlow: 0.35, spin: 1, dmg: 1.2, speed: 300, pellets: 1, cone: 0,
-      jitter: 0.07, life: 1.2, kb: 0.55, pierce: 1, heavy: true, muzzle: 15, shake: 2, sfx: 'hmg', price: 400, mag: 40, reload: 1.4,
+      jitter: 0.07, life: 1.2, kb: 0.55, pierce: 1, heavy: true, muzzle: 15, shake: 2, sfx: 'hmg', price: 400,
       stats: [3, 4, 4, 3], desc: ['HEAVY ROUNDS PUNCH THROUGH BUGS.', 'SPINS UP AS YOU HOLD THE TRIGGER.'],
     },
   };
@@ -235,15 +235,6 @@
   const WEAPON_CD_STEP = 5;
   const UPGRADE_COSTS = [50, 80, 120, 180, 250];
   const UPGRADE_MAX = UPGRADE_COSTS.length;
-  // Magazines. A gun with `mag` fires that many shots, then reloads for `reload`
-  // seconds (times the COOLDOWNS stat). Each upgrade adds MAG_STEP of the base
-  // magazine, at least one round. The flamer has `heat` instead: seconds of fire
-  // before it overheats (MAG_STEP more per upgrade). Idle, it cools HEAT_COOL
-  // seconds' worth a second; an overheat locks it for OVERHEAT_TIME (times
-  // COOLDOWNS) while it cools right down. Lock-on fires for free.
-  const MAG_STEP = 0.1;
-  const HEAT_COOL = 0.6;
-  const OVERHEAT_TIME = 1.5;
   const BEAM_TIME = 0.15; // seconds a railgun beam stays visible
   const BOOM_TIME = 0.25; // seconds a rocket blast stays visible
   const SWING_TIME = 0.14; // seconds a sword swing takes to draw
@@ -468,7 +459,6 @@
   const mouse = { x: W / 2, y: H / 2, down: false, clicked: false };
   let dashQueued = false; // a dash key was pressed since the last update
   let ultQueued = false; // the same for the ultimate
-  let reloadQueued = false; // and for a reload
 
   // Rebindable keys. Each action has two slots, each a KeyboardEvent.code or null.
   // Escape (back, pause, cancel) and the mouse buttons are fixed.
@@ -479,7 +469,6 @@
     { key: 'right', name: 'MOVE RIGHT', def: ['KeyD', 'ArrowRight'] },
     { key: 'dash', name: 'SKILL', def: ['Space', 'ShiftLeft'] },
     { key: 'ult', name: 'ULTIMATE', def: ['KeyQ', 'KeyE'] },
-    { key: 'reload', name: 'RELOAD', def: ['KeyR', null] },
     { key: 'pause', name: 'PAUSE', def: ['KeyP', null] },
     { key: 'mute', name: 'MUTE', def: ['KeyM', null] },
   ];
@@ -556,7 +545,6 @@
     keys.add(e.code);
     if (bound('dash', e.code)) dashQueued = true;
     if (bound('ult', e.code)) ultQueued = true;
-    if (bound('reload', e.code)) reloadQueued = true;
     if (e.code === 'Escape' && state === 'shop') state = shopFrom;
     else if (e.code === 'Escape' && (state === 'character' || state === 'settings')) state = 'lobby';
     else if (bound('pause', e.code) || e.code === 'Escape') togglePause();
@@ -568,7 +556,6 @@
     keys.clear();
     dashQueued = false;
     ultQueued = false;
-    reloadQueued = false;
     mouse.down = false;
     if (state === 'play') state = 'pause';
   });
@@ -668,16 +655,6 @@
       tone('square', 500, 150, 0.04, 0.025);
     },
     hit: () => tone('square', 300, 120, 0.06, 0.05),
-    // Magazine out, then back in; the flamer's hiss as it overheats.
-    reload: () => tone('square', 320, 160, 0.05, 0.03),
-    reloaded: () => {
-      tone('square', 380, 380, 0.03, 0.03);
-      tone('square', 700, 700, 0.04, 0.03, 0.05);
-    },
-    overheat: () => {
-      tone('sawtooth', 1200, 300, 0.45, 0.035);
-      tone('triangle', 600, 150, 0.4, 0.03);
-    },
     kill: () => tone('sawtooth', 400, 50, 0.2, 0.07),
     hurt: () => tone('sawtooth', 220, 40, 0.35, 0.1),
     wave: () => {
@@ -2650,17 +2627,6 @@
     return WEAPONS[k].name + (upgrades[k] > 0 ? ' +' + upgrades[k] : '');
   }
 
-  // Shots in a weapon's magazine (0 for one without), and the flamer's seconds of
-  // fire before it overheats (0 for the rest).
-  function magSize(k, lv = upgrades[k]) {
-    const m = WEAPONS[k].mag;
-    return m ? m + lv * Math.max(1, Math.round(m * MAG_STEP)) : 0;
-  }
-  function heatCap(k, lv = upgrades[k]) {
-    const h = WEAPONS[k].heat;
-    return h ? Math.round(h * (1 + MAG_STEP * lv) * 10) / 10 : 0;
-  }
-
   // Spends gold on the next upgrade of an owned weapon. False if maxed or short.
   function upgradeWeapon(k) {
     const lv = upgrades[k];
@@ -2846,10 +2812,6 @@
       t: 0, moving: false, aim: 0,
       cd: 0, inv: 0, recoil: 0, flash: 0,
       spin: 0, // how far a spin-up weapon (the heavy MG) has spun up, 0 to 1
-      // Magazine: shots left, the full count, and the reload's time left and length.
-      ammo: magSize(weaponKey), magMax: magSize(weaponKey), reload: 0, reloadMax: (WEAPONS[weaponKey].reload || 0) * cdMul(),
-      // The flamer: seconds of fire built up, the cap, the overheat's time left and length, and the cooling rate.
-      heat: 0, heatMax: heatCap(weaponKey), overheat: 0, overheatMax: OVERHEAT_TIME * cdMul(), cool: HEAT_COOL / cdMul(),
       buffs: { rapid: 0, spread: 0, speed: 0 }, // seconds left on each
       weapon: weaponKey,
       dash: 0, dashCd: 0, dashX: 0, dashY: 0, ghostT: 0, // dash: time left, cooldown, direction
@@ -2880,7 +2842,6 @@
     pet = petKey ? { key: petKey, x: player.x - 12, y: player.y - 14, face: 1, t: 0, strike: null } : null;
     dashQueued = false;
     ultQueued = false;
-    reloadQueued = false;
     booms = [];
     bullets = [];
     flames = [];
@@ -3021,7 +2982,7 @@
     volDown: { label: '-', x: 14, y: 54, w: 13, h: 13, scale: 1 },
     volUp: { label: '+', x: 107, y: 54, w: 13, h: 13, scale: 1 },
     mute: { label: '', x: 14, y: 73, w: 106, h: 13, scale: 1 },
-    resetKeys: { label: 'RESET KEYS', x: 222, y: 158, w: 84, h: 12, scale: 1 },
+    resetKeys: { label: 'RESET KEYS', x: 222, y: 156, w: 84, h: 13, scale: 1 },
     menuBack: { label: '< BACK', x: 6, y: 5, w: 40, h: 13, scale: 1 },
     shopAction: { label: '', x: 172, y: 151, w: 100, h: 17, scale: 1 },
     shopEquip: { label: '', x: 138, y: 151, w: 62, h: 17, scale: 1 },
@@ -3157,43 +3118,6 @@
     return base * p.fireMul * (p.buffs.rapid > 0 ? RAPID_FACTOR : 1) * (p.ult > 0 ? ULT_FIRE : 1);
   }
 
-  // Starts reloading the magazine, unless the weapon has none, it is full or a
-  // reload is already running.
-  function startReload(p) {
-    if (!WEAPONS[p.weapon].mag || p.reload > 0 || p.ammo >= p.magMax) return;
-    p.reload = p.reloadMax;
-    sfx.reload();
-  }
-
-  // Counts down a reload, and heats or cools the flamer. trigger: fire is held.
-  function updateMagazine(p, w, trigger, dt) {
-    if (reloadQueued) startReload(p);
-    reloadQueued = false;
-    if (p.reload > 0) {
-      p.reload -= dt;
-      if (p.reload <= 0) {
-        p.reload = 0;
-        p.ammo = p.magMax;
-        sfx.reloaded();
-      }
-    }
-    if (!w.heat) return;
-    if (p.overheat > 0) {
-      // Locked: it cools all the way down over the overheat.
-      p.overheat = Math.max(0, p.overheat - dt);
-      p.heat = (p.heatMax * p.overheat) / p.overheatMax;
-    } else if (trigger && p.ult <= 0) {
-      p.heat += dt;
-      if (p.heat >= p.heatMax) {
-        p.heat = p.heatMax;
-        p.overheat = p.overheatMax;
-        sfx.overheat();
-      }
-    } else {
-      p.heat = Math.max(0, p.heat - p.cool * dt);
-    }
-  }
-
   function fire() {
     const p = player;
     const w = WEAPONS[p.weapon];
@@ -3240,7 +3164,6 @@
       });
     }
     p.cd = fireCd(w);
-    if (w.mag && p.ult <= 0 && --p.ammo <= 0) startReload(p); // lock-on fires for free
     p.recoil = 1;
     p.flash = 0.05;
     shake = Math.max(shake, w.shake);
@@ -4070,14 +3993,11 @@
     p.swing = Math.max(0, p.swing - dt);
     p.recoil = Math.max(0, p.recoil - dt * 12);
     const sw = WEAPONS[p.weapon];
-    const trigger = mouse.down || autoFire;
-    updateMagazine(p, sw, trigger, dt);
-    const firing = trigger && p.reload <= 0 && p.overheat <= 0; // not while reloading or overheated
     if (sw.spin) {
-      // Holding fire spins the barrel up; letting go (or reloading) winds it down twice as fast.
-      p.spin = firing ? Math.min(1, p.spin + dt / sw.spin) : Math.max(0, p.spin - (dt * 2) / sw.spin);
+      // Holding fire spins the barrel up; letting go winds it down twice as fast.
+      p.spin = mouse.down || autoFire ? Math.min(1, p.spin + dt / sw.spin) : Math.max(0, p.spin - (dt * 2) / sw.spin);
     }
-    if (firing && p.cd <= 0) fire();
+    if ((mouse.down || autoFire) && p.cd <= 0) fire();
   }
 
   function updateBullets(dt) {
@@ -5995,7 +5915,7 @@
       }
     }
     mouse.clicked = false;
-    if (state !== 'play') dashQueued = ultQueued = reloadQueued = false; // a press in a menu or the pause screen doesn't carry over
+    if (state !== 'play') dashQueued = ultQueued = false; // a press in a menu or the pause screen doesn't carry over
   }
 
   // Lobby stage picker: the floor behind the menu shows the picked stage's theme.
@@ -7232,46 +7152,7 @@
       drawAbility(27, H - 26, h.iconUlt, 1 - p.charge / p.ultNeed, actionKey('ult'), PAL.y);
       if (p.charge >= p.ultNeed && blink()) drawTextShadow(ctx, 'READY', 49, H - 15, PAL.y);
     }
-    const gauge = drawGauge(p);
-    if (muted) drawTextShadow(ctx, 'MUTED', W - 4, gauge ? H - 23 : H - 9, PAL.d, 1, 'right');
-  }
-
-  // Bottom right of the HUD: the rounds left (or the reload filling up), or the
-  // flamer's heat. False for the sword, which has neither.
-  function drawGauge(p) {
-    const w = WEAPONS[p.weapon];
-    if (!w.mag && !w.heat) return false;
-    let label, fill, color, bar;
-    if (w.heat) {
-      fill = p.heat / p.heatMax;
-      if (p.overheat > 0) {
-        label = blink() ? 'OVERHEAT' : '';
-        color = PAL.o;
-        bar = PAL.r;
-      } else {
-        label = 'HEAT';
-        color = fill > 0.7 ? PAL.o : PAL.l;
-        bar = fill > 0.7 ? PAL.o : PAL.y;
-      }
-    } else if (p.reload > 0) {
-      label = 'RELOAD';
-      fill = 1 - p.reload / p.reloadMax;
-      color = bar = PAL.y;
-    } else {
-      label = p.ammo + '/' + p.magMax;
-      fill = p.ammo / p.magMax;
-      const low = p.ammo <= p.magMax / 4;
-      color = low ? PAL.o : PAL.w;
-      bar = low ? PAL.o : PAL.l;
-    }
-    ctx.fillStyle = PAL.k;
-    ctx.fillRect(W - 44, H - 8, 40, 4);
-    ctx.fillStyle = PAL.D;
-    ctx.fillRect(W - 43, H - 7, 38, 2);
-    ctx.fillStyle = bar;
-    ctx.fillRect(W - 43, H - 7, Math.round(38 * Math.min(1, fill)), 2);
-    if (label) drawTextShadow(ctx, label, W - 4, H - 15, color, 1, 'right');
-    return true;
+    if (muted) drawTextShadow(ctx, 'MUTED', W - 4, H - 9, PAL.d, 1, 'right');
   }
 
   function dim(alpha) {
@@ -7564,12 +7445,6 @@
         ctx.fillRect(px + 23 + j * 7, 39, 5, 5);
       }
     }
-    if (w.mag || w.heat) {
-      const tag = w.mag ? 'MAG ' + magSize(k) : 'HEAT ' + heatCap(k).toFixed(1) + 'S';
-      const tw = textWidth(tag) + 6;
-      drawPanel(px + 171 - tw, 59, tw, 11, '#171a2a', PAL.D);
-      drawTextShadow(ctx, tag, px + 174 - tw, 62, PAL.l);
-    }
     drawTextShadow(ctx, weaponLabel(k), cx, 77, PAL.y, 2, 'center');
     drawTextShadow(ctx, w.desc[0], cx, 91, PAL.l, 1, 'center');
     drawTextShadow(ctx, w.desc[1], cx, 98, PAL.l, 1, 'center');
@@ -7809,7 +7684,7 @@
 
   // Settings: a key slot on the controls list (slot 0 or 1 of action i).
   function keySlot(i, slot) {
-    return { x: 206 + slot * 52, y: 41 + i * 12, w: 48, h: 11 };
+    return { x: 206 + slot * 52, y: 43 + i * 13, w: 48, h: 11 };
   }
 
   function updateSettings() {
@@ -7869,7 +7744,7 @@
     drawTextShadow(ctx, 'KEY 1', 230, 34, PAL.d, 1, 'center');
     drawTextShadow(ctx, 'KEY 2', 282, 34, PAL.d, 1, 'center');
     ACTIONS.forEach((a, i) => {
-      const y = 41 + i * 12;
+      const y = 43 + i * 13;
       drawTextShadow(ctx, a.name, 138, y + 3, PAL.l);
       for (const slot of [0, 1]) {
         const b = keySlot(i, slot);
@@ -7884,7 +7759,7 @@
       }
     });
     const hint = rebind ? 'PRESS A KEY - ESC CANCELS - DEL CLEARS' : 'CLICK A KEY TO CHANGE IT';
-    drawTextShadow(ctx, hint, 222, 150, rebind ? PAL.y : PAL.d, 1, 'center');
+    drawTextShadow(ctx, hint, 222, 148, rebind ? PAL.y : PAL.d, 1, 'center');
     drawButton(BTN.resetKeys);
   }
 
