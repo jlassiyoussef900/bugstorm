@@ -5968,6 +5968,42 @@
   // The equipped pet flying round the room. key: the pet it is (a change sends the
   // new one out from the room's petFrom spot).
   const roomPet = { key: null, x: 0, y: 0, t: 0, face: 1 };
+  // The view's top-left corner in a room bigger than the screen (a room's size,
+  // W x H when it has none). It eases after the hero and stops at the room's edges.
+  const roomCam = { x: 0, y: 0 };
+  const ROOM_CAM_EASE = 8;
+
+  function roomSize() {
+    return ROOMS[state].size || { w: W, h: H };
+  }
+
+  // Where the view wants to be: the hero in the middle, clamped to the room.
+  function roomCamAim() {
+    const z = roomSize();
+    return {
+      x: Math.max(0, Math.min(z.w - W, walker.x - W / 2)),
+      y: Math.max(0, Math.min(z.h - H, walker.y - 8 - H / 2)),
+    };
+  }
+
+  // Eases the view toward the hero (or jumps there, snap).
+  function updateRoomCam(dt, snap) {
+    const a = roomCamAim();
+    const k = snap ? 1 : 1 - Math.exp(-ROOM_CAM_EASE * dt);
+    roomCam.x += (a.x - roomCam.x) * k;
+    roomCam.y += (a.y - roomCam.y) * k;
+  }
+
+  // The stepped shadow round the screen's edges, over a room (in room coordinates,
+  // so at the view).
+  function drawViewShade() {
+    ctx.drawImage(hideShade, Math.round(roomCam.x), Math.round(roomCam.y));
+  }
+
+  // A box in room coordinates, as the screen sees it (for clicks).
+  function roomToScreen(b) {
+    return { x: b.x - Math.round(roomCam.x), y: b.y - Math.round(roomCam.y), w: b.w, h: b.h };
+  }
 
   // Puts the hero in room key at (x, y), facing right. near: an NPC to stand at
   // without being greeted (opened straight onto their panel).
@@ -5987,6 +6023,7 @@
     roomPet.x = x - 11;
     roomPet.y = y - 17;
     roomPet.face = 1;
+    updateRoomCam(0, true);
     if (r.enter) r.enter();
   }
 
@@ -6027,6 +6064,7 @@
       }
     }
     walker.near = r.nearOf();
+    updateRoomCam(dt);
     roomClock += dt;
     updateRoomPet(dt);
     // A new line each time the hero walks up to an NPC who has lines.
@@ -6035,7 +6073,7 @@
     greeted = s;
     if (bubble && (bubble.age += dt) >= BUBBLE_TIME) bubble = null;
     if (r.life) r.life(dt);
-    if (walker.near && pressed(r.npcBox(walker.near))) useNpc(walker.near);
+    if (walker.near && pressed(roomToScreen(r.npcBox(walker.near)))) useNpc(walker.near);
   }
 
   // An NPC says one of their lines (never the same twice running).
@@ -6087,17 +6125,24 @@
     ROOMS[state].panel.open(key, sel);
   }
 
+  // The room and what hangs in it (labels, the bubble, the prompt) are drawn in
+  // room coordinates, moved by the view; the panel and the HUD are on the screen.
   function drawRoom() {
     const r = ROOMS[state];
+    ctx.save();
+    ctx.translate(-Math.round(roomCam.x), -Math.round(roomCam.y));
     r.draw();
+    if (!roomPanel) {
+      if (r.drawLabels) r.drawLabels();
+      if (bubble) drawBubble(bubble);
+      if (walker.near) drawRoomPrompt();
+    }
+    ctx.restore();
     if (roomPanel) {
       dim(0.6);
       r.panel.draw();
       return;
     }
-    if (r.drawLabels) r.drawLabels();
-    if (bubble) drawBubble(bubble);
-    if (walker.near) drawRoomPrompt();
     if (r.drawHud) r.drawHud();
   }
 
@@ -6164,7 +6209,8 @@
     const verb = walker.near.verb || 'TALK';
     const kw = textWidth(key) + 6;
     const tw = kw + 4 + textWidth(verb);
-    const x = Math.round(Math.max(5, Math.min(W - 5 - tw, walker.x - tw / 2)));
+    const vx = Math.round(roomCam.x);
+    const x = Math.round(Math.max(vx + 5, Math.min(vx + W - 5 - tw, walker.x - tw / 2)));
     const y = Math.round(walker.y) + 9 - (blink() ? 0 : 1);
     drawPanel(x - 3, y - 3, tw + 6, 13, '#171a2a', PAL.D);
     drawPanel(x, y - 1, kw, 9, PAL.D, PAL.d);
@@ -6175,7 +6221,8 @@
   // A speech bubble over a seller's head, typing its line out, then fading.
   function drawBubble(b, life = BUBBLE_TIME) {
     const w = textWidth(b.text) + 8;
-    const x = Math.round(Math.max(2, Math.min(W - 2 - w, b.s.x - w / 2)));
+    const vx = Math.round(roomCam.x);
+    const x = Math.round(Math.max(vx + 2, Math.min(vx + W - 2 - w, b.s.x - w / 2)));
     const y = b.s.bubbleY !== undefined ? b.s.bubbleY : ROOMS[state].bubbleY;
     const tx = b.s.x; // the tail points down at the seller
     ctx.globalAlpha = Math.min(1, (life - b.age) / 0.3);
@@ -6762,7 +6809,7 @@
     ctx.globalAlpha = 0.85 + 0.15 * n;
     ctx.drawImage(fireLight, HIDE_FIRE.x - FIRE_LIGHT_R + Math.round(n), HIDE_FIRE.y - FIRE_LIGHT_R);
     ctx.globalAlpha = 1;
-    ctx.drawImage(hideShade, 0, 0);
+    drawViewShade();
   }
 
   // Tongues of fire over the logs: (x, y) is the middle of the fire's base.
@@ -8237,7 +8284,7 @@
     ctx.globalAlpha = 0.8 + 0.2 * n;
     ctx.drawImage(fireLight, 16 - FIRE_LIGHT_R + Math.round(n), 128 - FIRE_LIGHT_R);
     ctx.globalAlpha = 1;
-    ctx.drawImage(hideShade, 0, 0);
+    drawViewShade();
   }
 
   // Over the armory door, a blinking ! while there's XP to show or points to spend.
@@ -8698,7 +8745,7 @@
     items.sort((a, b) => a.y - b.y);
     for (const it of items) it.draw();
     drawRoomPet();
-    ctx.drawImage(hideShade, 0, 0);
+    drawViewShade();
   }
 
   // A blinking ! over the trainer while there's XP to show or points to spend.
