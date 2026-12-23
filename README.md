@@ -158,18 +158,20 @@ Weapons start out weak, at 80% of the damage below and 83% of their fire rate. E
 
 ### The armory
 
-Through the tavern's **ARMORY** door is a stone room where you change your loadout. Walk up to a station and press **F** (or click it):
+Through the tavern's **ARMORY** door is a torch-lit stone hall, bigger than the screen, where you change your loadout. Walk up to a station along the back wall and press **F** (or click it):
 
 - **The weapon rack** holds every weapon you own except the one in your hands. Its panel is a grid of every weapon: click one you own to equip it, or click a locked one to jump to it at the Gunsmith (closing the Gunsmith's panel brings you back to the rack). Hover over a weapon to compare its ratings.
 - **The mirror** shows your reflection as you walk past. Use it to switch heroes or buy new ones (see Heroes).
 - **The pet perches** are where the pets you own doze while you're out. Click a pet to take it along, or click the one with you to leave it home.
 - **The Trainer** stands by his straw dummy, jabbing it now and then. Talk to him to watch new XP fill in, spend stat points and promote your hero (see Leveling up). He calls you over when you come in with something to show him.
 
-Every panel shows your hero with the equipped weapon and pet, your level and XP, and your abilities. Your choices are saved. Walk out through the door at the bottom (or press Esc) to go back to the tavern.
+Every panel shows your hero with the equipped weapon and pet, your level and XP, and your abilities. Your choices are saved.
+
+The rest of the hall is busy with other hunters: a marksman fires at targets down the **shooting range** behind its fence, two hunters spar with wooden swords in the **roped ring**, the **Captain** leans over a map of the stages on his war table, and a hunter rests on a bench. Talk to them with **F**. Braziers and torches light the room. Walk out through the door at the bottom (or press Esc) to go back to the tavern.
 
 | The hideout | The armory |
 |---|---|
-| ![The hideout: string lights, the three sellers behind their bannered counters with the Tinkerer greeting the hero, a crackling fire pit, and a rug with an armchair and a table of steaming mugs](media/shop.png) | ![The armory: the weapon rack, the mirror, pets dozing on their perches, and the Trainer by his dummy calling the hero over](media/character.png) |
+| ![The hideout: string lights, the three sellers behind their bannered counters with the Tinkerer greeting the hero, a crackling fire pit, and a rug with an armchair and a table of steaming mugs](media/shop.png) | ![The armory: the mirror and pets dozing on their perches along the stone wall, the Trainer by his dummy calling the hero over, a marksman on the shooting range, the Captain at his war table and a hunter resting on a bench](media/character.png) |
 
 | Weapon | Price | Damage (at 100%) | Fire rate | How it works |
 |---|---|---|---|---|

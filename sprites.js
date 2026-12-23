@@ -983,6 +983,11 @@ const FOLK = {
   loft1: folkBody({ H: 'y', C: 'b', c: 'D', apron: true }),
   loft2: folkBody({ hat: 'wide', A: 'N', H: 'l', C: 'n', c: 'N' }),
   loft3: folkBody({ H: 'r', C: 'y', c: 'n' }),
+  // The armory: the captain at his war table, the marksman on the range and the two sparrers.
+  captain: folkBody({ hat: 'cap', A: 'r', H: 'l', E: 'l', beard: true, C: 'r', c: 'p' }),
+  shooter: folkBody({ hat: 'hood', A: 'n', C: 'n', c: 'N', visor: true }),
+  spar1: folkBody({ H: 'N', C: 'w', c: 'l' }),
+  spar2: folkBody({ hat: 'bald', H: 's', C: 'b', c: 'D' }),
 };
 // The regulars at the tables (and the hunter at the bar): bug hunters in helmets
 // with visors, in their own armour colours, and the locals: a farmer in a straw hat,

@@ -8681,13 +8681,14 @@
     ];
   }
 
-  function buildTavShade() {
+  // A room-sized shade (size { w, h }) lit by lights ({ x, y, r }), shared by the
+  // tavern and the armory.
+  function buildRoomShade(size, lights) {
     const c = document.createElement('canvas');
-    c.width = TAV_SIZE.w;
-    c.height = TAV_SIZE.h;
+    c.width = size.w;
+    c.height = size.h;
     const g = c.getContext('2d');
     const img = g.createImageData(c.width, c.height);
-    const lights = tavLights();
     for (let y = 0; y < c.height; y++) {
       for (let x = 0; x < c.width; x++) {
         let b = 0;
@@ -8923,7 +8924,7 @@
     drawRoomPet();
     // The shade over it all, then what glows through it: the lamps, the hearth's
     // light and its sparks, and the bard's notes.
-    if (!tavShade) tavShade = buildTavShade();
+    if (!tavShade) tavShade = buildRoomShade(TAV_SIZE, tavLights());
     ctx.drawImage(tavShade, 0, 0);
     lamps.forEach((l, i) => {
       ctx.globalAlpha = 0.8 + 0.2 * tavFlicker(i);
@@ -9048,73 +9049,109 @@
   };
 
   // -------------------------------------------------------------- armory
-  // Behind the tavern's armory door: a stone room where the hero walks up to a
-  // station to change his loadout. The weapon rack equips weapons, the mirror picks
-  // the hero, the perches hold the pets, and the trainer (by his straw dummy) spends
-  // stat points, fills in new XP and promotes. Each opens the loadout panel on its
-  // own view (charTab). The door at the bottom leads back to the tavern.
-  const ARM_WALL = 60;
-  const ARM_TOP = 68;
-  const ARM_BOTTOM = 174;
+  // Behind the tavern's armory door: a torch-lit stone hall, bigger than the screen,
+  // where the hero walks up to a station to change his loadout. The weapon rack equips
+  // weapons, the mirror picks the hero, the perches hold the pets, and the trainer (by
+  // his straw dummy) spends stat points, fills in new XP and promotes. Each opens the
+  // loadout panel on its own view (charTab). Round them: a shooting range with a
+  // hunter firing at targets, a roped ring where two hunters spar, and the captain at
+  // his war table, who talk but open nothing. The door at the bottom leads back.
+  const ARM_SIZE = { w: 480, h: 270 };
+  const ARM_WALL = 84;
+  const ARM_TOP = 92;
+  const ARM_BOTTOM = 262;
   const ARM_STARTS = {
-    door: { x: 160, y: 160, face: 1 },
-    rack: { x: 56, y: 96, face: -1 }, // back from the gunsmith
+    door: { x: 240, y: 250, face: 1 },
+    rack: { x: 62, y: 112, face: -1 }, // back from the gunsmith
   };
   const ARM_STATIONS = [
-    { key: 'rack', name: 'WEAPON RACK', job: 'EQUIP A WEAPON', x: 56, color: PAL.o, verb: 'WEAPONS', tab: 'weapons' },
-    { key: 'mirror', name: 'MIRROR', job: 'PICK YOUR HERO', x: 133, color: PAL.v, verb: 'HEROES', tab: 'heroes' },
-    { key: 'perches', name: 'PET PERCHES', job: 'TAKE A PET ALONG', x: 208, color: PAL.y, verb: 'PETS', tab: 'pets' },
-    { key: 'trainer', name: 'TRAINER', job: 'STATS AND PROMOTION', x: 263, spr: SPR.trainer, color: PAL.r, verb: 'TRAIN', tab: 'stats', bubbleY: 44 },
+    { key: 'rack', name: 'WEAPON RACK', job: 'EQUIP A WEAPON', x: 62, color: PAL.o, verb: 'WEAPONS', tab: 'weapons' },
+    { key: 'mirror', name: 'MIRROR', job: 'PICK YOUR HERO', x: 146, color: PAL.v, verb: 'HEROES', tab: 'heroes' },
+    { key: 'perches', name: 'PET PERCHES', job: 'TAKE A PET ALONG', x: 228, color: PAL.y, verb: 'PETS', tab: 'pets' },
+    { key: 'trainer', name: 'TRAINER', job: 'STATS AND PROMOTION', x: 300, spr: SPR.trainer, color: PAL.r, verb: 'TRAIN', tab: 'stats', bubbleY: 74 },
+  ];
+  // The people who only talk: the captain, the hunter on the range and the sparrers.
+  const ARM_FOLK = [
+    { key: 'captain', name: 'CAPTAIN', x: 228, color: PAL.r, bubbleY: 126 },
+    { key: 'range', name: 'MARKSMAN', x: 390, color: PAL.o, bubbleY: 88 },
+    { key: 'ring', name: 'SPARRERS', x: 70, color: PAL.b, bubbleY: 178 },
   ];
   const ARM_LINES = {
     trainer: ['DROP AND GIVE ME TWENTY.', 'AGAIN. FASTER.', 'PAIN IS A GOOD TEACHER.', 'THE DUMMY NEVER COMPLAINS.', 'STAND UP STRAIGHT.'],
+    captain: ['THE HIVE LIES NORTH.', 'MIND THE TIDES ON THE BEACH.', 'EVERY BUG HAS A WEAK SPOT.', 'PLAN FIRST. SHOOT SECOND.', 'THIS MAP IS OLDER THAN ME.'],
+    range: ['BREATHE. SQUEEZE. BANG.', 'DEAD CENTRE. AGAIN.', 'TARGETS NEVER BITE BACK.', 'EYES ON THE LANE.'],
+    ring: ['GUARD UP!', 'TOO SLOW!', 'HA! MISSED ME.', 'BEST OF THREE.', 'WATCH YOUR FEET!'],
   };
-  const ARM_RACK = { x: 14, y: 8, cols: 4 }; // weapon slots: 20 wide, 16 high
-  const ARM_PERCHES = [182, 198, 214, 230]; // x of each perch bar, at y 40
+  const ARM_RACK = { x: 22, y: 24, cols: 4 }; // weapon slots: 20 wide, 16 high
+  const ARM_PERCHES = [204, 220, 236, 252]; // x of each perch bar, at y 56
+  const ARM_MIRROR = { x: 146, glass: { x: 136, y: 29, w: 20, h: 51 } };
+  const ARM_TARGET = { x: 338, y: 46 }; // the target on the wall by the dummy
   const ARM_PROPS = [
-    { kind: 'trainer', x: 256, y: 81, w: 14, h: 6 },
-    { kind: 'dummy', x: 282, y: 80, w: 12, h: 6 },
-    { kind: 'armor', x: 16, y: 124, w: 16, h: 6 },
-    { kind: 'barrel', x: 40, y: 152, w: 16, h: 8 },
-    { kind: 'bench', x: 104, y: 136, w: 44, h: 6 },
-    { kind: 'shields', x: 270, y: 150, w: 34, h: 8 },
-    { kind: 'wheel', x: 196, y: 134, w: 22, h: 6 },
+    { kind: 'trainer', x: 293, y: 102, w: 14, h: 6 },
+    { kind: 'dummy', x: 322, y: 101, w: 12, h: 6 },
+    { kind: 'range', x: 368, y: 88, w: 112, h: 40 },
+    { kind: 'ring', x: 18, y: 166, w: 104, h: 66 },
+    { kind: 'war', x: 196, y: 158, w: 64, h: 14 },
+    { kind: 'bench', x: 330, y: 146, w: 44, h: 6 },
+    { kind: 'brazier', x: 146, y: 190, w: 10, h: 5 },
+    { kind: 'brazier', x: 378, y: 206, w: 10, h: 5 },
+    { kind: 'armor', x: 204, y: 246, w: 16, h: 6 },
+    { kind: 'armor', x: 260, y: 246, w: 16, h: 6 },
+    { kind: 'barrel', x: 150, y: 238, w: 16, h: 8 },
+    { kind: 'shields', x: 420, y: 240, w: 34, h: 8 },
+    { kind: 'wheel', x: 404, y: 172, w: 22, h: 6 },
+    { kind: 'crates', x: 442, y: 198, w: 30, h: 12 },
   ];
-  const ARM_TORCHES = [108, 160, 252];
+  const ARM_TORCHES = [116, 274, 360]; // x of each wall torch; its holder's top at y 40
+  const ARM_RANGE = { shooter: { x: 390, y: 114 }, targets: [{ x: 446, y: 106 }, { x: 466, y: 118 }], lamp: { x: 424, y: 64 } };
+  const RANGE_GAP = 1.7; // a shot this often
+  const RANGE_FLIGHT = 0.1;
+  const ARM_RING = { y: 204, a: 56, b: 84, lamp: { x: 21, y: 152 } }; // the fighters' feet and their x apart
+  const RING_GAP = 1.4; // a clash this often
+  let armFx = { shot: -1, clash: -1, sparks: [], embers: [] };
+  let armShade = null;
   const armBack = document.createElement('canvas');
   (function buildArmory() {
-    armBack.width = W;
-    armBack.height = H;
+    armBack.width = ARM_SIZE.w;
+    armBack.height = ARM_SIZE.h;
     const g = armBack.getContext('2d');
+    const RW = ARM_SIZE.w;
+    const RH = ARM_SIZE.h;
     const box = (x, y, w, h, c) => {
       g.fillStyle = c;
       g.fillRect(x, y, w, h);
     };
     // Flagstones, staggered, with cracks.
-    box(0, ARM_WALL, W, H - ARM_WALL, '#2e3242');
-    for (let y = ARM_WALL, row = 0; y < H; y += 12, row++) {
-      for (let x = -((row % 2) * 9); x < W; x += 18) {
+    box(0, ARM_WALL, RW, RH - ARM_WALL, '#2e3242');
+    for (let y = ARM_WALL, row = 0; y < RH; y += 12, row++) {
+      for (let x = -((row % 2) * 9); x < RW; x += 18) {
         const c = ['#3a3f52', '#363b4d', '#40465a'][Math.floor(Math.random() * 3)];
         box(x + 1, y + 1, 17, 11, c);
         box(x + 1, y + 1, 17, 1, '#4a5066');
         if (Math.random() < 0.2) for (let i = 0, cx = x + 4 + Math.floor(Math.random() * 10), cy = y + 3; i < 5; i++) box(cx + (i % 2), cy + i, 1, 1, '#2a2e3e');
+        if (Math.random() < 0.06) box(x + 3 + Math.floor(Math.random() * 12), y + 9, 3, 1, '#4a5a32'); // moss in a seam
       }
     }
     // The wall: stone blocks, a beam along the top, a skirting of darker stone.
-    box(0, 0, W, ARM_WALL, '#2e3242');
+    box(0, 0, RW, ARM_WALL, '#2e3242');
     for (let y = 4, row = 0; y < ARM_WALL; y += 8, row++) {
-      for (let x = -((row % 2) * 10); x < W; x += 20) {
+      for (let x = -((row % 2) * 10); x < RW; x += 20) {
         box(x + 1, y + 1, 19, 7, ['#4a5066', '#454b60', '#50566c'][Math.floor(Math.random() * 3)]);
         box(x + 1, y + 1, 19, 1, '#5a6078');
+        if (Math.random() < 0.08) box(x + 4 + Math.floor(Math.random() * 12), y + 4, 2, 2, '#3a3f52');
       }
     }
-    box(0, 0, W, 5, PAL.k);
-    box(0, 0, W, 4, PAL.N);
-    box(0, 0, W, 1, PAL.n);
-    box(0, ARM_WALL - 6, W, 6, '#262a38');
-    box(0, ARM_WALL - 6, W, 1, '#3a3f52');
-    box(0, ARM_WALL, W, 2, 'rgba(0,0,0,0.4)');
-    box(0, ARM_WALL + 2, W, 2, 'rgba(0,0,0,0.2)');
+    box(0, 0, RW, 5, PAL.k);
+    box(0, 0, RW, 4, PAL.N);
+    box(0, 0, RW, 1, PAL.n);
+    for (let x = 60; x < RW; x += 96) box(x, 0, 6, ARM_WALL - 6, '#262a38'); // pillars
+    for (let x = 60; x < RW; x += 96) box(x + 1, 0, 1, ARM_WALL - 6, '#3a3f52');
+    box(0, ARM_WALL - 6, RW, 6, '#262a38');
+    box(0, ARM_WALL - 6, RW, 1, '#3a3f52');
+    box(0, ARM_WALL, RW, 2, 'rgba(0,0,0,0.4)');
+    box(0, ARM_WALL + 2, RW, 2, 'rgba(0,0,0,0.2)');
+    box(0, ARM_WALL, 4, RH - ARM_WALL, 'rgba(0,0,0,0.3)'); // the side walls' shadow
+    box(RW - 4, ARM_WALL, 4, RH - ARM_WALL, 'rgba(0,0,0,0.3)');
     // The weapon rack: a frame of boards with two pegs per slot (the weapons are live).
     const r = ARM_RACK;
     box(r.x - 2, r.y - 2, r.cols * 20 + 4, 40, PAL.k);
@@ -9127,67 +9164,112 @@
         box(r.x + c * 20 + 14, r.y + 7 + row * 18, 2, 2, PAL.l);
       }
     }
+    box(r.x + 22, r.y - 12, 40, 9, PAL.k); // its sign
+    box(r.x + 23, r.y - 11, 38, 7, PAL.N);
+    drawText(g, 'ARMS', r.x + 42, r.y - 10, PAL.o, 1, 'center');
     // The mirror: a tall glass in a gold frame, on feet.
-    box(119, 9, 28, 51, PAL.k);
-    box(120, 10, 26, 49, PAL.o);
-    box(121, 11, 24, 47, PAL.y);
-    box(122, 12, 22, 45, PAL.k);
-    box(123, 13, 20, 43, '#2a3a55');
-    box(124, 14, 1, 10, '#4a6a8a');
-    box(126, 14, 1, 5, '#4a6a8a');
-    box(117, 58, 6, 3, PAL.k);
-    box(143, 58, 6, 3, PAL.k);
-    box(129, 5, 8, 5, PAL.k); // a little crest on top
-    box(130, 6, 6, 3, PAL.y);
+    const m = ARM_MIRROR.glass;
+    box(m.x - 4, m.y - 4, m.w + 8, m.h + 8, PAL.k);
+    box(m.x - 3, m.y - 3, m.w + 6, m.h + 6, PAL.o);
+    box(m.x - 2, m.y - 2, m.w + 4, m.h + 4, PAL.y);
+    box(m.x - 1, m.y - 1, m.w + 2, m.h + 2, PAL.k);
+    box(m.x, m.y, m.w, m.h, '#2a3a55');
+    box(m.x + 1, m.y + 1, 1, 10, '#4a6a8a');
+    box(m.x + 3, m.y + 1, 1, 5, '#4a6a8a');
+    box(m.x - 6, m.y + m.h + 2, 6, 3, PAL.k);
+    box(m.x + m.w, m.y + m.h + 2, 6, 3, PAL.k);
+    box(ARM_MIRROR.x - 4, m.y - 8, 8, 5, PAL.k); // a little crest on top
+    box(ARM_MIRROR.x - 3, m.y - 7, 6, 3, PAL.y);
+    // The banner: a long red cloth with a gold chevron.
+    box(168, 18, 18, 44, PAL.k);
+    box(169, 19, 16, 41, PAL.r);
+    box(169, 19, 16, 2, PAL.p);
+    for (let i = 0; i < 10; i++) {
+      box(171 + i, 30 + i, 1, 1, PAL.y);
+      box(182 - i, 30 + i, 1, 1, PAL.y);
+    }
+    box(169, 60, 4, 4, PAL.r);
+    box(176, 60, 3, 5, PAL.r);
+    box(181, 60, 4, 4, PAL.r);
+    box(166, 17, 22, 2, PAL.n); // its pole
     // The perches: a branch along the wall with a bar hanging for each pet.
-    box(174, 22, 68, 4, PAL.k);
-    box(175, 23, 66, 2, PAL.n);
-    box(175, 23, 66, 1, '#9a7350');
+    box(194, 38, 68, 4, PAL.k);
+    box(195, 39, 66, 2, PAL.n);
+    box(195, 39, 66, 1, '#9a7350');
+    box(200, 36, 3, 2, PAL.G); // a few leaves on it
+    box(244, 36, 3, 2, PAL.g);
     for (const px of ARM_PERCHES) {
-      box(px - 4, 25, 1, 15, PAL.D);
-      box(px + 4, 25, 1, 15, PAL.D);
-      box(px - 5, 40, 11, 2, PAL.k);
-      box(px - 4, 40, 9, 1, PAL.n);
-      box(px - 3, 48, 7, 2, '#c8a06a'); // a seed tray below
-      box(px - 3, 47, 7, 1, PAL.k);
+      box(px - 4, 41, 1, 15, PAL.D);
+      box(px + 4, 41, 1, 15, PAL.D);
+      box(px - 5, 56, 11, 2, PAL.k);
+      box(px - 4, 56, 9, 1, PAL.n);
+      box(px - 3, 64, 7, 2, '#c8a06a'); // a seed tray below
+      box(px - 3, 63, 7, 1, PAL.k);
     }
     // A target on the wall by the trainer, with two arrows in it.
+    const tg = ARM_TARGET;
     for (let ring = 0; ring < 4; ring++) {
       const rr = 13 - ring * 3;
       for (let dy = -rr; dy <= rr; dy++) {
         const hw = Math.floor(Math.sqrt(rr * rr - dy * dy));
-        box(286 - hw, 28 + dy, hw * 2 + 1, 1, ring === 0 ? PAL.k : ring % 2 ? PAL.w : PAL.r);
+        box(tg.x - hw, tg.y + dy, hw * 2 + 1, 1, ring === 0 ? PAL.k : ring % 2 ? PAL.w : PAL.r);
       }
     }
-    for (const [ax, ay] of [[284, 26], [290, 31]]) {
+    for (const [ax, ay] of [[tg.x - 2, tg.y - 2], [tg.x + 4, tg.y + 3]]) {
       for (let i = 0; i < 7; i++) box(ax - i, ay - Math.floor(i / 2), 1, 1, PAL.n);
       box(ax - 8, ay - 5, 2, 2, PAL.w);
     }
-    // A long banner in the middle of the wall, and a sign over the target.
-    box(152, 8, 16, 36, PAL.k);
-    box(153, 9, 14, 33, PAL.r);
-    box(153, 9, 14, 2, PAL.p);
-    for (let i = 0; i < 9; i++) {
-      box(155 + i, 18 + i, 1, 1, PAL.y);
-      box(164 - i, 18 + i, 1, 1, PAL.y);
+    // The training mat, worn, under the trainer and his dummy.
+    box(282, 90, 72, 32, '#3b4a2a');
+    box(283, 91, 70, 30, '#4a5a32');
+    for (let x = 286; x < 352; x += 8) box(x, 91, 1, 30, '#3b4a2a');
+    // The range: a plank backstop on the wall, a sandy lane, hay bales at the far end.
+    box(368, 14, RW - 368, ARM_WALL - 14, PAL.k);
+    for (let x = 369; x < RW; x += 9) {
+      box(x, 15, 8, ARM_WALL - 15, ['#5e4028', '#694a30', '#563a24'][Math.floor(Math.random() * 3)]);
+      box(x, 15, 1, ARM_WALL - 15, '#7a5a3e');
+      box(x + 3, 30 + Math.floor(Math.random() * 30), 1, 1, PAL.k); // bullet holes
+      box(x + 5, 20 + Math.floor(Math.random() * 40), 1, 1, PAL.k);
     }
-    box(153, 42, 3, 3, PAL.r);
-    box(160, 42, 3, 4, PAL.r);
-    box(164, 42, 3, 3, PAL.r);
-    // The way back to the tavern: a lit gap and a mat at the bottom.
-    box(146, 175, 28, 5, '#1a1c2c');
-    box(148, 176, 24, 4, 'rgba(255,220,150,0.35)');
-    box(148, 166, 24, 9, '#5a2a24');
-    for (let x = 150; x < 172; x += 3) box(x, 167, 1, 7, '#7a3a30');
-    // A worn training mat under the dummy.
-    box(248, 90, 58, 26, '#3b4a2a');
-    box(249, 91, 56, 24, '#4a5a32');
-    for (let x = 252; x < 304; x += 8) box(x, 91, 1, 24, '#3b4a2a');
+    box(368, 14, RW - 368, 2, PAL.N);
+    box(404, 3, 44, 10, PAL.k);
+    box(405, 4, 42, 8, PAL.N);
+    drawText(g, 'RANGE', 426, 6, PAL.o, 1, 'center');
+    box(368, ARM_WALL, RW - 368, 40, '#6a5638');
+    for (let i = 0; i < 160; i++) box(370 + Math.floor(Math.random() * (RW - 372)), ARM_WALL + Math.floor(Math.random() * 40), 1, 1, Math.random() < 0.5 ? '#7e6844' : '#5a4830');
+    for (const [x, y] of [[452, 70], [466, 70], [459, 60]]) {
+      box(x, y, 14, 12, PAL.k);
+      box(x + 1, y + 1, 12, 10, '#d8b878');
+      box(x + 1, y + 1, 12, 1, '#e8d8a0');
+      box(x + 1, y + 4, 12, 1, '#b8985a');
+      box(x + 1, y + 8, 12, 1, '#b8985a');
+    }
+    // The sparring ring's mat.
+    box(20, 168, 100, 62, '#2a3450');
+    box(22, 170, 96, 58, '#3a4a6a');
+    box(22, 170, 96, 1, '#4a5a7a');
+    for (let x = 30; x < 118; x += 12) box(x, 171, 1, 56, '#34436a');
+    box(56, 186, 28, 26, '#34436a'); // the circle in the middle
+    box(58, 188, 24, 22, '#3a4a6a');
+    // A runner from the door, and the way back to the tavern: a lit gap and a mat.
+    box(230, 176, 20, 78, '#4a1e1c');
+    box(231, 176, 18, 78, '#6a2a24');
+    for (let y = 180; y < 252; y += 6) box(233, y, 14, 1, '#7a3a30');
+    box(231, 176, 1, 78, PAL.y);
+    box(248, 176, 1, 78, PAL.y);
+    box(226, RH - 5, 28, 5, '#1a1c2c');
+    box(228, RH - 4, 24, 4, 'rgba(255,220,150,0.35)');
+    box(228, RH - 16, 24, 10, '#5a2a24');
+    for (let x = 230; x < 252; x += 3) box(x, RH - 15, 1, 8, '#7a3a30');
   })();
 
   function buildArmProp(p) {
-    if (p.kind === 'trainer') return; // drawn live
-    const size = { dummy: [16, 28], armor: [16, 30], barrel: [16, 22], bench: [44, 10], shields: [34, 18], wheel: [22, 22] }[p.kind];
+    if (p.kind === 'trainer' || p.kind === 'range' || p.kind === 'ring') return; // drawn live
+    if (p.kind === 'crates') {
+      buildHideProp(p);
+      return;
+    }
+    const size = { dummy: [16, 28], armor: [16, 30], barrel: [16, 22], bench: [44, 10], shields: [34, 18], wheel: [22, 22], war: [64, 26], brazier: [12, 16] }[p.kind];
     p.img = document.createElement('canvas');
     p.img.width = size[0];
     p.img.height = size[1];
@@ -9262,8 +9344,50 @@
       box(38, 5, 3, 5, PAL.k);
       box(4, 5, 1, 4, PAL.N);
       box(39, 5, 1, 4, PAL.N);
+      box(32, 0, 7, 3, PAL.k); // a towel and a water flask on it
+      box(33, 1, 5, 1, PAL.w);
+      box(26, 0, 3, 3, PAL.k);
+    } else if (p.kind === 'war') {
+      // The war table: a map of the stages on parchment, pins and a dagger in it.
+      box(0, 0, 64, 16, PAL.k);
+      box(1, 1, 62, 14, '#7a5a3e');
+      box(1, 1, 62, 1, '#9a7350');
+      box(4, 3, 56, 10, '#c8a874');
+      box(4, 3, 56, 1, '#e8d8a0');
+      box(7, 5, 14, 5, '#9aa864'); // the forest
+      box(9, 4, 8, 2, '#9aa864');
+      box(24, 7, 10, 4, '#8a9a5a'); // the mire
+      box(38, 4, 18, 3, '#7aa4c8'); // the sea, and the beach along it
+      box(38, 7, 18, 1, '#e8d8a0');
+      for (let x = 6; x < 58; x += 3) box(x, 11, 1, 1, '#8a6444'); // the road
+      for (const [x, y, c] of [[12, 6, PAL.r], [28, 8, PAL.r], [46, 5, PAL.b], [52, 9, PAL.y]]) {
+        box(x, y - 2, 1, 3, PAL.k);
+        box(x, y - 3, 2, 2, c);
+      }
+      box(30, 2, 1, 5, PAL.l); // the dagger
+      box(29, 2, 3, 1, PAL.n);
+      box(0, 16, 64, 6, PAL.k);
+      box(1, 16, 62, 5, '#5e4028');
+      box(1, 16, 62, 1, '#7a5a3e');
+      box(2, 21, 4, 5, PAL.k);
+      box(58, 21, 4, 5, PAL.k);
+      box(3, 21, 2, 4, PAL.N);
+      box(59, 21, 2, 4, PAL.N);
+      box(56, 0, 5, 4, PAL.k); // a candle stub
+      box(57, 0, 3, 3, PAL.w);
+    } else if (p.kind === 'brazier') {
+      // An iron brazier on three legs, full of coals (the fire is live).
+      box(0, 4, 12, 5, PAL.k);
+      box(1, 5, 10, 3, '#4a4a5a');
+      box(1, 5, 10, 1, '#6a6a7a');
+      box(1, 3, 10, 2, PAL.r);
+      box(3, 3, 2, 1, PAL.o);
+      box(7, 3, 2, 1, PAL.y);
+      box(2, 9, 1, 7, PAL.k);
+      box(9, 9, 1, 7, PAL.k);
+      box(5, 9, 2, 6, PAL.k);
     } else {
-      // Shields leaning on the wall... on the floor: three round shields.
+      // Three round shields stood on the floor.
       [[0, PAL.b], [11, PAL.r], [22, PAL.g]].forEach(([x, c]) => {
         box(x + 2, 2, 8, 14, PAL.k);
         box(x, 4, 12, 10, PAL.k);
@@ -9280,24 +9404,34 @@
   // In from the tavern (door), or back from the gunsmith with the rack open (rack).
   function enterArmory(spot) {
     const p = ARM_STARTS[spot];
+    armFx = { shot: Math.floor(roomClock / RANGE_GAP), clash: Math.floor(roomClock / RING_GAP), sparks: [], embers: [] };
     enterRoom('armory', p.x, p.y);
     walker.face = p.face;
   }
 
   function armoryNear() {
-    if (walker.y > 104) return null;
-    if (walker.x < 104 && walker.y < 92) return ARM_STATIONS[0];
-    if (Math.abs(walker.x - 133) < 16 && walker.y < 90) return ARM_STATIONS[1];
-    if (Math.abs(walker.x - 208) < 34 && walker.y < 90) return ARM_STATIONS[2];
-    if (Math.abs(walker.x - 268) < 32) return ARM_STATIONS[3];
+    const { x, y } = walker;
+    const st = ARM_STATIONS;
+    if (y < 124 && x < 114) return st[0];
+    if (y < 120 && Math.abs(x - ARM_MIRROR.x) < 18) return st[1];
+    if (y < 120 && Math.abs(x - 228) < 36) return st[2];
+    if (y < 140 && Math.abs(x - 312) < 36) return st[3];
+    if (x > 360 && y >= 128 && y < 162) return ARM_FOLK[1];
+    if (Math.abs(x - 228) < 46 && y >= 136 && y < 194) return ARM_FOLK[0];
+    if (x < 140 && y >= 150 && y < 250) return ARM_FOLK[2];
     return null;
   }
 
   function armoryBox(n) {
-    if (n.key === 'rack') return { x: 10, y: 4, w: 92, h: 46 };
-    if (n.key === 'mirror') return { x: 116, y: 4, w: 34, h: 58 };
-    if (n.key === 'perches') return { x: 172, y: 20, w: 72, h: 30 };
-    return { x: 250, y: 58, w: 26, h: 32 };
+    return {
+      rack: { x: 18, y: 20, w: 92, h: 46 },
+      mirror: { x: 130, y: 18, w: 32, h: 68 },
+      perches: { x: 192, y: 34, w: 72, h: 34 },
+      trainer: { x: 292, y: 86, w: 18, h: 24 },
+      captain: { x: 220, y: 132, w: 16, h: 20 },
+      range: { x: 382, y: 94, w: 16, h: 22 },
+      ring: { x: 40, y: 184, w: 60, h: 24 },
+    }[n.key];
   }
 
   // A station's panel opens on its view; the trainer's also fills in new XP.
@@ -9316,25 +9450,194 @@
     }
   }
 
+  // The armory's life while the hero walks: the shots on the range, the clashes in
+  // the ring (each with a sound, quieter further off), sparks and the braziers' embers.
+  function armoryLife(dt) {
+    const shot = Math.floor(roomClock / RANGE_GAP);
+    if (shot !== armFx.shot) {
+      armFx.shot = shot;
+      const near = tavNear(ARM_RANGE.shooter.x, ARM_RANGE.shooter.y, 240);
+      if (near > 0) {
+        tone('square', 700, 140, 0.06, 0.03 * near);
+        tone('triangle', 260, 120, 0.08, 0.02 * near, RANGE_FLIGHT);
+      }
+    }
+    const clash = Math.floor((roomClock + RING_GAP / 2) / RING_GAP);
+    if (clash !== armFx.clash) {
+      armFx.clash = clash;
+      const near = tavNear(70, ARM_RING.y, 220);
+      if (near > 0) tone('square', 1500, 900, 0.03, 0.025 * near);
+      for (let i = 0; i < 5; i++) armFx.sparks.push({ x: 70, y: ARM_RING.y - 12, vx: (Math.random() * 2 - 1) * 30, vy: -20 - Math.random() * 30, life: 0.2 + Math.random() * 0.2, color: i % 2 ? PAL.y : PAL.w });
+    }
+    for (const p of ARM_PROPS) {
+      if (p.kind === 'brazier' && Math.random() < dt * 3) {
+        const life = 0.5 + Math.random() * 0.4;
+        armFx.embers.push({ x: p.x + 2 + Math.random() * 6, y: p.y + p.h - 18, vx: (Math.random() * 2 - 1) * 4, vy: -14 - Math.random() * 8, life, max: life, color: PAL.o });
+      }
+    }
+    for (const list of [armFx.sparks, armFx.embers]) {
+      for (let i = list.length - 1; i >= 0; i--) {
+        const p = list[i];
+        p.x += p.vx * dt;
+        p.y += p.vy * dt;
+        if (list === armFx.sparks) p.vy += 120 * dt;
+        if ((p.life -= dt) <= 0) list.splice(i, 1);
+      }
+    }
+  }
+
+  // The torches' and braziers' flames (n: the flicker, -1 to 1).
+  function drawArmTorch(lx, n) {
+    ctx.fillStyle = PAL.k;
+    ctx.fillRect(lx - 2, 40, 5, 8);
+    ctx.fillStyle = PAL.n;
+    ctx.fillRect(lx - 1, 40, 3, 7);
+    ctx.fillStyle = n < -0.3 ? PAL.r : PAL.o;
+    ctx.fillRect(lx - 2, 34 - Math.round(n), 5, 6);
+    ctx.fillStyle = PAL.y;
+    ctx.fillRect(lx - 1, 35 - Math.round(n), 3, 4);
+    ctx.fillStyle = PAL.w;
+    ctx.fillRect(lx, 37, 1, 2);
+  }
+
+  function drawArmFlame(x, y, n) {
+    ctx.fillStyle = n < -0.3 ? PAL.r : PAL.o;
+    ctx.fillRect(x - 3, y - 5 - Math.round(n), 7, 6);
+    ctx.fillRect(x - 1, y - 8 - Math.round(n * 2), 3, 3);
+    ctx.fillStyle = PAL.y;
+    ctx.fillRect(x - 2, y - 4 - Math.round(n), 5, 4);
+    ctx.fillStyle = PAL.w;
+    ctx.fillRect(x, y - 2, 1, 2);
+  }
+
+  // A standing folk body on its legs (feet at y, centred on x).
+  function drawArmFolk(k, x, y, flip, talk, legs) {
+    drawShadow(x, y - 1, 9);
+    drawSprite(SPR.folkLegs[legs || 0], x - 7, y - 4, flip);
+    drawSprite(SPR.folk[k][talk ? Math.floor(roomClock * 8) % 2 : 0], x - 7, y - 16, flip);
+  }
+
+  // The range: the marksman at the near end fires at the two targets in turn; a
+  // tracer flies, the target shakes. The rail in front keeps the hero out.
+  function drawRange(p) {
+    const s = ARM_RANGE.shooter;
+    const ph = roomClock % RANGE_GAP;
+    const aim = ARM_RANGE.targets[Math.floor(roomClock / RANGE_GAP) % 2];
+    const items = ARM_RANGE.targets.map((t, i) => ({
+      y: t.y,
+      draw: () => {
+        const hit = t === aim && ph > RANGE_FLIGHT && ph < RANGE_FLIGHT + 0.5;
+        const wob = hit ? Math.round(Math.sin((ph - RANGE_FLIGHT) * 40) * 2 * (1 - (ph - RANGE_FLIGHT) / 0.5)) : 0;
+        ctx.fillStyle = PAL.k;
+        ctx.fillRect(t.x - 1, t.y - 8, 3, 8);
+        ctx.fillRect(t.x - 4, t.y - 1, 9, 2);
+        ctx.fillStyle = PAL.n;
+        ctx.fillRect(t.x, t.y - 8, 1, 7);
+        const cy = t.y - 13;
+        ctx.fillStyle = PAL.k;
+        fillDisc(t.x + wob, cy, 6);
+        ctx.fillStyle = hit && ph < RANGE_FLIGHT + 0.06 ? PAL.w : '#d8b878';
+        fillDisc(t.x + wob, cy, 5);
+        ctx.fillStyle = PAL.r;
+        fillDisc(t.x + wob, cy, 3);
+        ctx.fillStyle = PAL.w;
+        fillDisc(t.x + wob, cy, 1);
+        ctx.fillStyle = i ? PAL.k : PAL.r;
+        ctx.fillRect(t.x + wob, cy, 1, 1);
+      },
+    }));
+    items.push({
+      y: s.y,
+      draw: () => {
+        const kick = ph < 0.08 ? 1 : 0;
+        drawArmFolk('shooter', s.x - kick, s.y, false, tavTalking('range'), 0);
+        const gun = WEAPONS.railgun;
+        const hx = s.x + 3 - kick;
+        const hy = s.y - 8;
+        ctx.drawImage(gun.spr, hx - 2, hy - 2);
+        const mx = hx + (gun.muzzle || 10);
+        const ty = aim.y - 13;
+        if (ph < 0.05) {
+          ctx.fillStyle = PAL.y;
+          ctx.fillRect(mx, hy - 1, 3, 3);
+          ctx.fillStyle = PAL.w;
+          ctx.fillRect(mx + 1, hy, 1, 1);
+        }
+        if (ph < RANGE_FLIGHT) {
+          const f = ph / RANGE_FLIGHT;
+          const f0 = Math.max(0, f - 0.35);
+          pixelLine(Math.round(mx + (aim.x - mx) * f0), Math.round(hy + (ty - hy) * f0), Math.round(mx + (aim.x - mx) * f), Math.round(hy + (ty - hy) * f), PAL.y);
+        }
+      },
+    });
+    items.sort((a, b) => a.y - b.y);
+    for (const it of items) it.draw();
+    // The rail: a low fence along the lane's front and its left end.
+    const top = p.y + p.h - 8;
+    ctx.fillStyle = PAL.k;
+    ctx.fillRect(p.x, p.y - 2, 5, p.h + 2);
+    ctx.fillRect(p.x, top, p.w, 4);
+    for (let x = p.x; x < p.x + p.w; x += 18) ctx.fillRect(x, top, 3, 8);
+    ctx.fillStyle = '#9a7350';
+    ctx.fillRect(p.x + 1, p.y - 1, 3, p.h);
+    ctx.fillRect(p.x + 1, top + 1, p.w - 1, 2);
+    ctx.fillStyle = '#b48a63';
+    ctx.fillRect(p.x + 1, top + 1, p.w - 1, 1);
+    // The lamp over the lane, hanging from the backstop.
+    drawTavLamp(ARM_RANGE.lamp.x, ARM_RANGE.lamp.y, tavFlicker(7), 'hang');
+  }
+
+  // The ring: two hunters with wooden swords step in, clash and step back, between
+  // the ropes (the back ones behind them, the front ones over them).
+  function drawRing(p) {
+    const x0 = p.x + 2;
+    const x1 = p.x + p.w - 4;
+    const yb = p.y + 2; // the back posts' feet
+    const yf = p.y + p.h - 4; // the front posts'
+    const post = (x, y) => {
+      ctx.fillStyle = PAL.k;
+      ctx.fillRect(x - 1, y - 14, 4, 15);
+      ctx.fillStyle = '#9a7350';
+      ctx.fillRect(x, y - 13, 2, 13);
+      ctx.fillStyle = PAL.r;
+      ctx.fillRect(x - 1, y - 14, 4, 2);
+    };
+    const ropes = (ax, ay, bx, by) => {
+      pixelLine(ax, ay - 11, bx, by - 11, PAL.w);
+      pixelLine(ax, ay - 6, bx, by - 6, PAL.r);
+    };
+    post(x0, yb);
+    post(x1, yb);
+    ropes(x0 + 1, yb, x1 + 1, yb);
+    ropes(x0 + 1, yb, x0 + 1, yf);
+    ropes(x1 + 1, yb, x1 + 1, yf);
+    // The lamp on the back corner post.
+    drawArmFlame(ARM_RING.lamp.x + 1, ARM_RING.lamp.y, tavFlicker(9));
+    const ph = (roomClock % RING_GAP) / RING_GAP;
+    const off = ph < 0.5 ? Math.round((ph / 0.5) * 4) : Math.round((1 - (ph - 0.5) / 0.5) * 4);
+    const hit = ph > 0.45 && ph < 0.6;
+    const y = ARM_RING.y;
+    const legs = ph < 0.5 ? [1, 0, 2, 0][Math.floor(ph * 16) % 4] : 0;
+    const talk = tavTalking('ring');
+    const a = ARM_RING.a + off;
+    const b = ARM_RING.b - off;
+    drawArmFolk('spar1', a, y, false, talk && Math.floor(roomClock * 2) % 2 === 0, legs);
+    drawArmFolk('spar2', b, y, true, talk && Math.floor(roomClock * 2) % 2 === 1, legs);
+    pixelLine(a + 5, y - 8, hit ? a + 12 : a + 9, hit ? y - 12 : y - 16, '#c8a06a');
+    pixelLine(b - 5, y - 8, hit ? b - 12 : b - 9, hit ? y - 12 : y - 16, '#c8a06a');
+    for (const s of armFx.sparks) {
+      ctx.fillStyle = s.color;
+      ctx.fillRect(Math.round(s.x), Math.round(s.y), 1, 1);
+    }
+    post(x0, yf);
+    post(x1, yf);
+    ropes(x0 + 1, yf, x1 + 1, yf);
+  }
+
   function drawArmoryRoom() {
     ctx.drawImage(armBack, 0, 0);
     // Torches, flickering.
-    ARM_TORCHES.forEach((lx, i) => {
-      const n = (Math.sin(roomClock * 13 + i * 2.1) + Math.sin(roomClock * 7.3 + i * 5)) / 2;
-      ctx.globalAlpha = 0.85 + 0.15 * n;
-      ctx.drawImage(hideGlow, lx - HIDE_GLOW_R, 20 - HIDE_GLOW_R);
-      ctx.globalAlpha = 1;
-      ctx.fillStyle = PAL.k;
-      ctx.fillRect(lx - 2, 22, 5, 8);
-      ctx.fillStyle = PAL.n;
-      ctx.fillRect(lx - 1, 22, 3, 7);
-      ctx.fillStyle = n < -0.3 ? PAL.r : PAL.o;
-      ctx.fillRect(lx - 2, 16 - Math.round(n), 5, 6);
-      ctx.fillStyle = PAL.y;
-      ctx.fillRect(lx - 1, 17 - Math.round(n), 3, 4);
-      ctx.fillStyle = PAL.w;
-      ctx.fillRect(lx, 19, 1, 2);
-    });
+    ARM_TORCHES.forEach((lx, i) => drawArmTorch(lx, tavFlicker(i)));
     // The rack: every owned weapon but the one in hand, two to a slot's pegs.
     WEAPON_ORDER.forEach((k, i) => {
       if (!owned.has(k) || k === weaponKey || i >= ARM_RACK.cols * 2) return;
@@ -9344,16 +9647,15 @@
       ctx.drawImage(spr, sx, sy);
     });
     // The mirror shows the hero while he's near it.
-    const off = walker.x - 133;
-    if (Math.abs(off) < 60) {
+    const off = walker.x - ARM_MIRROR.x;
+    if (Math.abs(off) < 60 && walker.y < 160) {
+      const m = ARM_MIRROR.glass;
       ctx.save();
       ctx.beginPath();
-      ctx.rect(123, 13, 20, 43);
+      ctx.rect(m.x, m.y, m.w, m.h);
       ctx.clip();
       ctx.globalAlpha = 0.55 * (1 - Math.abs(off) / 60);
-      const mx = 133 + off * 0.25;
-      const flip = walker.face > 0;
-      drawHero(heroKey, mx, 43, 0, 0, flip);
+      drawHero(heroKey, ARM_MIRROR.x + off * 0.25, m.y + 38, 0, 0, walker.face > 0);
       ctx.globalAlpha = 1;
       ctx.restore();
     }
@@ -9363,10 +9665,10 @@
       if (px === undefined || !petsOwned.has(k) || k === petKey) return;
       const spr = PETS[k].spr[0];
       const breathe = Math.floor(roomClock * 1.2 + i) % 2;
-      drawSprite(spr, px - Math.floor(spr.width / 2), 40 - spr.height + breathe, false);
-      if ((roomClock + i * 0.7) % 3 < 1) drawText(ctx, 'Z', px + 3, 28 - Math.round(((roomClock + i * 0.7) % 3) * 4), PAL.l);
+      drawSprite(spr, px - Math.floor(spr.width / 2), 56 - spr.height + breathe, false);
+      if ((roomClock + i * 0.7) % 3 < 1) drawText(ctx, 'Z', px + 3, 44 - Math.round(((roomClock + i * 0.7) % 3) * 4), PAL.l);
     });
-    // Props, the trainer and the hero, the lower ones in front.
+    // Props, the people and the hero, the lower ones in front.
     const punch = roomClock % 2.4; // the trainer jabs the dummy now and then
     const items = ARM_PROPS.map((p) => ({
       y: p.y + p.h,
@@ -9378,7 +9680,34 @@
           drawSprite(s.spr, s.x - 7 + lunge, p.y + p.h - s.spr.height, false);
           return;
         }
+        if (p.kind === 'range') {
+          drawRange(p);
+          return;
+        }
+        if (p.kind === 'ring') {
+          drawRing(p);
+          return;
+        }
         const t = propTop(p);
+        if (p.kind === 'war') {
+          // The captain stands behind his table, leaning over the map.
+          drawSprite(SPR.folk.captain[tavTalking('captain') ? Math.floor(roomClock * 8) % 2 : 0], ARM_FOLK[0].x - 7, t.y - 12 + (Math.floor(roomClock * 0.8) % 2), false);
+          ctx.drawImage(p.img, t.x, t.y);
+          drawCandleFlame(t.x + 58, t.y - 1);
+          return;
+        }
+        if (p.kind === 'bench') {
+          // A hunter resting on the bench.
+          ctx.drawImage(p.img, t.x, t.y);
+          drawSprite(SPR.folkSeated, t.x + 4, t.y, false);
+          drawSprite(SPR.patrons.teal[0], t.x + 4, t.y - 12 + (Math.floor(roomClock * 0.7) % 2), false);
+          return;
+        }
+        if (p.kind === 'brazier') {
+          ctx.drawImage(p.img, t.x, t.y);
+          drawArmFlame(t.x + 6, t.y + 3, tavFlicker(p.x));
+          return;
+        }
         if (p.kind === 'wheel') {
           ctx.drawImage(p.img, t.x, t.y);
           // The stone, turning: a disc with two spokes that go round.
@@ -9387,8 +9716,8 @@
           ctx.fillStyle = '#6a7a90';
           fillDisc(t.x + 11, t.y + 11, 6);
           const a = roomClock * 4;
-          for (const off of [0, Math.PI / 2]) {
-            pixelLine(Math.round(t.x + 11 - Math.cos(a + off) * 5), Math.round(t.y + 11 - Math.sin(a + off) * 5), Math.round(t.x + 11 + Math.cos(a + off) * 5), Math.round(t.y + 11 + Math.sin(a + off) * 5), PAL.d);
+          for (const o of [0, Math.PI / 2]) {
+            pixelLine(Math.round(t.x + 11 - Math.cos(a + o) * 5), Math.round(t.y + 11 - Math.sin(a + o) * 5), Math.round(t.x + 11 + Math.cos(a + o) * 5), Math.round(t.y + 11 + Math.sin(a + o) * 5), PAL.d);
           }
           ctx.fillStyle = PAL.k;
           ctx.fillRect(t.x + 10, t.y + 10, 3, 3);
@@ -9402,14 +9731,42 @@
     items.sort((a, b) => a.y - b.y);
     for (const it of items) it.draw();
     drawRoomPet();
+    // The light: the hall is dim round its torches, braziers and lamps.
+    if (!armShade) armShade = buildRoomShade(ARM_SIZE, armLights());
+    ctx.drawImage(armShade, 0, 0);
+    armLights().forEach((l, i) => {
+      if (!l.glow) return;
+      ctx.globalAlpha = 0.85 + 0.15 * tavFlicker(i);
+      ctx.drawImage(hideGlow, l.x - HIDE_GLOW_R, l.glow - HIDE_GLOW_R);
+    });
+    ctx.globalAlpha = 1;
+    for (const e of armFx.embers) {
+      ctx.globalAlpha = e.life / e.max;
+      ctx.fillStyle = e.color;
+      ctx.fillRect(Math.round(e.x), Math.round(e.y), 1, 1);
+    }
+    ctx.globalAlpha = 1;
     drawViewShade();
+  }
+
+  // The armory's lights (glow: the y of a flame's flickering pool, if it has one).
+  function armLights() {
+    return [
+      ...ARM_TORCHES.map((x) => ({ x, y: 52, r: 86, glow: 36 })),
+      ...ARM_PROPS.filter((p) => p.kind === 'brazier').map((p) => ({ x: p.x + 5, y: p.y - 6, r: 104, glow: p.y - 10 })),
+      { x: ARM_RING.lamp.x, y: ARM_RING.lamp.y + 8, r: 86, glow: ARM_RING.lamp.y - 3 },
+      { x: ARM_RANGE.lamp.x, y: ARM_RANGE.lamp.y + 10, r: 84, glow: ARM_RANGE.lamp.y },
+      { x: 254, y: 150, r: 56 }, // the war table's candle
+      { x: 240, y: 272, r: 52 }, // the tavern, through the door
+      { x: ARM_MIRROR.x, y: 56, r: 44 }, // the mirror catches the torches
+    ];
   }
 
   // A blinking ! over the trainer while there's XP to show or points to spend.
   function drawArmoryLabels() {
     if (!xpPending() && pointsFree(xp) <= 0) return;
     const x = ARM_STATIONS[3].x + 9;
-    const y = 60;
+    const y = 78;
     ctx.fillStyle = PAL.k;
     ctx.fillRect(x - 1, y - 1, 8, 9);
     ctx.fillStyle = blink() ? PAL.y : PAL.o;
@@ -9418,14 +9775,19 @@
   }
 
   ROOMS.armory = {
-    bounds: { left: 8, right: W - 8, top: ARM_TOP, bottom: ARM_BOTTOM },
+    size: ARM_SIZE,
+    bounds: { left: 8, right: ARM_SIZE.w - 8, top: ARM_TOP, bottom: ARM_BOTTOM },
     props: ARM_PROPS,
-    npcs: ARM_STATIONS,
+    npcs: [...ARM_STATIONS, ...ARM_FOLK],
     lines: ARM_LINES,
-    bubbleY: 44,
-    doors: [{ box: { x: 148, y: ARM_BOTTOM - 2, w: 24, h: 10 }, go: () => fadeTo(() => enterTavern('armory')) }],
+    bubbleY: 80,
+    doors: [{ box: { x: 228, y: ARM_BOTTOM - 2, w: 24, h: 10 }, go: () => fadeTo(() => enterTavern('armory')) }],
     nearOf: armoryNear,
     npcBox: armoryBox,
+    use(n) {
+      if (n.tab) openRoomPanel(n.key);
+      else say(n);
+    },
     enter() {
       // Back with something to show: the trainer calls the hero over.
       if (xpPending() || pointsFree(xp) > 0) {
@@ -9435,8 +9797,9 @@
     },
     petFrom(key) {
       const i = PET_ORDER.indexOf(key);
-      return ARM_PERCHES[i] !== undefined ? { x: ARM_PERCHES[i], y: 36 } : null;
+      return ARM_PERCHES[i] !== undefined ? { x: ARM_PERCHES[i], y: 52 } : null;
     },
+    life: armoryLife,
     draw: drawArmoryRoom,
     drawLabels: drawArmoryLabels,
     drawHud() {
