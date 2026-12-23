@@ -146,7 +146,7 @@ Level 20 is the highest. It gives 19 points, one short of maxing all four stats,
 
 ### Weapons
 
-You start with the Blaster. Spend your gold in the **HIDEOUT**, a cozy underground bunker down through the banker's door in the tavern: string lights along the beams, roots in the earth walls, and a crackling fire with a kettle on it beside a rug, an armchair and a table with steaming mugs. A glass trophy case by the fire keeps a trophy for every boss you've beaten: the Hive Queen's crown, a Spore King cap, a Matriarch fang, a King Crab claw and the Brewmaster's tankard. Bosses you haven't beaten yet show as empty slots with a question mark. Walk around it with the movement keys, step up to a seller's counter and press **F** (or Enter), or click the seller, to see what they have:
+You start with the Blaster. Spend your gold in the **HIDEOUT**, a cozy underground bunker down through the banker's door in the tavern: string lights along the beams, roots in the earth walls, and a crackling fire with a kettle on it beside a rug, an armchair and a table with steaming mugs. Past the stalls the bunker opens out: the banker's **vault** stands ajar in the back wall on a heap of gold (and the more gold you carry, the bigger the piles on the floor in front of it), a hunter snores in a bunk, an underground spring drips under glowing mushrooms, and there's a workbench under a lamp and a corner of stores. A glass trophy case by the fire keeps a trophy for every boss you've beaten: the Hive Queen's crown, a Spore King cap, a Matriarch fang, a King Crab claw and the Brewmaster's tankard. Bosses you haven't beaten yet show as empty slots with a question mark. Walk around it with the movement keys, step up to a seller's counter and press **F** (or Enter), or click the seller, to see what they have:
 
 - The **Gunsmith** sells weapons for gold. Click a weapon to see its description and its damage, fire rate, range and crowd-control ratings, then press **BUY** (it's equipped straight away) or **EQUIP** for one you already own.
 - The **Tinkerer** upgrades the weapons you own (see below).
@@ -171,7 +171,7 @@ The rest of the hall is busy with other hunters: a marksman fires at targets dow
 
 | The hideout | The armory |
 |---|---|
-| ![The hideout: string lights, the three sellers behind their bannered counters with the Tinkerer greeting the hero, a crackling fire pit, and a rug with an armchair and a table of steaming mugs](media/shop.png) | ![The armory: the mirror and pets dozing on their perches along the stone wall, the Trainer by his dummy calling the hero over, a marksman on the shooting range, the Captain at his war table and a hunter resting on a bench](media/character.png) |
+| ![The hideout: string lights, the three sellers behind their bannered counters with the Tinkerer greeting the hero, the banker's vault ajar on its gold, a crackling fire pit, a rug with an armchair and a table of steaming mugs, and the trophy case](media/shop.png) | ![The armory: the mirror and pets dozing on their perches along the stone wall, the Trainer by his dummy calling the hero over, a marksman on the shooting range, the Captain at his war table and a hunter resting on a bench](media/character.png) |
 
 | Weapon | Price | Damage (at 100%) | Fire rate | How it works |
 |---|---|---|---|---|
