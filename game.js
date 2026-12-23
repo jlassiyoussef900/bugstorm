@@ -6253,7 +6253,8 @@
   const HIDE_COUNTER_Y = 74; // top of every counter; its front ends 18px lower
   const HIDE_SELLER_Y = 78; // sellers' feet, hidden behind their counters
   const HIDE_FLOOR = 98; // the highest the hero's feet go: just in front of the counters
-  const HIDE_BOTTOM = 174; // the lowest
+  const HIDE_BOTTOM = 262; // the lowest
+  const HIDE_SIZE = { w: 480, h: 270 }; // bigger than the screen: the view follows the hero
   const HIDE_EXIT = { x: 10, y: 92, w: 26, h: 14 }; // the foot of the ladder: stepping on it leaves
   const HIDE_START = { x: 23, y: 124 }; // where the hero stands after climbing down
   const SELLERS = [
@@ -6273,6 +6274,14 @@
     { kind: 'trophies', x: 250, y: 138, w: 60, h: 8 },
     { kind: 'crates', x: 14, y: 158, w: 30, h: 12 },
     { kind: 'barrel', x: 48, y: 164, w: 14, h: 6 },
+    { kind: 'gold', x: 328, y: 96, w: 44, h: 10 },
+    { kind: 'bunk', x: 402, y: 94, w: 72, h: 16 },
+    { kind: 'pool', x: 30, y: 200, w: 84, h: 40 },
+    { kind: 'workbench', x: 220, y: 222, w: 60, h: 8 },
+    { kind: 'sacks', x: 392, y: 240, w: 24, h: 8 },
+    { kind: 'crates', x: 420, y: 232, w: 30, h: 12 },
+    { kind: 'barrel', x: 454, y: 240, w: 14, h: 6 },
+    { kind: 'lamp', x: 466, y: 220, w: 8, h: 4 },
   ];
   const HIDE_RUG = { x: 76, y: 122, w: 80, h: 44 }; // painted on the floor; walkable
   const HIDE_FIRE = { x: 184, y: 142 }; // the fire's heart, for its light
@@ -6294,7 +6303,7 @@
   const FEED_GAP = 4.5; // the keeper tosses a seed into a cage this often
   const SEED_TIME = 0.6; // a seed's flight
   const POLISH_GAP = 6; // the gunsmith polishes, then holds the gun up for its last 1.2 s
-  const hideFx = { sparks: [], seeds: [], embers: [], puffs: [], shake: HIDE_CAGES.map(() => 0), strike: 0, feed: 0 };
+  const hideFx = { sparks: [], seeds: [], embers: [], puffs: [], shake: HIDE_CAGES.map(() => 0), strike: 0, feed: 0, drips: [], snore: 0 };
 
   // The room, built once: the back layer (wall, floor, beams and what hangs on the
   // stalls' walls) goes under the sellers, the front layer (the counters and what
@@ -6305,14 +6314,14 @@
   const HIDE_BULB_WIRE = [];
   const HIDE_BULBS = [];
   {
-    const anchors = [0, 43, 131, 219, 307, W];
+    const anchors = [0, 43, 131, 219, 307, 395, HIDE_SIZE.w];
     for (let j = 0; j + 1 < anchors.length; j++) {
       const a = anchors[j];
       const b = anchors[j + 1];
       for (let x = a; x < b; x++) HIDE_BULB_WIRE.push([x, 12 + Math.round(Math.sin((Math.PI * (x - a)) / (b - a)) * 2)]);
     }
     const colors = [PAL.y, PAL.o, PAL.r, PAL.v, PAL.g];
-    for (let x = 4; x < W; x += 7) {
+    for (let x = 4; x < HIDE_SIZE.w; x += 7) {
       const w = HIDE_BULB_WIRE[x];
       HIDE_BULBS.push({ x, y: w[1] + 1, color: colors[HIDE_BULBS.length % colors.length] });
     }
@@ -6375,7 +6384,7 @@
     }
     return c;
   })();
-  const HIDE_LANTERNS = [43, 131, 219, 307]; // x of each lantern (a post's x + 3); the flame is at y 19-24
+  const HIDE_LANTERNS = [43, 131, 219, 307, 395]; // x of each lantern (a post's x + 3); the flame is at y 19-24
   // A cage, 13x16, in layers so a pet can sit inside: the back (the ring on top, the
   // frame and the dark inside), then the bars over it, closed or with the door open.
   const cageImg = (bars) => {
@@ -6400,7 +6409,228 @@
     return c;
   };
   const CAGE = { back: cageImg('back'), closed: cageImg('closed'), open: cageImg('open') };
+  // The hideout's nooks past the stalls: the banker's vault in the back wall (its
+  // door ajar on piles of gold, more gold on the floor the fuller the wallet), a
+  // bunk where a hunter sleeps, an underground spring lit by glowing mushrooms that
+  // drips now and then, a workbench under a lamp, and a storage corner.
+  const HIDE_VAULT = { x: 350, y: 35, r: 17 };
+  const HIDE_POOL = { x: 30, y: 200, w: 84, h: 40 };
+  const HIDE_SHROOMS = [[24, 198], [27, 201], [120, 208], [117, 211], [36, 246], [40, 248], [104, 246], [126, 238], [12, 228], [150, 252], [468, 196], [472, 200], [300, 196]];
+  const DRIP_EVERY = 1.6; // a drop falls into the spring about this often
+  const SNORE_GAP = 3.2; // the sleeper snores this often
+  const shroomGlow = (() => {
+    const c = document.createElement('canvas');
+    c.width = c.height = 21;
+    const g = c.getContext('2d');
+    for (let dy = -10; dy <= 10; dy++) {
+      for (let dx = -10; dx <= 10; dx++) {
+        const d = Math.hypot(dx, dy);
+        if (d >= 10 || (dx + dy) % 2 !== 0) continue;
+        g.fillStyle = d < 5 ? 'rgba(94,224,208,0.22)' : 'rgba(94,224,208,0.1)';
+        g.fillRect(dx + 10, dy + 10, 1, 1);
+      }
+    }
+    return c;
+  })();
+
+  // The back layer's part of the nooks: the vault door, the spring and the mushrooms.
+  function buildHideNooks(g) {
+    const box = (x, y, w, h, c) => {
+      g.fillStyle = c;
+      g.fillRect(x, y, w, h);
+    };
+    const v = HIDE_VAULT;
+    // A steel frame with rivets, the round dark doorway, gold heaped inside it.
+    box(v.x - 24, 13, 48, 46, PAL.k);
+    box(v.x - 23, 14, 46, 44, '#4a4a5a');
+    box(v.x - 23, 14, 46, 1, '#6a6a7a');
+    for (const [rx, ry] of [[-20, 17], [18, 17], [-20, 53], [18, 53]]) box(v.x + rx, ry, 2, 2, '#8a8a9a');
+    for (let dy = -v.r - 1; dy <= v.r + 1; dy++) {
+      const hw = Math.floor(Math.sqrt((v.r + 1) * (v.r + 1) - dy * dy));
+      box(v.x - hw, v.y + dy, hw * 2 + 1, 1, PAL.k);
+    }
+    for (let dy = -v.r; dy <= v.r; dy++) {
+      const hw = Math.floor(Math.sqrt(v.r * v.r - dy * dy));
+      box(v.x - hw, v.y + dy, hw * 2 + 1, 1, dy < -8 ? '#2a2630' : '#1e1a22');
+      // The gold: one heap, highest in the middle, with coins glinting in it.
+      for (let x = v.x - hw; x <= v.x + hw; x++) {
+        const top = 1 + Math.abs(x - v.x) * 0.55 + (x % 3 === 0 ? 1 : 0);
+        if (dy >= top) box(x, v.y + dy, 1, 1, dy - top < 1 ? PAL.w : (x * 3 + dy * 5) % 7 < 2 ? PAL.o : PAL.y);
+      }
+    }
+    for (let x = v.x - 12; x <= v.x + 12; x += 4) box(x, v.y - v.r + 3, 1, 10, '#4a4a5a'); // racks at the back
+    box(v.x - 13, v.y - v.r + 13, 27, 1, '#4a4a5a');
+    // The door, swung open to the right: a thick slab with its wheel.
+    box(v.x + 22, 14, 10, 44, PAL.k);
+    box(v.x + 23, 15, 8, 42, '#6a6a7a');
+    box(v.x + 23, 15, 1, 42, '#8a8a9a');
+    box(v.x + 25, 31, 5, 7, PAL.k);
+    box(v.x + 26, 32, 3, 5, PAL.y);
+    // The spring: a ring of stones round dark water.
+    const p = HIDE_POOL;
+    const cx = p.x + p.w / 2;
+    const cy = p.y + p.h / 2;
+    for (let y = p.y - 3; y < p.y + p.h + 3; y++) {
+      for (let x = p.x - 3; x < p.x + p.w + 3; x++) {
+        const d = Math.hypot((x - cx) / (p.w / 2), (y - cy) / (p.h / 2));
+        if (d < 0.86) box(x, y, 1, 1, d < 0.5 ? '#1e3a4a' : d < 0.72 ? '#1a3240' : '#152a36');
+        else if (d < 1.06) box(x, y, 1, 1, ((x >> 2) + (y >> 1)) % 3 ? '#5a5a66' : '#6e6e7a');
+        else if (d < 1.12) box(x, y, 1, 1, '#3a2a20');
+      }
+    }
+    // Glowing mushrooms: a pale stalk and a teal cap (their glow pulses: drawShrooms).
+    for (const [x, y] of HIDE_SHROOMS) {
+      box(x, y - 2, 1, 3, '#d8d0c0');
+      box(x - 1, y - 4, 3, 2, '#2a9a8a');
+      box(x - 1, y - 4, 3, 1, '#5ee0d0');
+    }
+  }
+
+  // The spring's live part, on the floor: falling drops and their rings.
+  function drawSpring() {
+    for (const d of hideFx.drips) {
+      if (d.t < 0) {
+        ctx.fillStyle = '#8ad0e0';
+        ctx.fillRect(d.x, Math.round(d.y + d.t * 60), 1, 2);
+      } else {
+        const r = 1 + d.t * 10;
+        ctx.globalAlpha = Math.max(0, 1 - d.t / 0.8);
+        ctx.fillStyle = '#6ab0c8';
+        for (let a = 0; a < 12; a++) ctx.fillRect(Math.round(d.x + Math.cos((a / 12) * Math.PI * 2) * r * 1.6), Math.round(d.y + Math.sin((a / 12) * Math.PI * 2) * r * 0.7), 1, 1);
+        ctx.globalAlpha = 1;
+      }
+    }
+    // A glint drifting on the water.
+    const p = HIDE_POOL;
+    const gx = p.x + p.w / 2 + Math.round(Math.sin(roomClock * 0.7) * 14);
+    ctx.fillStyle = 'rgba(160,220,240,0.5)';
+    ctx.fillRect(gx, p.y + p.h / 2 - 3, 5, 1);
+    ctx.fillRect(gx + 7, p.y + p.h / 2 + 4, 3, 1);
+  }
+
+  // The mushrooms' glow, pulsing each on its own, over the shade.
+  function drawShrooms() {
+    HIDE_SHROOMS.forEach(([x, y], i) => {
+      ctx.globalAlpha = 0.6 + 0.4 * Math.sin(roomClock * 1.3 + i * 1.7);
+      ctx.drawImage(shroomGlow, x - 10, y - 13);
+      ctx.fillStyle = '#5ee0d0';
+      ctx.fillRect(x - 1, y - 4, 3, 1);
+    });
+    ctx.globalAlpha = 1;
+  }
+
+  // The gold in front of the vault: a pile for every digit of the wallet, up to six.
+  function drawGoldPiles(p) {
+    const n = Math.max(1, Math.min(6, String(Math.floor(wallet)).length));
+    for (let i = 0; i < n; i++) {
+      const x = p.x + 4 + ((i * 7) % (p.w - 8));
+      const base = p.y + p.h - 1 - (i % 2) * 3;
+      const h = 3 + ((i * 5) % 4);
+      for (let r = 0; r < h; r++) {
+        const hw = h - r;
+        ctx.fillStyle = PAL.k;
+        ctx.fillRect(x - hw - 1, base - r, hw * 2 + 3, 1);
+        ctx.fillStyle = r % 2 ? PAL.o : PAL.y;
+        ctx.fillRect(x - hw, base - r, hw * 2 + 1, 1);
+      }
+      ctx.fillStyle = PAL.k;
+      ctx.fillRect(x - 1, base - h - 1, 3, 1);
+    }
+    // A coin stack and a glint.
+    ctx.fillStyle = PAL.k;
+    ctx.fillRect(p.x + p.w - 8, p.y + p.h - 8, 7, 8);
+    for (let y = 0; y < 3; y++) {
+      ctx.fillStyle = y % 2 ? PAL.o : PAL.y;
+      ctx.fillRect(p.x + p.w - 7, p.y + p.h - 7 + y * 2, 5, 2);
+    }
+  }
+
+  // Glints in the vault's gold and on the floor piles, now and then.
+  function drawVaultGlints() {
+    const v = HIDE_VAULT;
+    for (let i = 0; i < 3; i++) {
+      const ph = (roomClock * 0.5 + i * 0.41) % 1;
+      if (ph > 0.15) continue;
+      const x = v.x - 10 + ((i * 9 + Math.floor(roomClock * 0.5 + i * 0.41) * 7) % 20);
+      const y = v.y + 8 + (i % 2) * 4;
+      ctx.fillStyle = PAL.w;
+      ctx.fillRect(x, y, 1, 1);
+      if (ph < 0.08) {
+        ctx.fillRect(x - 1, y, 3, 1);
+        ctx.fillRect(x, y - 1, 1, 3);
+      }
+    }
+  }
+
+  // The sleeper in the lower bunk: his head on the pillow, the blanket rising and
+  // falling, and Zs floating up.
+  function drawSleeper(t) {
+    const breathe = Math.floor(roomClock * 0.8) % 2;
+    ctx.fillStyle = PAL.k;
+    ctx.fillRect(t.x + 6, t.y + 22, 9, 8);
+    ctx.fillStyle = PAL.G;
+    ctx.fillRect(t.x + 7, t.y + 23, 7, 3);
+    ctx.fillStyle = PAL.s;
+    ctx.fillRect(t.x + 7, t.y + 26, 7, 3);
+    ctx.fillStyle = PAL.k;
+    ctx.fillRect(t.x + 9, t.y + 27, 2, 1); // a shut eye
+    ctx.fillStyle = PAL.k;
+    ctx.fillRect(t.x + 15, t.y + 25 - breathe, 50, 6 + breathe);
+    ctx.fillStyle = PAL.r;
+    ctx.fillRect(t.x + 16, t.y + 26 - breathe, 48, 4 + breathe);
+    ctx.fillStyle = PAL.p;
+    for (let x = t.x + 20; x < t.x + 64; x += 8) ctx.fillRect(x, t.y + 26 - breathe, 1, 4 + breathe);
+    for (let i = 0; i < 3; i++) {
+      const ph = (roomClock * 0.6 + i / 3) % 1;
+      ctx.globalAlpha = 1 - ph;
+      drawText(ctx, 'Z', t.x + 14 + Math.round(ph * 8 + i * 2), t.y + 18 - Math.round(ph * 16), PAL.l);
+    }
+    ctx.globalAlpha = 1;
+  }
+
+  // The nooks' life: drops into the spring (a plink near it) and the snores.
+  function nookLife(dt) {
+    if (Math.random() < dt / DRIP_EVERY) {
+      const p = HIDE_POOL;
+      hideFx.drips.push({ x: Math.round(p.x + p.w * (0.3 + Math.random() * 0.4)), y: Math.round(p.y + p.h * (0.35 + Math.random() * 0.3)), t: -0.5 });
+    }
+    for (let i = hideFx.drips.length - 1; i >= 0; i--) {
+      const d = hideFx.drips[i];
+      const was = d.t;
+      d.t += dt;
+      if (was < 0 && d.t >= 0) {
+        const near = tavNear(d.x, d.y, 160);
+        if (near > 0) tone('sine', 1500, 800, 0.09, 0.03 * near);
+      }
+      if (d.t > 0.8) hideFx.drips.splice(i, 1);
+    }
+    const snore = Math.floor(roomClock / SNORE_GAP);
+    if (snore !== hideFx.snore) {
+      hideFx.snore = snore;
+      const near = tavNear(440, 110, 150);
+      if (near > 0) tone('sawtooth', 95, 70, 0.5, 0.012 * near);
+    }
+  }
+
+  // The hideout's lights, for its shade.
+  function hideLights() {
+    return [
+      ...HIDE_LANTERNS.map((x) => ({ x, y: 30, r: 80 })),
+      { x: HIDE_FIRE.x, y: HIDE_FIRE.y, r: 120 },
+      { x: 24, y: 50, r: 80 }, // daylight down the hatch
+      { x: HIDE_VAULT.x, y: 64, r: 60 },
+      { x: 250, y: 214, r: 80 }, // the workbench lamp
+      { x: HIDE_POOL.x + HIDE_POOL.w / 2, y: HIDE_POOL.y + HIDE_POOL.h / 2, r: 92 },
+      { x: 470, y: 214, r: 70 }, // the lantern by the stores
+      { x: 160, y: 128, r: 80 }, // the stalls' counters
+      { x: 260, y: 128, r: 80 },
+    ];
+  }
+  let hideShadeRoom = null;
+
   (function buildHideout() {
+    const W = HIDE_SIZE.w; // the room's size, not the screen's, in here
+    const H = HIDE_SIZE.h;
     hideBack.width = hideFront.width = W;
     hideBack.height = hideFront.height = H;
     let g = hideBack.getContext('2d');
@@ -6421,7 +6651,7 @@
       for (let x = (row % 2) * 12; x < W; x += 24) box(x, y, 1, 3, '#33241a');
     }
     // Roots dangling from the earth ceiling between the posts, and a tangle along the beam.
-    for (const x0 of [34, 37, 52, 55, 113, 118, 124, 139, 143, 201, 207, 212, 297, 300, 315]) {
+    for (const x0 of [34, 37, 52, 55, 113, 118, 124, 139, 143, 201, 207, 212, 297, 300, 315, 384, 388, 403, 420, 446, 461]) {
       let x = x0;
       const len = 6 + Math.floor(Math.random() * 11);
       for (let i = 0; i < len; i++) {
@@ -6470,7 +6700,7 @@
       box(14 - s, y, 20 + s * 2, 1, 'rgba(255,240,200,0.07)');
     }
     // Posts and the crossbeam.
-    const POSTS = [40, 128, 216, 304];
+    const POSTS = [40, 128, 216, 304, 392];
     for (const x of POSTS) {
       box(x - 1, 0, 9, HIDE_WALL, PAL.k);
       box(x, 0, 7, HIDE_WALL, PAL.N);
@@ -6551,6 +6781,7 @@
       box(hx - 2, 31, 5, 2, PAL.y);
       for (let i = 0; i < 5; i++) box(hx - 2 + i, 33, 1, 4 + (i % 2) * 2, i % 2 ? a : b);
     }
+    buildHideNooks(g);
     // Keeper: a shelf of cages.
     box(ks - 34, 48, 68, 4, PAL.k);
     box(ks - 33, 48, 66, 2, PAL.n);
@@ -6612,7 +6843,8 @@
       p.img = SPR.barrel;
       return;
     }
-    const size = { armchair: [22, 26], table: [14, 24], firepit: [30, 34], firewood: [20, 14], crates: [30, 26], trophies: [60, 30] }[p.kind];
+    if (p.kind === 'gold' || p.kind === 'pool') return; // drawn live / on the floor
+    const size = { armchair: [22, 26], table: [14, 24], firepit: [30, 34], firewood: [20, 14], crates: [30, 26], trophies: [60, 30], bunk: [72, 46], workbench: [60, 26], sacks: [24, 16], lamp: [8, 12] }[p.kind];
     p.img = document.createElement('canvas');
     p.img.width = size[0];
     p.img.height = size[1];
@@ -6621,6 +6853,72 @@
       g.fillStyle = c;
       g.fillRect(x, y, w, h);
     };
+    if (p.kind === 'bunk') {
+      // Two bunks on posts: the top one made up, the lower one slept in (drawSleeper).
+      box(0, 0, 4, 46, PAL.k);
+      box(68, 0, 4, 46, PAL.k);
+      box(1, 0, 2, 46, PAL.n);
+      box(69, 0, 2, 46, PAL.n);
+      box(4, 8, 64, 6, PAL.k);
+      box(4, 9, 64, 4, PAL.b);
+      box(4, 9, 64, 1, PAL.B);
+      box(5, 7, 12, 4, PAL.k);
+      box(6, 7, 10, 3, PAL.w);
+      box(0, 14, 72, 4, PAL.k);
+      box(1, 15, 70, 2, '#9a7350');
+      box(4, 30, 64, 6, PAL.k);
+      box(4, 31, 64, 4, '#c8b89a');
+      box(5, 29, 12, 4, PAL.k);
+      box(6, 29, 10, 3, PAL.w);
+      box(0, 36, 72, 4, PAL.k);
+      box(1, 37, 70, 2, '#9a7350');
+      box(10, 40, 8, 6, PAL.k); // boots by the bunk
+      box(11, 41, 3, 4, PAL.N);
+      box(15, 41, 2, 4, PAL.N);
+      return;
+    }
+    if (p.kind === 'workbench') {
+      // A workbench with a half-built gadget, screws, a saw, and a lamp on a bent arm.
+      box(0, 10, 60, 7, PAL.k);
+      box(1, 11, 58, 5, '#9a7350');
+      box(1, 11, 58, 1, '#b48a63');
+      box(1, 16, 58, 4, PAL.k);
+      box(2, 16, 56, 3, PAL.N);
+      box(2, 20, 4, 6, PAL.k);
+      box(54, 20, 4, 6, PAL.k);
+      box(8, 5, 12, 6, PAL.k); // the gadget: a box with a gear and a dial
+      box(9, 6, 10, 4, PAL.d);
+      box(11, 7, 3, 2, PAL.y);
+      box(16, 7, 2, 2, PAL.r);
+      box(24, 9, 1, 2, PAL.l);
+      box(27, 9, 1, 2, PAL.l);
+      box(30, 8, 10, 3, PAL.k); // a saw
+      box(31, 9, 8, 1, PAL.l);
+      box(39, 8, 3, 3, PAL.n);
+      box(48, 2, 2, 9, PAL.k); // the lamp's arm and head
+      box(49, 1, 6, 1, PAL.k);
+      box(53, 1, 5, 4, PAL.k);
+      box(54, 3, 3, 1, PAL.y);
+      return;
+    }
+    if (p.kind === 'sacks') {
+      for (const [x, c] of [[0, '#c8a06a'], [11, '#b8905a']]) {
+        box(x, 3, 13, 13, PAL.k);
+        box(x + 1, 4, 11, 11, c);
+        box(x + 1, 4, 11, 1, '#e0c08a');
+        box(x + 4, 1, 5, 3, PAL.k);
+        box(x + 5, 2, 3, 1, c);
+        box(x + 3, 9, 7, 1, PAL.n);
+      }
+      return;
+    }
+    if (p.kind === 'lamp') {
+      box(1, 2, 6, 10, PAL.k);
+      box(2, 4, 4, 6, PAL.y);
+      box(3, 0, 2, 2, PAL.k);
+      box(0, 11, 8, 1, PAL.k);
+      return;
+    }
     // Parts with a 1px outline: every outline first, then every fill, so they join cleanly.
     const parts = (list) => {
       for (const [x, y, w, h] of list) box(x - 1, y - 1, w + 2, h + 2, PAL.k);
@@ -6780,6 +7078,7 @@
 
   function drawHideoutRoom() {
     ctx.drawImage(hideBack, 0, 0);
+    drawSpring();
     drawHideLanterns();
     drawRack();
     drawCages();
@@ -6794,8 +7093,15 @@
     const items = HIDE_PROPS.map((p) => ({
       y: p.y + p.h,
       draw: () => {
+        if (p.kind === 'pool') return;
+        if (p.kind === 'gold') {
+          drawGoldPiles(p);
+          return;
+        }
         const t = propTop(p);
         ctx.drawImage(p.img, t.x, t.y);
+        if (p.kind === 'bunk') drawSleeper(t);
+        if (p.kind === 'lamp') drawCandleFlame(t.x + 4, t.y + 6);
         if (p.kind === 'firepit') drawHideFire(t.x + 15, t.y + 27);
         if (p.kind === 'table') drawCandleFlame(t.x + 11, t.y + 1);
         if (p.kind === 'trophies') drawTrophies(t.x, t.y);
@@ -6806,6 +7112,18 @@
     for (const it of items) it.draw();
     drawRoomPet();
     drawHideAir();
+    // The shade: dim between the lights, with the mushrooms' glow and the gold's glints over it.
+    if (!hideShadeRoom) hideShadeRoom = buildRoomShade(HIDE_SIZE, hideLights());
+    ctx.drawImage(hideShadeRoom, 0, 0);
+    drawShrooms();
+    drawVaultGlints();
+    // The workbench lamp's and the stores lantern's pools of light.
+    for (const [kind, dx, dy] of [['workbench', 55, 4], ['lamp', 4, 6]]) {
+      const t = propTop(HIDE_PROPS.find((p) => p.kind === kind));
+      ctx.globalAlpha = 0.85 + 0.15 * tavFlicker(dx);
+      ctx.drawImage(hideGlow, t.x + dx - HIDE_GLOW_R, t.y + dy - HIDE_GLOW_R);
+    }
+    ctx.globalAlpha = 1;
     drawHideLights();
     // Firelight, flickering, over everything near the fire; then shadow round the edges.
     const n = (Math.sin(roomClock * 11) + Math.sin(roomClock * 17.3) * 0.6) / 1.6;
@@ -7069,6 +7387,7 @@
       }
     }
     hideFx.shake = hideFx.shake.map((v) => Math.max(0, v - dt));
+    nookLife(dt);
     // Embers up from the fire; steam from the kettle's spout and the two mugs.
     if (Math.random() < dt * 9) {
       const life = 0.8 + Math.random() * 0.7;
@@ -7139,7 +7458,8 @@
   }
 
   ROOMS.hideout = {
-    bounds: { left: 12, right: W - 12, top: HIDE_FLOOR, bottom: HIDE_BOTTOM },
+    size: HIDE_SIZE,
+    bounds: { left: 12, right: HIDE_SIZE.w - 12, top: HIDE_FLOOR, bottom: HIDE_BOTTOM },
     props: HIDE_PROPS,
     npcs: SELLERS,
     lines: SELLER_LINES,
@@ -7150,6 +7470,8 @@
     enter() {
       hideFx.sparks = [];
       hideFx.seeds = [];
+      hideFx.drips = [];
+      hideFx.snore = Math.floor(roomClock / SNORE_GAP);
       hideFx.strike = Math.floor((roomClock + HAMMER_GAP * 0.25) / HAMMER_GAP);
       hideFx.feed = Math.floor(roomClock / FEED_GAP);
       shopMsg = null;
