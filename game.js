@@ -6556,27 +6556,48 @@
 
   // --------------------------------------------------------------- rooms
   // The places the hero walks round between runs. Each is an entry in ROOMS, keyed
-  // by its state; the shared code below walks the hero, greets him at NPCs, opens
+  // by its state; the shared code below walks the hero, runs his talks with NPCs, opens
   // their panels, takes him through doors and draws it all. A room supplies:
   //   bounds {left, right, top, bottom} for the hero's feet; props (solid footprints);
   //   npcs [{ key, x, color, ... }], nearOf() the one the hero stands at, npcBox(n)
-  //   for clicks; lines {npcKey: [...]}, bubbleY; doors [{ box, go }];
-  //   hooks: enter(), tick(dt) (always), life(dt) (while walking), petFrom(key),
+  //   for clicks; lines {npcKey: [...]} for the dialogue box, bubbleY (the dots');
+  //   hasPanel(n), true if INTERACT leads to a panel; doors [{ box, go }];
+  //   hooks: greeting(n) (a line that has to be said now), story(n) (pages for a
+  //   later talk), onPage(talk), onTalkEnd(talk), enter(), tick(dt) (always), life(dt) (while walking), petFrom(key),
   //   draw() (the room and its depth-sorted props and hero), drawLabels(),
   //   drawHud(), and panel { open(key, sel), update(), draw() }.
   const ROOM_SPEED = 70; // walking speed, pixels per second
   const ROOM_PET_SPEED = 5; // how quickly the pet catches up with the hero (an easing rate)
-  const BUBBLE_TIME = 2.8; // seconds a speech bubble stays up
-  const BUBBLE_TYPE = 30; // letters per second as it types out
+  const TALK_BOX = { x: 28, y: 130, w: 264, h: 46 };
+  const TALK_SPEED = 26; // letters per second as a line types out
+  const TALK_PAUSE = 0.24; // seconds a voice rests on a full stop
+  const TALK_VOL = 0.1;
+  const TALK_LEASH = 12; // pixels the hero can stray before the talk ends
+  const TALK_SCALE = 1.25;
+  const TALK_COLS = 39; // letters to a line
+  // Each voice's pitch in Hz.
+  const VOICES = {
+    storyteller: 125, banker: 200, cook: 180, bard: 290, darts: 225, cards: 245, arm: 105, server: 350,
+    trainer: 115, captain: 160, range: 215, ring: 255, gunsmith: 135, tinkerer: 265, keeper: 320,
+  };
+  // The regulars at the tavern's tables and bar: name, colour and pitch.
+  const PATRON_FACES = {
+    green: ['HUNTER', PAL.g, 215], orange: ['HUNTER', PAL.o, 250], farmer: ['FARMER', PAL.y, 175], sailor: ['OLD SAILOR', PAL.B, 130],
+    blue: ['HUNTER', PAL.B, 235], red: ['HUNTER', '#e8607a', 285], stranger: ['STRANGER', '#c46ae0', 90], yellow: ['VETERAN', PAL.y, 155],
+    grey: ['VETERAN', PAL.l, 140], brown: ['TRAPPER', '#c89060', 195], teal: ['TRAPPER', PAL.v, 300], purple: ['REGULAR', '#c46ae0', 170],
+  };
+  // NPCs whose art has another name in SPR.folk.
+  const FOLK_FACES = { cards: SPR.folk.cards1, arm: SPR.folk.arm1, range: SPR.folk.shooter, ring: SPR.folk.spar1 };
   const ROOMS = {};
   // The hero in a room. y is the feet line, like player.y + 3 in a run.
   const walker = { x: 0, y: 0, face: 1, t: 0, moving: false, near: null };
   let roomPanel = null; // the open panel's key, or null while walking
   // The room's own clock: it only runs while the hero walks, so everything freezes under a panel.
   let roomClock = 0;
-  let bubble = null; // { s, text, age }
-  const bubbleLast = {}; // each NPC's last line, so it isn't said twice running
-  let greeted = null; // the NPC the hero stood at last frame, so walking up to one starts a line
+  let talk = null; // the open dialogue: { s, pages, i, n (letters shown), hold, age, then, x, y }
+  const talkMet = new Set(); // who the hero has talked to since coming in
+  const lastLine = {}; // each NPC's last line, so it isn't said twice running
+  let nearT = 0; // seconds the hero has stood at walker.near
   // The equipped pet flying round the room. key: the pet it is (a change sends the
   // new one out from the room's petFrom spot).
   const roomPet = { key: null, x: 0, y: 0, t: 0, face: 1 };
@@ -6597,7 +6618,8 @@
     const z = roomSize();
     return {
       x: Math.max(0, Math.min(z.w - W, walker.x - W / 2)),
-      y: Math.max(0, Math.min(z.h - H, walker.y - ROOM_CAM_BELOW)),
+      // A talk may take the view past the bottom wall, to keep the hero above the box.
+      y: Math.max(0, Math.min(z.h - H + (talk ? 50 : 0), walker.y - ROOM_CAM_BELOW)),
     };
   }
 
@@ -6622,7 +6644,7 @@
   }
 
   // Puts the hero in room key at (x, y), facing right. near: an NPC to stand at
-  // without being greeted (opened straight onto their panel).
+  // (opened straight onto their panel).
   function enterRoom(key, x, y, near = null) {
     const r = ROOMS[key];
     state = key;
@@ -6633,8 +6655,9 @@
     walker.t = 0;
     walker.moving = false;
     walker.near = near;
-    bubble = null;
-    greeted = near;
+    talk = null;
+    talkMet.clear();
+    nearT = 0;
     roomPet.key = petKey; // the pet comes in with the hero
     roomPet.x = x - 11;
     roomPet.y = y - 17;
@@ -6679,33 +6702,136 @@
         return;
       }
     }
-    walker.near = r.nearOf();
+    const was = walker.near;
+    walker.near = talk ? talk.s : r.nearOf();
+    nearT = walker.near === was ? nearT + dt : 0;
     updateRoomCam(dt);
     roomClock += dt;
     updateRoomPet(dt);
-    // A new line each time the hero walks up to an NPC who has lines.
-    const s = walker.near;
-    if (s && s !== greeted && r.lines[s.key]) say(s);
-    greeted = s;
-    if (bubble && (bubble.age += dt) >= BUBBLE_TIME) bubble = null;
+    if (talk) updateTalk(dt);
     if (r.life) r.life(dt);
-    if (walker.near && pressed(roomToScreen(r.npcBox(walker.near)))) useNpc(walker.near);
+    if (talk) {
+      if (mouse.clicked) advanceTalk();
+    } else if (walker.near && pressed(roomToScreen(r.npcBox(walker.near)))) useNpc(walker.near);
   }
 
   // An NPC says one of their lines (never the same twice running).
-  function say(s) {
-    const lines = ROOMS[state].lines[s.key].filter((l) => l !== bubbleLast[s.key]);
-    const text = lines[Math.floor(Math.random() * lines.length)];
-    bubbleLast[s.key] = text;
-    bubble = { s, text, age: 0 };
-    tone('triangle', 520, 700, 0.06, 0.03);
+  // ---- talking to people
+  // Close to someone with something to say (`lines`), a small bubble of dots hangs
+  // over them. INTERACT opens the dialogue box: their portrait, their name and
+  // their words, typed out to a babble in their own voice. INTERACT or a click
+  // finishes a line, then turns the page; Esc or walking off ends it.
+  // A page is { text, face, name, color, voice, who }. A shopkeeper (hasPanel)
+  // says a line the first time in a visit, and his panel opens after it.
+  function linePage(s) {
+    const r = ROOMS[state];
+    const said = r.greeting && r.greeting(s);
+    const lines = r.lines[s.key].filter((l) => l !== lastLine[s.key]);
+    const text = said || lines[Math.floor(Math.random() * lines.length)];
+    lastLine[s.key] = text;
+    return { text, ...faceOf(s) };
+  }
+
+  // Who shows in the box for an NPC. A table's speaker is one of its regulars.
+  function faceOf(s) {
+    const t = TAV_TABLES[TAV_TABLE_NPCS.indexOf(s)];
+    if (t) return patronFace(t.seats[0] || t.seats[1]);
+    const face = s.spr || { server: SPR.server, ...FOLK_FACES }[s.key] || SPR.folk[s.key];
+    return { face, name: s.name, color: s.color, voice: VOICES[s.key] };
+  }
+
+  function patronFace(k) {
+    const [name, color, voice] = PATRON_FACES[k];
+    return { face: SPR.patrons[k], name, color, voice };
+  }
+
+  function startTalk(s, then = null) {
+    const r = ROOMS[state];
+    const pages = (talkMet.has(s.key) && r.story && r.story(s)) || [linePage(s)];
+    talkMet.add(s.key);
+    talk = { s, pages, i: 0, n: 0, hold: 0.15, age: 0, then, x: walker.x, y: walker.y };
+    walker.near = s;
+    tone('triangle', 420, 640, 0.07, 0.03);
+    if (r.onPage) r.onPage(talk);
+  }
+
+  const talkTyping = () => talk.n < talk.pages[talk.i].text.length;
+
+  function updateTalk(dt) {
+    talk.age += dt;
+    if (Math.hypot(walker.x - talk.x, walker.y - talk.y) > TALK_LEASH) {
+      endTalk();
+      return;
+    }
+    const p = talk.pages[talk.i];
+    talk.hold -= dt;
+    while (talk.hold <= 0 && talkTyping()) {
+      const ch = p.text[talk.n++];
+      talk.hold += '.!'.includes(ch) ? TALK_PAUSE : 1 / TALK_SPEED;
+      if (/[A-Z0-9]/.test(ch) && talk.n % 2) babble(p.voice, ch);
+    }
+  }
+
+  // The next page, or the end; a line still typing is finished first.
+  function advanceTalk() {
+    if (talkTyping()) {
+      talk.n = talk.pages[talk.i].text.length;
+      return;
+    }
+    if (talk.i + 1 >= talk.pages.length) {
+      const then = talk.then;
+      endTalk();
+      if (then) then();
+      return;
+    }
+    talk.i++;
+    talk.n = 0;
+    talk.hold = 0.12;
+    tone('triangle', 520, 600, 0.04, 0.02);
+    if (ROOMS[state].onPage) ROOMS[state].onPage(talk);
+  }
+
+  function endTalk() {
+    const t = talk;
+    talk = null;
+    if (t && ROOMS[state].onTalkEnd) ROOMS[state].onTalkEnd(t);
+  }
+
+  // One syllable of a voice: a buzz through two filters set to a vowel's formants.
+  // The vowel and a small change of pitch come from the letter, so a line always
+  // sounds the same.
+  function babble(pitch, ch) {
+    if (!actx || !master || muted || volume === 0) return;
+    const c = ch.charCodeAt(0);
+    const [f1, f2] = [[750, 1250], [500, 1900], [320, 2200], [480, 900], [340, 800]][c % 5];
+    const t = actx.currentTime;
+    const osc = actx.createOscillator();
+    const amp = actx.createGain();
+    osc.type = 'sawtooth';
+    osc.frequency.setValueAtTime(pitch * (1 + ((c * 7) % 11 - 5) * 0.025), t);
+    osc.frequency.linearRampToValueAtTime(pitch * 0.94, t + 0.08);
+    for (const f of [f1, f2]) {
+      const b = actx.createBiquadFilter();
+      b.type = 'bandpass';
+      b.frequency.value = f;
+      b.Q.value = 5;
+      osc.connect(b);
+      b.connect(amp);
+    }
+    amp.gain.setValueAtTime(0.0001, t);
+    amp.gain.linearRampToValueAtTime(TALK_VOL, t + 0.012);
+    amp.gain.exponentialRampToValueAtTime(0.0005, t + 0.085);
+    amp.connect(master);
+    osc.start(t);
+    osc.stop(t + 0.09);
   }
 
   // INTERACT or a click at an NPC: the room's use() if it has one, else their panel.
   function useNpc(n) {
     const r = ROOMS[state];
-    if (r.use) r.use(n);
-    else openRoomPanel(n.key);
+    const panel = r.hasPanel(n) ? () => openRoomPanel(n.key) : null;
+    if (r.lines[n.key] && !(panel && talkMet.has(n.key))) startTalk(n, panel);
+    else if (panel) panel();
   }
 
   // A fade to black and back, for going through a door: then() runs at the darkest
@@ -6746,7 +6872,7 @@
     ROOMS[state].panel.open(key, sel);
   }
 
-  // The room and what hangs in it (labels, the bubble, the prompt) are drawn in
+  // The room and what hangs in it (labels, the dots, the prompt) are drawn in
   // room coordinates, moved by the view; the panel and the HUD are on the screen.
   function drawRoom() {
     const r = ROOMS[state];
@@ -6759,8 +6885,10 @@
     ctx.translate(-roomCam.x, -roomCam.y);
     if (!roomPanel) {
       if (r.drawLabels) r.drawLabels();
-      if (bubble) drawBubble(bubble);
-      if (walker.near) drawRoomPrompt();
+      if (walker.near && !talk) {
+        if (r.lines[walker.near.key]) drawDots(walker.near);
+        drawRoomPrompt();
+      }
     }
     ctx.restore();
     if (roomPanel) {
@@ -6769,17 +6897,21 @@
       return;
     }
     if (r.drawHud) r.drawHud();
+    if (talk) drawTalk();
   }
 
   // INTERACT: talk to the NPC the hero is standing at.
   function roomInteract() {
-    if (!roomPanel && walker.near) useNpc(walker.near);
+    if (roomPanel) return;
+    if (talk) advanceTalk();
+    else if (walker.near) useNpc(walker.near);
   }
 
   // Esc: close the open panel, or leave the room.
   function roomEscape() {
     const r = ROOMS[state];
     if (roomPanel) r.panel.close();
+    else if (talk) endTalk();
     else r.leave();
   }
 
@@ -6842,30 +6974,96 @@
     drawTextShadow(ctx, verb, x + kw + 5, y + 0.5, walker.near.color);
   }
 
-  // A speech bubble over a seller's head, typing its line out, then fading.
-  function drawBubble(b, life = BUBBLE_TIME) {
-    const w = textWidth(b.text) + 10;
-    const vx = roomCam.x;
-    const x = Math.max(vx + 3, Math.min(vx + W - 3 - w, b.s.x - w / 2));
-    const tx = Math.max(x + 6, Math.min(x + w - 6, b.s.x)); // the tail points down at the speaker
-    const pop = easeOut(Math.min(1, b.age / 0.18));
-    const y = (b.s.bubbleY !== undefined ? b.s.bubbleY : ROOMS[state].bubbleY) - 1 + (1 - pop) * 4;
-    ctx.globalAlpha = Math.max(0, Math.min(pop, (life - b.age) / 0.3));
+  // The bubble over someone with something to say: three dots, bobbing in turn.
+  function drawDots(s) {
+    const pop = easeOut(Math.min(1, nearT / 0.18));
+    const w = 19 * pop;
+    const h = 10 * pop;
+    const x = Math.max(roomCam.x + 12, Math.min(roomCam.x + W - 12, s.x));
+    const y = Math.max(roomCam.y + 8, (s.bubbleY !== undefined ? s.bubbleY : ROOMS[state].bubbleY) + 5);
     const shape = (o) => {
-      rounded(x - o, y - o, w + o * 2, 12 + o * 2, 3 + o);
-      ctx.moveTo(tx - 3 - o, y + 11.5);
-      ctx.lineTo(tx, y + 15.5 + o * 1.4);
-      ctx.lineTo(tx + 3 + o, y + 11.5);
+      rounded(x - w / 2 - o, y - h / 2 - o, w + o * 2, h + o * 2, 4 + o);
+      ctx.moveTo(x - 2.5 - o, y + h / 2 - 0.4);
+      ctx.lineTo(x, y + h / 2 + 3 + o * 1.4);
+      ctx.lineTo(x + 2.5 + o, y + h / 2 - 0.4);
     };
+    ctx.globalAlpha = pop;
     shape(0.8);
     ctx.fillStyle = 'rgba(16,14,32,0.75)';
     ctx.fill();
     shape(0);
     ctx.fillStyle = '#fbf6ea';
     ctx.fill();
-    const n = Math.min(b.text.length, Math.floor(b.age * BUBBLE_TYPE));
-    drawText(ctx, b.text.slice(0, n), x + 5, y + 3.5, '#221d38');
+    ctx.fillStyle = '#3a3358';
+    for (let i = 0; i < 3; i++) {
+      ctx.beginPath();
+      ctx.arc(x + (i - 1) * 4.6 * pop, y - Math.max(0, Math.sin(clock * 5 - i * 0.9)) * 1.6, 1.25, 0, Math.PI * 2);
+      ctx.fill();
+    }
     ctx.globalAlpha = 1;
+  }
+
+  // The dialogue box, along the bottom of the screen.
+  function drawTalk() {
+    const p = talk.pages[talk.i];
+    const k = easeOut(Math.min(1, talk.age / 0.22));
+    const { x, w, h } = TALK_BOX;
+    const y = TALK_BOX.y + (1 - k) * 24;
+    const typing = talkTyping();
+    ctx.globalAlpha = k;
+    drawPanel(x, y, w, h, '#1a1c38', p.color);
+    // The portrait: head and shoulders at 3x, the mouth moving while they speak.
+    drawPanel(x + 4, y + 4, 46, 38, '#121429', '#3c4270');
+    const g = ctx.createRadialGradient(x + 27, y + 24, 2, x + 27, y + 24, 26);
+    g.addColorStop(0, p.color + '50');
+    g.addColorStop(1, p.color + '00');
+    ctx.fillStyle = g;
+    ctx.fillRect(x + 5, y + 5, 44, 36);
+    const speak = typing && talk.hold < 0.1 && Math.floor(talk.age * 9) % 2;
+    const img = Array.isArray(p.face) ? p.face[speak ? 1 : 0] : p.face;
+    const nod = speak ? 0.6 : 0;
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(x + 5, y + 5, 44, 36);
+    ctx.clip();
+    ctx.drawImage(img, 0, 0, 14, 12, x + 6, y + 6 - nod, 42, 36);
+    ctx.restore();
+    drawTextShadow(ctx, p.name, x + 57, y + 6, mixHex(p.color, '#ffffff', 0.2));
+    // The whole line is laid out first, then uncovered letter by letter.
+    let left = talk.n;
+    wrapText(p.text, TALK_COLS).forEach((line, i) => {
+      const n = Math.min(left, line.length);
+      left -= line.length + 1; // the space the line broke at
+      if (n <= 0) return;
+      ctx.save();
+      ctx.beginPath();
+      ctx.rect(x + 54, y + 13, 3 + n * 4 * TALK_SCALE, 30);
+      ctx.clip();
+      drawTextShadow(ctx, line, x + 57, y + 16 + i * 9, '#f4f0ff', TALK_SCALE);
+      ctx.restore();
+    });
+    if (!typing) {
+      // What INTERACT does now.
+      const last = talk.i + 1 >= talk.pages.length;
+      const verb = !last ? 'NEXT' : talk.then ? talk.s.verb || 'SHOP' : 'CLOSE';
+      const key = actionKey('interact');
+      const kw = textWidth(key) + 5;
+      const vx = x + w - 7 - textWidth(verb);
+      const by = y + h - 10 + Math.sin(clock * 5) * 0.5;
+      drawKeyCap(vx - 4 - kw, by - 2, kw, key);
+      drawTextShadow(ctx, verb, vx, by, DIM);
+    }
+    ctx.globalAlpha = 1;
+  }
+
+  function wrapText(text, cols) {
+    const out = [''];
+    for (const word of text.split(' ')) {
+      const i = out.length - 1;
+      if (out[i] && out[i].length + 1 + word.length > cols) out.push(word);
+      else out[i] += (out[i] ? ' ' : '') + word;
+    }
+    return out;
   }
 
   // -------------------------------------------------------------- hideout
@@ -7983,7 +8181,7 @@
     }
   }
 
-  // Runs the room's life while the hero walks: the clock, the bubble, the sparks
+  // Runs the room's life while the hero walks: the clock, the sparks
   // from the anvil (with a quiet clink when the hero is close) and the seeds.
   // The hideout's life while the hero walks: the anvil, the seeds, the fire and the steam.
   function hideLife(dt) {
@@ -8103,6 +8301,7 @@
     doors: [{ box: HIDE_EXIT, go: leaveHideout }],
     nearOf: () => SELLERS.find((s) => Math.abs(walker.x - s.x) < 36 && walker.y < HIDE_FLOOR + 18) || null,
     npcBox: sellerBox,
+    hasPanel: () => true,
     enter() {
       hideFx.sparks = [];
       hideFx.seeds = [];
@@ -8159,9 +8358,9 @@
     { key: 'device', name: 'STAGE SELECT', x: 256, color: PAL.B, verb: 'USE' },
     { key: 'cook', name: 'COOK', x: 181, color: PAL.w, bubbleY: 66 },
     { key: 'bard', name: 'BARD', x: 60, color: PAL.g, bubbleY: 282 },
-    { key: 'darts', name: 'DARTS', x: 562, color: PAL.o, bubbleY: 274 },
-    { key: 'cards', name: 'CARDS', x: 492, color: PAL.l, bubbleY: 276 },
-    { key: 'arm', name: 'ARM WRESTLERS', x: 538, color: PAL.r, bubbleY: 312 },
+    { key: 'darts', name: 'DARTS PLAYER', x: 562, color: PAL.o, bubbleY: 274 },
+    { key: 'cards', name: 'CARD PLAYER', x: 492, color: PAL.l, bubbleY: 276 },
+    { key: 'arm', name: 'ARM WRESTLER', x: 538, color: PAL.r, bubbleY: 312 },
     // The tables (TAV_TABLES) and the server, added below with the crowd.
   ];
   // Only characters the 3x5 font has: no commas, apostrophes or question marks.
@@ -8688,7 +8887,7 @@
       return;
     }
     roomPanel = null;
-    bubble = null;
+    talk = null;
     walker.near = null;
     tavGo = { phase: 'open', t: 0 };
     tone('sawtooth', 90, 60, 0.5, 0.025); // the door groans open
@@ -8740,7 +8939,7 @@
   // ------------------------------------------------------- tavern life
   // The regulars. Four tables, two each side of the aisle, with a patron on each
   // stool, and a hunter leaning on the bar who chats with the storyteller. Each
-  // group runs short conversations in bubbles (TAV_CHAT), sips, laughs and toasts;
+  // group runs short, unheard conversations (TAV_CHAT; the hero hears one by talking to them), sips, laughs and toasts;
   // the server carries a tray from the bar round the tables and refills their mugs.
   // A table is an NPC too: walk up to it and they turn and talk to the hero. All of
   // it runs on roomClock and tavernLife, so it freezes under a panel.
@@ -8811,7 +9010,8 @@
       [[0, 'YOUR TAB IS LONG.'], [1, 'SO ARE MY STORIES.'], ['laugh', 'HA!']],
     ],
   ];
-  const CHAT_LINE = 2.4; // seconds a line stays up
+  const CHAT_LINE = 2.4; // seconds a line lasts
+  const CHAT_TYPE = 30; // letters per second, for how long a mouth moves
   const CHAT_GAP = [3, 8]; // seconds between a group's conversations
   const CHAT_MAX = 3; // groups talking at once (one per row)
   const SIP_GAP = [4, 9];
@@ -8841,7 +9041,7 @@
   const TAV_TABLE_NPCS = TAV_TABLES.map((t, i) => ({ key: 't' + i, name: t.name, x: t.x + PUB_W / 2, color: PAL.y, bubbleY: t.y - 25 }));
   TAV_NPCS.push(...TAV_TABLE_NPCS, TAV_SERVER);
 
-  // Where a group's talkers are: x and the bubble's y, by seat.
+  // Where a group's talkers are, by seat: x, and y just over their heads.
   function chatSpots(i) {
     if (i === TAV_TABLES.length) {
       return [{ x: TAV_NPCS[0].x, y: ROOMS.tavern.bubbleY }, { x: TAV_REGULAR.x, y: TAV_REGULAR.y - 30 }];
@@ -8879,11 +9079,49 @@
       .map(({ c, k }) => ({ lines: Array.isArray(c) ? c : c.lines, k }));
   }
 
-  // A group is quiet while the hero's bubble belongs to it.
+  // A group drops its own chatter while the hero talks to it.
   function chatHushed(i) {
-    if (!bubble) return false;
-    if (i === TAV_TABLES.length) return bubble.s === TAV_NPCS[0];
-    return bubble.s.key === 't' + i;
+    return !!talk && chatOf(talk.s) === i;
+  }
+
+  // The group an NPC belongs to: a table, or the bar for the storyteller; else -1.
+  function chatOf(s) {
+    return s === TAV_NPCS[0] ? TAV_TABLES.length : TAV_TABLE_NPCS.indexOf(s);
+  }
+
+  // Talked to again, a group tells the hero one of its conversations, page by page.
+  function tavernStory(s) {
+    const i = chatOf(s);
+    if (i < 0 || (i === TAV_TABLES.length && Math.random() < 0.5)) return null;
+    const c = tavChat[i];
+    const opts = chatsFor(i).filter((o) => o.k !== c.last);
+    const pick = opts[Math.floor(Math.random() * opts.length)];
+    c.last = pick.k;
+    const seats = i === TAV_TABLES.length ? [null, 'purple'] : TAV_TABLES[i].seats;
+    let who = 0;
+    return pick.lines.map(([w, text]) => {
+      who = typeof w === 'number' ? w : 1 - who; // a laugh or a toast is led by the other one
+      return { text, line: [w, text], ...(seats[who] ? patronFace(seats[who]) : faceOf(s)) };
+    });
+  }
+
+  // Each page of a story plays at the table too: mouths, laughs and toasts.
+  function tavernPage(t) {
+    const i = chatOf(t.s);
+    if (i < 0) return;
+    const c = tavChat[i];
+    const line = t.pages[t.i].line;
+    c.convo = line ? [line] : null;
+    c.line = 0;
+    c.t = 0;
+    if (line) chatLineStart(i, c);
+  }
+
+  function tavernTalkEnd(t) {
+    const i = chatOf(t.s);
+    if (i < 0) return;
+    tavChat[i].convo = null;
+    tavChat[i].wait = tavRand(...CHAT_GAP);
   }
 
   function chatRow(i) {
@@ -8950,7 +9188,9 @@
     const sv = tavServer;
     sv.t += dt;
     sv.moving = false;
-    if (sv.wait > 0) {
+    if (talk && talk.s === TAV_SERVER) {
+      // She stops to talk.
+    } else if (sv.wait > 0) {
       sv.wait -= dt;
     } else {
       const to = SERVER_PATH[(sv.at + 1) % SERVER_PATH.length];
@@ -9062,7 +9302,7 @@
       // A little louder up close to the tables.
       let near = Infinity;
       for (const t of TAV_TABLES) near = Math.min(near, Math.hypot(walker.x - (t.x + PUB_W / 2), walker.y - t.y));
-      target = CROWD_VOL * (roomPanel ? 0.35 : 0.75 + 0.25 * Math.max(0, 1 - near / 120));
+      target = CROWD_VOL * (roomPanel ? 0.35 : talk ? 0.5 : 0.75 + 0.25 * Math.max(0, 1 - near / 120));
     }
     crowdLevel = target;
     if (!actx || !master) return;
@@ -9153,7 +9393,7 @@
     const shake = c.laugh > 0 ? Math.round(Math.sin(c.laugh * 40 + s)) : 0;
     const lean = c.refill > 0 ? fx : 0;
     const tilt = sipping ? -fx : 0;
-    const talking = toHero || c.laugh > 0 || (c.convo && talkerIs(c, s) && c.t * BUBBLE_TYPE < c.convo[c.line][1].length);
+    const talking = toHero || c.laugh > 0 || (c.convo && talkerIs(c, s) && c.t * CHAT_TYPE < c.convo[c.line][1].length);
     drawSprite(SPR.folkSeated, x, y + 12, flip);
     drawSprite(SPR.patrons[k][talking && !sipping ? Math.floor(roomClock * 8) % 2 : 0], x + tilt + lean, y + shake, flip);
     // The mug: on the table, at the lips, or raised to the middle for a toast.
@@ -9222,7 +9462,7 @@
     const y = TAV_REGULAR.y - 16;
     const shake = c.laugh > 0 ? Math.round(Math.sin(c.laugh * 40)) : 0;
     const sipping = c.sip[1] < 0 || c.toast > 0;
-    const talking = c.laugh > 0 || (c.convo && talkerIs(c, 1) && c.t * BUBBLE_TYPE < c.convo[c.line][1].length);
+    const talking = c.laugh > 0 || (c.convo && talkerIs(c, 1) && c.t * CHAT_TYPE < c.convo[c.line][1].length);
     drawShadow(TAV_REGULAR.x, TAV_REGULAR.y - 1, 9);
     drawSprite(SPR.folkLegs[0], x, y + 12, true);
     drawSprite(SPR.patrons.purple[talking && !sipping ? Math.floor(roomClock * 8) % 2 : 0], x, y + shake, true);
@@ -9246,17 +9486,6 @@
     ctx.fillStyle = PAL.l;
     ctx.fillRect(tx + 1, y + 5, 8, 1);
     for (let m = 0; m < Math.min(sv.tray, 2); m++) drawMug(tx + 1 + m * 4, y, false);
-  }
-
-  // The conversations' bubbles, over the room (after the depth sort).
-  function drawChat() {
-    tavChat.forEach((c, i) => {
-      if (!c.convo || chatHushed(i)) return;
-      const [who, text] = c.convo[c.line];
-      const spots = chatSpots(i);
-      const sp = typeof who === 'number' ? spots[who] : { x: Math.round((spots[0].x + spots[1].x) / 2), y: Math.min(spots[0].y, spots[1].y) };
-      drawBubble({ s: { x: sp.x, bubbleY: sp.y }, text, age: c.t }, CHAT_LINE);
-    });
   }
 
   // ------------------------------------------------------- tavern corners
@@ -9302,9 +9531,9 @@
     tavFx.plateT = 0;
   }
 
-  // True while key's speech bubble is still typing out (their mouth moves).
+  // True while key is speaking a line in the dialogue box (their mouth moves).
   function tavTalking(key) {
-    return !!bubble && bubble.s.key === key && bubble.age * BUBBLE_TYPE < bubble.text.length;
+    return !!talk && talk.s.key === key && talkTyping();
   }
 
   function tavNear(x, y, r) {
@@ -9908,7 +10137,6 @@
 
   // Over the armory door, a blinking ! while there's XP to show or points to spend.
   function drawTavernLabels() {
-    drawChat();
     if (!xpPending() && pointsFree(xp) <= 0) return;
     const x = TAV_ARMORY_DOOR.x + TAV_ARMORY_DOOR.w + 6;
     const y = TAV_ARMORY_DOOR.top;
@@ -9985,10 +10213,10 @@
     ],
     nearOf: tavernNear,
     npcBox: tavernBox,
-    use(n) {
-      if (n.key === 'device') openRoomPanel('device');
-      else say(n);
-    },
+    hasPanel: (n) => n.key === 'device',
+    story: tavernStory,
+    onPage: tavernPage,
+    onTalkEnd: tavernTalkEnd,
     busy: tavernBusy,
     life: tavernLife,
     draw: drawTavernRoom,
@@ -10033,7 +10261,7 @@
   const ARM_FOLK = [
     { key: 'captain', name: 'CAPTAIN', x: 228, color: PAL.r, bubbleY: 126 },
     { key: 'range', name: 'MARKSMAN', x: 390, color: PAL.o, bubbleY: 88 },
-    { key: 'ring', name: 'SPARRERS', x: 70, color: PAL.b, bubbleY: 178 },
+    { key: 'ring', name: 'SPARRER', x: 70, color: PAL.b, bubbleY: 178 },
   ];
   const ARM_LINES = {
     trainer: ['DROP AND GIVE ME TWENTY.', 'AGAIN. FASTER.', 'PAIN IS A GOOD TEACHER.', 'THE DUMMY NEVER COMPLAINS.', 'STAND UP STRAIGHT.'],
@@ -10748,17 +10976,9 @@
     doors: [{ box: { x: 228, y: ARM_BOTTOM - 2, w: 24, h: 10 }, go: () => fadeTo(() => enterTavern('armory')) }],
     nearOf: armoryNear,
     npcBox: armoryBox,
-    use(n) {
-      if (n.tab) openRoomPanel(n.key);
-      else say(n);
-    },
-    enter() {
-      // Back with something to show: the trainer calls the hero over.
-      if (xpPending() || pointsFree(xp) > 0) {
-        bubble = { s: ARM_STATIONS[3], text: 'SHOW ME WHAT YOU LEARNED.', age: 0 };
-        bubbleLast.trainer = bubble.text;
-      }
-    },
+    hasPanel: (n) => !!n.tab,
+    // With new XP or points to spend, the trainer has one thing to say.
+    greeting: (n) => (n.key === 'trainer' && (xpPending() || pointsFree(xp) > 0) ? 'SHOW ME WHAT YOU LEARNED.' : null),
     petFrom(key) {
       const i = PET_ORDER.indexOf(key);
       return ARM_PERCHES[i] !== undefined ? { x: ARM_PERCHES[i], y: 52 } : null;
