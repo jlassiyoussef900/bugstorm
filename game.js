@@ -2819,7 +2819,8 @@
       tint: [0.02, 0.01, 0.06, 0.95], lift: [0.01, 0, 0.03],
     },
     hall: { // the tavern between runs
-      amb: [0.17, 0.14, 0.24], relief: 2, gloss: 0.35, fog: [2, -1, 0.011, 0.26], fogCol: [0.42, 0.26, 0.16, 0.2],
+      amb: [0.17, 0.14, 0.24], relief: 2, gloss: 0.35,
+      fog: [10, -4, 0.012, 0.42], fogCol: [0.42, 0.26, 0.16, 0.13], // smoke: it has to drift, or its gaps look like stains on the floor
       tint: [0.03, 0.01, 0.04, 0.8], lift: [0.012, 0, 0.018], gain: [1.05, 1, 0.94], exposure: 1.35, hero: [64, 0.32, [1, 0.8, 0.55]],
     },
     armory: {
