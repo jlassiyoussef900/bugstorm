@@ -2897,12 +2897,13 @@
     const [hr, hk, hc] = look.hero;
     if (state !== 'over') lit(p.x, p.y - 3, hr, hc, hk, { cast: true, z: 20 });
     if (p.ult > 0) lit(p.x, p.y, 90, PAL.y, 0.7 + 0.2 * Math.sin(clock * 12));
-    if (p.flash > 0) lit(p.x + Math.cos(p.aim) * 14, p.y - 1 + Math.sin(p.aim) * 14, 96, WEAPONS[p.weapon].kind === 'rail' ? PAL.B : '#ffc070', 1.7, cast);
+    if (p.flash > 0) lit(p.x + Math.cos(p.aim) * 14, p.y - 1 + Math.sin(p.aim) * 14, 96, WEAPONS[p.weapon].kind === 'rail' ? PAL.B : '#ffc070', ambKind === 'beach' ? 0.7 : 1.1, cast);
     if (p.swing > 0) lit(p.x + Math.cos(p.aim) * 14, p.y + Math.sin(p.aim) * 14, 60, PAL.l, 0.9);
-    for (const b of bullets) {
+    for (const [i, b] of bullets.entries()) {
+      if (b.pellet && i % 3) continue; // a few light the whole blast
       if (b.big) lit(b.x, b.y, 110, WARM, 1.6, cast);
       else if (b.rocket) lit(b.x, b.y, 58, WARM, 1.2);
-      else lit(b.x, b.y, b.pellet ? 16 : 26, '#ffc070', b.pellet ? 0.4 : 0.7);
+      else lit(b.x, b.y, b.pellet ? 16 : 26, '#ffc070', b.pellet ? 0.2 : 0.4);
     }
     if (flames.length) {
       flames.forEach((f, i) => { if (i % 4 === 0) lit(f.x, f.y, 30, WARM, 0.8 * (1 - f.t / f.life)); });
@@ -11365,6 +11366,11 @@
   }
 
   function drawBullets() {
+    // Under the GPU's light white glares, so a round's tip is a soft gold there,
+    // or a deep orange over the beach's pale sand.
+    const sand = ambKind === 'beach';
+    const head = !GFX.on ? PAL.w : sand ? '#d8481c' : '#e0bc7c';
+    const mid = !GFX.on ? PAL.y : sand ? '#a83418' : '#c89450';
     for (const b of bullets) {
       const nx = b.vx / b.speed;
       const ny = b.vy / b.speed;
@@ -11400,24 +11406,24 @@
         ctx.fillRect(Math.round(b.x - nx * 9) - 1, Math.round(b.y - ny * 9) - 1, 2, 2);
         ctx.fillStyle = PAL.o;
         ctx.fillRect(Math.round(b.x - nx * 6) - 1, Math.round(b.y - ny * 6) - 1, 3, 3);
-        ctx.fillStyle = PAL.y;
+        ctx.fillStyle = mid;
         ctx.fillRect(Math.round(b.x - nx * 3) - 1, Math.round(b.y - ny * 3) - 1, 3, 3);
-        ctx.fillStyle = PAL.w;
+        ctx.fillStyle = head;
         ctx.fillRect(Math.round(b.x) - 1, Math.round(b.y) - 1, 3, 3);
         continue;
       }
       if (b.pellet) {
-        ctx.fillStyle = PAL.y;
+        ctx.fillStyle = mid;
         ctx.fillRect(Math.round(b.x - nx * 2), Math.round(b.y - ny * 2), 1, 1);
-        ctx.fillStyle = PAL.w;
+        ctx.fillStyle = head;
         ctx.fillRect(Math.round(b.x), Math.round(b.y), 1, 1);
         continue;
       }
       ctx.fillStyle = PAL.o;
       ctx.fillRect(Math.round(b.x - nx * 6) - 1, Math.round(b.y - ny * 6) - 1, 2, 2);
-      ctx.fillStyle = PAL.y;
+      ctx.fillStyle = mid;
       ctx.fillRect(Math.round(b.x - nx * 3) - 1, Math.round(b.y - ny * 3) - 1, 2, 2);
-      ctx.fillStyle = PAL.w;
+      ctx.fillStyle = head;
       ctx.fillRect(Math.round(b.x) - 1, Math.round(b.y) - 1, 2, 2);
     }
   }
