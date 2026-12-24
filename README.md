@@ -8,13 +8,13 @@ A top-down, wave-based arena shooter in pixel art. Bugs pour in from every edge 
 <h3 align="center"><a href="https://jlassiyoussef900.github.io/bugstorm/">▶ Play BUGSTORM in your browser</a></h3>
 <p align="center">No download or install needed. It runs on any desktop browser with a mouse and keyboard.</p>
 
-![BUGSTORM gameplay: the player fights off a swarm of bugs](media/gameplay.gif)
+![BUGSTORM gameplay: the player fights off a swarm of bugs in the Deep Forest](media/gameplay.webp)
 
 | The tavern | A stage 1 swarm |
 |---|---|
-| ![The tavern: the bar and the kitchen hatch, the stage door, the stairs up to the balcony, hunters talking at their tables and the hooded Ranger walking between them](media/lobby.png) | ![The Hive: bugs closing in between stone pillars and honey pools, under drifting pollen and light shafts](media/gameplay.png) |
+| ![The tavern by lamplight: the kitchen hatch, the arched stage door, the stairs up to the balcony and the hooded Ranger between the tables](media/lobby.png) | ![The Hive: bugs closing in over a floor of wax cells, between glowing honey pools](media/gameplay.png) |
 | **Stage 1 boss: the Hive Queen** | **Stage 2 boss: the Spore King** |
-| ![The Hive Queen firing a ring of acid](media/hive-queen.png) | ![The Spore King erupting beside its toxic pools](media/spore-king.png) |
+| ![The Hive Queen firing a ring of acid](media/hive-queen.png) | ![The Spore King scattering spores over the mossy stones of the Toxic Mire](media/spore-king.png) |
 | **Stage 4: Coral Beach** | **Stage 4 boss: the King Crab** |
 | ![Coral Beach: a rogue wave rushes up the sand past crabs, jellyfish, a sandworm and fire ants](media/coral-beach.png) | ![The King Crab firing fans of bubbles at the hero](media/king-crab.png) |
 
@@ -178,7 +178,7 @@ The rest of the hall is busy with other hunters: a marksman fires at targets dow
 
 | The hideout | The armory |
 |---|---|
-| ![The hideout: string lights, the three sellers behind their bannered counters with the Tinkerer greeting the hero, the banker's vault ajar on its gold, a crackling fire pit, a rug with an armchair and a table of steaming mugs, and the trophy case](media/shop.png) | ![The armory: the mirror and pets dozing on their perches along the stone wall, the Trainer by his dummy calling the hero over, a marksman on the shooting range, the Captain at his war table and a hunter resting on a bench](media/character.png) |
+| ![The hideout: string lights, the sellers behind their bannered counters, the banker's vault ajar on its gold, a crackling fire pit, a rug with an armchair, and the trophy case](media/shop.png) | ![The armory: the mirror and the pet perches along the torch-lit stone wall, the Trainer by his dummy, and the Captain at his war table](media/character.png) |
 
 | Weapon | Price | Damage (at 100%) | Fire rate | How it works |
 |---|---|---|---|---|
@@ -330,7 +330,7 @@ Below half health its shell glows red and it gets faster, with five mugs and fiv
 | `sprites.js` | Colour palette, pixel-art sprites and the bitmap font |
 | `gfx.js` | The WebGL2 stage: lights, shadows, water, fog, bloom and colour |
 | `game.js` | Everything else: input, audio, update loop and drawing |
-| `media/` | Screenshots and the GIFs used in this README |
+| `media/` | Screenshots and animations used in this README |
 
 Sprites are drawn as text grids in `sprites.js`, one character per pixel, and sound effects are generated with WebAudio, so the game itself uses no image or audio files (the images in `media/` are only for this README). [`CLAUDE.md`](CLAUDE.md) explains the architecture in more detail.
 
