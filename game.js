@@ -6571,7 +6571,7 @@
   const TALK_BOX = { x: 28, y: 130, w: 264, h: 46 };
   const TALK_SPEED = 26; // letters per second as a line types out
   const TALK_PAUSE = 0.24; // seconds a voice rests on a full stop
-  const TALK_VOL = 0.1;
+  const TALK_VOL = 0.06;
   const TALK_LEASH = 12; // pixels the hero can stray before the talk ends
   const TALK_SCALE = 1.25;
   const TALK_COLS = 39; // letters to a line
