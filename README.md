@@ -12,7 +12,7 @@ A top-down, wave-based arena shooter in pixel art. Bugs pour in from every edge 
 
 | The tavern | A stage 1 swarm |
 |---|---|
-| ![The tavern by lamplight: the kitchen hatch, the arched stage door, the stairs up to the balcony and the hooded Ranger between the tables](media/lobby.png) | ![The Hive: bugs closing in over a floor of wax cells, between glowing honey pools](media/gameplay.png) |
+| ![The tavern by lamplight: the Ranger at a table between two hunters, one of them talking in the dialogue box with a portrait beside the words](media/lobby.png) | ![The Hive: bugs closing in over a floor of wax cells, between glowing honey pools](media/gameplay.png) |
 | **Stage 1 boss: the Hive Queen** | **Stage 2 boss: the Spore King** |
 | ![The Hive Queen firing a ring of acid](media/hive-queen.png) | ![The Spore King scattering spores over the mossy stones of the Toxic Mire](media/spore-king.png) |
 | **Stage 4: Coral Beach** | **Stage 4 boss: the King Crab** |
@@ -27,7 +27,7 @@ It is plain browser JavaScript with no dependencies and no build step: pixel art
 
 The game opens on the title screen: press **ENTER** to walk into the tavern, or **SETTINGS** to see the controls and change them and the volume.
 
-The **tavern** is your base between runs: a big, dim, lamp-lit hall, bigger than the screen, so the view follows you as you walk around it with the movement keys. Press **F** (or Enter) to talk or use things:
+The **tavern** is your base between runs: a big, dim, lamp-lit hall, bigger than the screen, so the view follows you as you walk around it with the movement keys. When you're close to someone with something to say, a small bubble of dots hangs over them. Press **F** (or Enter) to talk or use things. Talking opens a box at the bottom of the screen with their portrait, and their words appear letter by letter in their own babbling voice. Press **F** again (or click) to finish a line or go on, and Esc or walking away to stop:
 
 - **The stage door**, at the top, opens with the brass **device** beside it. Use the device to pick a stage: a window shows the stage's floor with its bugs chasing your hero, along with its boss (and its trophy, once you've beaten it). Browse with the arrows or the left and right keys. Press **GO** and the door swings open, light pours out, and your hero walks through into the stage.
 - **The storyteller** tends the long bar on the left. He has tales for another night.
@@ -38,7 +38,7 @@ The **tavern** is your base between runs: a big, dim, lamp-lit hall, bigger than
 - **The balcony** runs along the back wall, up a flight of stairs, with a few drinkers leaning on its rail.
 - **The bard** plays his lute on a little stage in the bottom-left corner. You hear his tune as you get close.
 - **The games corner**, bottom right, has a darts player, two card players and a pair of arm wrestlers. Talk to any of them.
-- **The regulars** fill six tables: fellow bug hunters, old veterans, trappers, a farmer, an old sailor and a hooded stranger who sits alone. Another hunter leans on the bar. They swap war stories about the stages, sip, laugh and raise their mugs, and what they talk about changes as you beat bosses. Walk up to a table and they'll talk to you; once you've beaten a boss, they know who you are.
+- **The regulars** fill six tables: fellow bug hunters, old veterans, trappers, a farmer, an old sailor and a hooded stranger who sits alone. Another hunter leans on the bar. They chat among themselves, sip, laugh and raise their mugs. Talk to a table and one of them greets you; talk again and they tell one of their war stories about the stages, taking turns. What they say changes as you beat bosses, and once you've beaten one, they know who you are.
 - **The server** picks up plates at the kitchen hatch and carries her tray round the tables, refilling mugs. She waits if you're in her way, and you can talk to her too.
 
 The room is full of the hum of a crowd talking, a little louder by the tables. Laughter breaks out at the tables, mugs clink at every toast, darts thunk into the board and the hearth crackles as you pass. The crowd quiets while a panel is open and fades out when you leave.
@@ -159,7 +159,7 @@ You start with the Blaster. Spend your gold in the **HIDEOUT**, a cozy undergrou
 - The **Tinkerer** upgrades the weapons you own (see below).
 - The **Pet keeper** sells pets for gems (see Pets).
 
-The sellers keep busy while you shop: the Gunsmith polishes a shotgun and holds it up to the light, the Tinkerer hammers sparks off his anvil, and the Pet keeper tosses seed into the cages. Each one greets you with a line when you walk up. The weapons you own hang on the rack behind the Gunsmith (all but the one in your hands), the pets you haven't adopted yet flutter in locked cages behind the Pet keeper, and your own pet follows you around the room, flying out of its cage when you pick it. Press **BACK** or Esc to step away from a seller, and climb the ladder in the corner (or press Esc) to go back to the tavern.
+The sellers keep busy while you shop: the Gunsmith polishes a shotgun and holds it up to the light, the Tinkerer hammers sparks off his anvil, and the Pet keeper tosses seed into the cages. Each one has a word for you before opening shop, the first time you talk to them on a visit. The weapons you own hang on the rack behind the Gunsmith (all but the one in your hands), the pets you haven't adopted yet flutter in locked cages behind the Pet keeper, and your own pet follows you around the room, flying out of its cage when you pick it. Press **BACK** or Esc to step away from a seller, and climb the ladder in the corner (or press Esc) to go back to the tavern.
 
 Weapons start out weak, at 80% of the damage below and 83% of their fire rate. Each weapon you own can be **UPGRADED** 5 times by the Tinkerer, for 50, 80, 120, 180 and 250 gold. Each upgrade adds 6% damage and makes it fire a little faster. A fully upgraded weapon (shown as **+5**) does 110% damage at 105% fire rate. Your hero's stats and pet stack on top. The Tinkerer shows a weapon's current damage and fire rate next to what the next upgrade gives, and its upgrades are saved.
 
@@ -170,7 +170,7 @@ Through the tavern's **ARMORY** door is a torch-lit stone hall, bigger than the 
 - **The weapon rack** holds every weapon you own except the one in your hands. Its panel is a grid of every weapon: click one you own to equip it, or click a locked one to jump to it at the Gunsmith (closing the Gunsmith's panel brings you back to the rack). Hover over a weapon to compare its ratings.
 - **The mirror** shows your reflection as you walk past. Use it to switch heroes or buy new ones (see Heroes).
 - **The pet perches** are where the pets you own doze while you're out. Click a pet to take it along, or click the one with you to leave it home.
-- **The Trainer** stands by his straw dummy, jabbing it now and then. Talk to him to watch new XP fill in, spend stat points and promote your hero (see Leveling up). He calls you over when you come in with something to show him.
+- **The Trainer** stands by his straw dummy, jabbing it now and then. Talk to him to watch new XP fill in, spend stat points and promote your hero (see Leveling up). A blinking **!** hangs by him when you have something to show him.
 
 Every panel shows your hero with the equipped weapon and pet, your level and XP, and your abilities. Your choices are saved.
 
