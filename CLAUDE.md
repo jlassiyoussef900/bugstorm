@@ -44,6 +44,13 @@ Script order matters: `game.js` reads `SPR` and `PAL` at load time (for example 
 - `lightRun` lists a run's lights (`GFX.light(x, y, r, color, k, { cast, z })`, screen pixels), shadow boxes (`GFX.box`) and bodies (`GFX.body`) each frame; `lightRoom` does it for a room from `ROOM_LIGHTS` and its `props`. Give a new projectile, pickup or lamp a light there. Only a few lights should `cast`. `GFX` keeps the `MAX_LIGHTS` strongest. `buildWetMask` marks a stage's pools and sea for the water. `runEffects` sets what the moment does to the picture (hurt, low health, death, drink, shake).
 - Modes. `GFX.on` is false on CLASSIC (the GRAPHICS setting, saved as `bugstorm.gfx`) and without WebGL2. Then `fx` is `scene`, the picture is shown as drawn, and the game draws its older 2D light itself (`drawAmbientLight`, `buildRoomShade`, `hideGlow`, `fireLight`, `drawViewShade`): keep those paths working. LOW drops shadows and halves the light's resolution. `watch` lowers the mode by itself when the frame rate stays poor, unless the player has picked one.
 
+### The interface
+
+- Everything on `GFX.ui` is drawn with paths, gradients and smooth text at the screen's resolution, in the same 320x180 coordinates; sprites used as icons stay pixel art. Positions there needn't be whole.
+- Text: on a context with `hd` set, `drawText` and `drawTextShadow` stroke `STROKES` (`sprites.js`) instead of filling `FONT`'s pixels, through `hdText`, which keeps each line as a canvas in `textCache`. The cells are the same, so `textWidth` holds for both. A new character needs an entry in both tables. Colours must be `#rrggbb` (`mixHex`).
+- Build from the shared pieces: `drawPanel(x, y, w, h, fill, edge)`, `drawFrame` (a glowing outline), `drawPlate` (dark glass straight over the game), `drawBar`, `drawKeyCap`, `drawHeader(color)`, `drawPurse`, `drawButton` (a `BTN` entry with `main` is the screen's chief button, in amber; `lit` eases on hover), `rounded` (the path) and `easeOut`. Quiet text is `DIM`, and `FAINT` for what isn't there yet.
+- `drawHud` has the hearts, a pip per wave (the boss's a diamond), the purse, `drawBossBar`, `drawBanner` and the two `drawAbility` slots. `drawCrosshair` is a sight in `play` and a pointer everywhere else. `drawFade` is an iris. Behind an open panel or menu the picture is blurred (`v.blur` in `render`).
+
 ### Game loop and state
 
 - `frame` runs on `requestAnimationFrame` with a variable timestep `dt` in seconds, clamped to 0.05. All speeds and timers are per second.
