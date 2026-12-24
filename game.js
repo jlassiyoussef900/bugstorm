@@ -307,7 +307,8 @@
       // The bugs chasing the hero in the lobby while this stage is picked: [type, x, lift].
       cast: [['brute', 88, 0], ['grunt', 128, 0], ['runner', 160, 0]],
       theme: { tiles: ['#262b44', '#242840', '#282d48', '#262b44'], line: '#1e2238', speck: '#333c57', wall: '#14162a', edge: '#566c86',
-        rock: { top: '#5a4a6e', side: '#3d3150', hi: '#7f6c98', dark: '#2a2238', speck: '#ffcd75' } },
+        ground: 'comb', amber: '#a8701e',
+        rock: { comb: true, top: '#5a4a6e', side: '#3d3150', hi: '#7f6c98', dark: '#2a2238', speck: '#ffcd75' } },
       // Obstacles as [x, y, w, h] in 16px tiles. The arena is 40 x 22 tiles; the
       // centre, where the hero starts, stays clear.
       obstacles: [
@@ -332,7 +333,8 @@
         { type: 'bloater', from: 3, w: 0.9 },
       ],
       theme: { tiles: ['#1d3532', '#1b312e', '#203a36', '#1d3532'], line: '#152724', speck: '#2c5249', wall: '#0e1a18', edge: '#38b764',
-        rock: { top: '#46684f', side: '#2d4a37', hi: '#6a9a6e', dark: '#1b2e22', speck: '#38b764' } },
+        ground: 'cobble', plants: { n: 80, h: 5, colors: ['#2f6a4a', '#3d8455', '#275a44'], tip: '#8ad07a' },
+        rock: { moss: true, top: '#46684f', side: '#2d4a37', hi: '#6a9a6e', dark: '#1b2e22', speck: '#38b764' } },
       // The mire is more cluttered than the hive.
       obstacles: [
         [5, 3, 3, 2], [32, 3, 3, 2], [5, 17, 3, 2], [32, 17, 3, 2],
@@ -359,6 +361,7 @@
         { type: 'mantis', from: 4, w: 0.9 },
       ],
       theme: { tiles: ['#2b3320', '#29311e', '#2e3722', '#2c301f'], line: '#262d1c', speck: '#4a5a2c', wall: '#121a0c', edge: '#6a8a3a',
+        ground: 'earth', plants: { n: 170, h: 6, colors: ['#4a6e2c', '#5d8434', '#3e5c28'], tip: '#a8c850' },
         // Grass, flowers and fallen leaves scattered over the floor (buildFloor).
         tufts: { grass: ['#3e5a26', '#4f6e2c', '#38502a'], flower: ['#f4f4f4', '#ffcd75', '#ef7d57'], leaf: ['#7a4a24', '#a0622c', '#5d4020'] },
         // wood: obstacles are tree stumps and fallen logs instead of stone blocks.
@@ -387,6 +390,7 @@
         { type: 'worm', from: 3, w: 0.7 },
       ],
       theme: { tiles: ['#e3c387', '#e1c184', '#e5c68a', '#e2c286'], line: '#d6b475', seamless: true, speck: '#c49e62', wall: '#6b4a2c', edge: '#f4e4b0',
+        ground: 'sand', plants: { n: 36, h: 7, colors: ['#8a9a4a', '#a0ac58', '#76883e'], tip: '#e0d890' },
         // Shells, pebbles, starfish and washed-up seaweed scattered over the sand (buildFloor).
         shore: { shell: ['#f4f4f4', '#f2c6c2', '#ffe2b0'], pebble: ['#a08a6a', '#8a7a64', '#b8a080'], star: ['#ef7d57', '#e05a6a'], weed: ['#4a6a2e', '#3a5a2a'] },
         // sand: long blocks are sand walls; the rest are rocks in the stone colours.
@@ -838,11 +842,163 @@
   // Random tiles in the stage's colours, rebuilt whenever the stage changes.
   const floor = offscreen();
   let lobbyStrip = null; // the lobby's floor strip, when it differs from the floor's (a rug)
+  // Smooth random values over the arena, from 0 to 1, on a lattice `cell` pixels
+  // wide. It repeats every W pixels across, so drawChase's strip wraps (cell must
+  // divide W).
+  function noiseMap(cell) {
+    const cols = W / cell;
+    const v = Array.from({ length: cols * (Math.ceil(WORLD_H / cell) + 2) }, () => Math.random());
+    return (x, y) => {
+      const gx = Math.floor(x / cell);
+      const gy = Math.floor(y / cell);
+      let fx = x / cell - gx;
+      let fy = y / cell - gy;
+      fx *= fx * (3 - 2 * fx);
+      fy *= fy * (3 - 2 * fy);
+      const a = gy * cols;
+      const c0 = gx % cols;
+      const c1 = (gx + 1) % cols;
+      const top = v[a + c0] + (v[a + c1] - v[a + c0]) * fx;
+      const low = v[a + cols + c0] + (v[a + cols + c1] - v[a + cols + c0]) * fx;
+      return top + (low - top) * fy;
+    };
+  }
+
+  const rgbOf = (h) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16));
+
+  // The floor of a theme with `ground`, pixel by pixel: 'comb' (wax cells, a few
+  // full of honey), 'cobble' (worn stones with moss between), 'earth' (soil under
+  // patches of grass) or 'sand' (dunes with wind ripples). The shades move in steps
+  // to stay pixel art, and stay close together so the bugs stand out.
+  function paintGround(g, theme) {
+    const img = g.createImageData(WORLD_W, WORLD_H);
+    const base = rgbOf(theme.tiles[0]);
+    const alt = rgbOf(theme.ground === 'comb' ? theme.amber : theme.speck);
+    const big = noiseMap(64);
+    const mid = noiseMap(16);
+    const fine = noiseMap(4);
+    const cells = theme.ground === 'comb' || theme.ground === 'cobble';
+    const comb = theme.ground === 'comb';
+    const cw = comb ? 20 : 16; // cell size: the comb's rows are offset by half
+    const ch = comb ? 17 : 14;
+    const cols = W / cw;
+    const pts = {};
+    const cellAt = (c, r) => {
+      const m = ((c % cols) + cols) % cols;
+      const p = (pts[m + ',' + r] = pts[m + ',' + r] || {
+        dx: comb ? 0 : (Math.random() - 0.5) * 8, dy: comb ? 0 : (Math.random() - 0.5) * 7,
+        tone: Math.random(), full: comb && Math.random() < 0.035,
+      });
+      return p;
+    };
+    for (let y = 0, i = 0; y < WORLD_H; y++) {
+      for (let x = 0; x < WORLD_W; x++, i += 4) {
+        const n = big(x, y) * 0.55 + mid(x, y) * 0.45;
+        let v = 0.9 + n * 0.2;
+        let k = 0; // how much of the second colour
+        if (cells) {
+          let d1 = 1e9;
+          let d2 = 1e9;
+          let hit = null;
+          let oy = 0;
+          const r0 = Math.floor(y / ch);
+          const c0 = Math.floor(x / cw);
+          for (let r = r0 - 1; r <= r0 + 2; r++) {
+            for (let c = c0 - 1; c <= c0 + 2; c++) {
+              const p = cellAt(c, r);
+              const px = c * cw + (r & 1 ? cw / 2 : 0) + p.dx - x;
+              const py = r * ch + p.dy - y;
+              const d = Math.sqrt(px * px + py * py);
+              if (d < d1) {
+                d2 = d1;
+                d1 = d;
+                hit = p;
+                oy = py;
+              } else if (d < d2) d2 = d;
+            }
+          }
+          const rim = d2 - d1;
+          v += (hit.tone - 0.5) * 0.16;
+          if (rim < (comb ? 1.8 : 2.4)) {
+            v = comb ? 0.74 : 0.72; // the groove
+            if (!comb && n > 0.52) {
+              k = 0.75; // moss in it
+              v = 0.95;
+            }
+          } else if (rim < (comb ? 4 : 5)) v += oy > 0 ? 0.13 : -0.07; // lit above, shaded below
+          if (hit.full && rim >= 1.8) {
+            k = 0.5;
+            v += oy > 3 && rim > 4 && rim < 7 ? 0.35 : 0; // a gloss on the honey
+          } else if (!comb && n > 0.62 && fine(x, y) > 0.55) k = 0.5;
+          v += (fine(x, y) - 0.5) * 0.06;
+        } else if (theme.ground === 'earth') {
+          const f = fine(x, y);
+          k = n > 0.5 ? Math.min(0.5, (n - 0.5) * 4) * (f > 0.35 ? 1 : 0.5) : 0;
+          v += (f - 0.5) * 0.22 - (n < 0.36 ? 0.1 : 0);
+        } else {
+          // Ripples run across the wind and fade in and out with the dunes.
+          const w = Math.sin(y * 0.9 + mid(x, y) * 7 + big(x, y) * 9);
+          v = 0.95 + n * 0.09 + (w > 0.55 ? 0.03 : w < -0.7 ? -0.045 : 0) * (n > 0.4 ? 1 : 0.3) + (fine(x, y) - 0.5) * 0.03;
+        }
+        const step = theme.ground === 'sand' ? 0.02 : 0.05;
+        v = Math.round(v / step) * step;
+        for (let q = 0; q < 3; q++) img.data[i + q] = (base[q] + (alt[q] - base[q]) * k) * v;
+        img.data[i + 3] = 255;
+      }
+    }
+    g.putImageData(img, 0, 0);
+  }
+
+  // Tufts that stand on the floor of a theme with `plants`, sway in the wind and
+  // bend away from whoever walks through (bend). Drawn in the depth sort.
+  let plants = [];
+  function buildPlants(stage) {
+    plants = [];
+    const t = stage.theme.plants;
+    if (!t) return;
+    for (let i = 0; i < t.n; i++) {
+      const x = WALL + 6 + Math.random() * (WORLD_W - WALL * 2 - 12);
+      const y = WALL + 10 + Math.random() * (WORLD_H - WALL * 2 - 14);
+      if (solidAt(x, y, 4) || solidAt(x, y - 6) || inSludge(x, y) || inSea(x, y - 14) || Math.hypot(x - WORLD_W / 2, y - WORLD_H / 2) < 24) continue;
+      const blades = [];
+      for (let b = 0; b < 5; b++) blades.push({ x: b - 2, h: Math.max(2, Math.round(t.h * (1 - Math.abs(b - 2) * 0.22) * (0.7 + Math.random() * 0.5))), c: t.colors[Math.floor(Math.random() * t.colors.length)] });
+      plants.push({ x: Math.round(x), y: Math.round(y), blades, tip: Math.random() < 0.3 ? t.tip : null, bend: 0 });
+    }
+  }
+
+  function updatePlants(dt) {
+    for (const p of plants) {
+      let push = 0;
+      const feel = (x, y, r) => {
+        if (Math.abs(y - p.y) < r && Math.abs(x - p.x) < r) push += x > p.x ? -1 : 1;
+      };
+      feel(player.x, player.y + 4, 9);
+      for (const e of enemies) if (!e.hidden && !e.type.flying) feel(e.x, e.y + e.type.r, e.type.r + 3);
+      p.bend += (Math.max(-1, Math.min(1, push)) * 3 - p.bend) * Math.min(1, dt * 9);
+    }
+  }
+
+  function drawPlant(p) {
+    const lean = p.bend + Math.sin(clock * 1.7 + p.x * 0.05 + p.y * 0.03) * 0.9;
+    for (const b of p.blades) {
+      const low = Math.ceil(b.h / 2);
+      ctx.fillStyle = b.c;
+      ctx.fillRect(p.x + b.x, p.y - low, 1, low);
+      const x = p.x + b.x + Math.round(lean * 0.6 + b.x * 0.3);
+      ctx.fillRect(x, p.y - b.h, 1, b.h - low);
+      if (p.tip && b.x % 2 === 0) {
+        ctx.fillStyle = p.tip;
+        ctx.fillRect(x, p.y - b.h, 1, 1);
+      }
+    }
+  }
+
   function buildFloor(theme) {
     const g = floor.getContext('2d');
     const tiles = theme.tiles;
     if (theme.planks) buildPlanks(g, theme);
-    for (let ty = 0; ty < WORLD_H && !theme.planks; ty += 16) {
+    if (theme.ground) paintGround(g, theme);
+    for (let ty = 0; ty < WORLD_H && !theme.planks && !theme.ground; ty += 16) {
       for (let tx = 0; tx < WORLD_W; tx += 16) {
         g.fillStyle = tiles[Math.floor(Math.random() * tiles.length)];
         g.fillRect(tx, ty, 16, 16);
@@ -882,6 +1038,34 @@
     g.fillRect(0, WORLD_H - WALL, WORLD_W, WALL);
     g.fillRect(0, 0, WALL, WORLD_H);
     g.fillRect(WORLD_W - WALL, 0, WALL, WORLD_H);
+    // Its blocks, and the shadow it leaves on the floor.
+    const lit = mixHex(theme.wall, theme.edge, 0.22);
+    const dark = mixHex(theme.wall, '#000000', 0.4);
+    const course = (x, y, w, h) => {
+      g.fillStyle = mixHex(theme.wall, lit, Math.random() * 0.6);
+      g.fillRect(x, y, w, h);
+      g.fillStyle = lit;
+      g.fillRect(x, y, w, 1);
+      g.fillStyle = dark;
+      g.fillRect(x + w - 1, y, 1, h);
+      g.fillRect(x, y + h - 1, w, 1);
+    };
+    for (const y of [0, WORLD_H - WALL]) for (let x = 0; x < WORLD_W; ) {
+      const w = Math.min(WORLD_W - x, 9 + Math.floor(Math.random() * 12));
+      course(x, y, w, WALL);
+      x += w;
+    }
+    for (const x of [0, WORLD_W - WALL]) for (let y = WALL; y < WORLD_H - WALL; ) {
+      const h = Math.min(WORLD_H - WALL - y, 9 + Math.floor(Math.random() * 12));
+      course(x, y, WALL, h);
+      y += h;
+    }
+    g.fillStyle = 'rgba(0,0,0,0.13)';
+    for (let i = 1; i <= 3; i++) {
+      g.fillRect(WALL, WALL, WORLD_W - WALL * 2, i * 2);
+      g.fillRect(WALL, WALL, i, WORLD_H - WALL * 2);
+      g.fillRect(WORLD_W - WALL - i, WALL, i, WORLD_H - WALL * 2);
+    }
     g.fillStyle = theme.edge;
     g.fillRect(WALL, WALL - 1, WORLD_W - WALL * 2, 1);
     g.fillRect(WALL, WORLD_H - WALL, WORLD_W - WALL * 2, 1);
@@ -1270,6 +1454,79 @@
     }
   }
 
+  // Weathers a finished block: uneven colour, a rim lit from the top left, and a
+  // front face that darkens toward the floor. The outline stays as it is.
+  function ageBlock(g, w, top) {
+    const h = top + OBSTACLE_RISE;
+    const img = g.getImageData(0, 0, w, h);
+    const n = noiseMap(5);
+    const ox = Math.floor(Math.random() * 200);
+    for (let y = 1; y < h - 1; y++) {
+      for (let x = 1; x < w - 1; x++) {
+        const i = (y * w + x) * 4;
+        let v = 0.9 + n(x + ox, y) * 0.2 + (Math.random() - 0.5) * 0.05;
+        if (y > top) v *= 1.02 - ((y - top) / OBSTACLE_RISE) * 0.42;
+        else if (y < 3 || x < 3) v += 0.1;
+        else if (x > w - 4 || y > top - 3) v -= 0.13;
+        for (let q = 0; q < 3; q++) img.data[i + q] *= v;
+      }
+    }
+    g.putImageData(img, 0, 0);
+  }
+
+  // Wax cells on a hive block, some still holding honey.
+  function combBlock(g, w, top, pal) {
+    for (let r = 0, y = 4; y < top - 5; y += 5, r++) {
+      for (let x = r % 2 ? 7 : 4; x < w - 6; x += 6) {
+        const honey = Math.random() < 0.22;
+        g.fillStyle = honey ? '#c8842a' : pal.dark;
+        g.fillRect(x, y, 4, 3);
+        g.fillRect(x + 1, y - 1, 2, 5);
+        g.fillStyle = honey ? '#ffd27a' : pal.hi;
+        g.fillRect(x + 1, y + (honey ? 0 : 4), honey ? 1 : 2, 1);
+      }
+    }
+    // Honey run over the edge.
+    for (let x = 4 + Math.floor(Math.random() * 8); x < w - 4; x += 9 + Math.floor(Math.random() * 14)) {
+      const n = 2 + Math.floor(Math.random() * 4);
+      g.fillStyle = '#c8842a';
+      g.fillRect(x, top - 1, 2, n + 1);
+      g.fillStyle = '#ffd27a';
+      g.fillRect(x, top + n - 1, 1, 1);
+    }
+  }
+
+  // Moss that creeps over a mire block and hangs down its front, with toadstools.
+  function mossBlock(g, w, top, pal) {
+    const moss = ['#34623a', '#28503a', '#4c7a40']; // duller than the bugs
+    const n = noiseMap(8);
+    const ox = Math.floor(Math.random() * 200);
+    for (let y = 1; y < top; y++) {
+      for (let x = 1; x < w - 1; x++) {
+        const v = n(x + ox, y);
+        if (v < 0.6) continue;
+        g.fillStyle = moss[v > 0.78 ? 2 : v < 0.66 ? 1 : 0];
+        g.fillRect(x, y, 1, 1);
+      }
+    }
+    for (let x = 1; x < w - 1; x++) {
+      const v = n(x + ox, top);
+      if (v < 0.45) continue;
+      g.fillStyle = moss[x % 3 === 0 ? 1 : 0];
+      g.fillRect(x, top, 1, 1 + Math.floor(v * 5 * Math.random()));
+    }
+    for (let i = 0; i < w / 18; i++) {
+      const x = 3 + Math.floor(Math.random() * (w - 8));
+      const y = 4 + Math.floor(Math.random() * Math.max(1, top - 9));
+      g.fillStyle = '#e8d8b8';
+      g.fillRect(x + 1, y + 2, 1, 2);
+      g.fillStyle = '#d8586a';
+      g.fillRect(x, y, 3, 2);
+      g.fillStyle = '#ffd8d0';
+      g.fillRect(x, y, 1, 1);
+    }
+  }
+
   function buildObstacles(stage) {
     const rock = stage.theme.rock;
     obstacles = stage.obstacles.map(([tx, ty, tw, th]) => {
@@ -1283,16 +1540,19 @@
       g.fillRect(0, 0, o.w, c.height);
       if (rock.wood) {
         drawWood(g, o.w, top, rock);
+        ageBlock(g, o.w, top);
         o.img = c;
         return o;
       }
       if (rock.tavern) {
         drawTavern(g, o.w, top, rock);
+        ageBlock(g, o.w, top);
         o.img = c;
         return o;
       }
       if (rock.sand && (o.w >= o.h * 2 || o.h >= o.w * 2)) {
         drawSandWall(g, o.w, top, rock);
+        ageBlock(g, o.w, top);
         o.img = c;
         return o;
       }
@@ -1315,6 +1575,9 @@
         g.fillRect(3 + Math.floor(Math.random() * (o.w - 6)), 3 + Math.floor(Math.random() * (top - 5)), Math.random() < 0.5 ? 2 : 1, 1);
       }
       if (rock.sand) barnacles(g, o.w, top, pal);
+      if (rock.comb) combBlock(g, o.w, top, pal);
+      ageBlock(g, o.w, top);
+      if (rock.moss) mossBlock(g, o.w, top, pal);
       o.img = c;
       return o;
     });
@@ -3069,6 +3332,7 @@
     buildHazards(STAGES[stageIdx]);
     buildAmbient(STAGES[stageIdx]);
     buildWetMask();
+    buildPlants(STAGES[stageIdx]);
     player = {
       x: WORLD_W / 2, y: WORLD_H / 2, hp: maxHp(), maxHp: maxHp(),
       t: 0, moving: false, aim: 0,
@@ -3109,6 +3373,8 @@
     flames = [];
     enemies = [];
     particles = [];
+    debris = [];
+    pops = [];
     pickups = [];
     coins = [];
     shots = [];
@@ -3355,6 +3621,83 @@
     if (particles.length > 400) particles.splice(0, particles.length - 400);
   }
 
+  // Things thrown about that light falls on, for looks only. A `bit` (a casing, a
+  // chip, a piece of bug) flies in an arc at height z, bounces and lies there; a
+  // puff (r set: smoke, dust) grows and thins out.
+  let debris = [];
+  let pops = []; // bugs in the moment they burst: a white, flattening copy of the sprite
+  const POP_TIME = 0.13;
+  const DEBRIS_MAX = 220;
+
+  function throwBits(x, y, colors, n, speed) {
+    for (let i = 0; i < n; i++) {
+      const a = Math.random() * Math.PI * 2;
+      const s = speed * (0.3 + Math.random() * 0.7);
+      const life = 0.8 + Math.random() * 0.9;
+      debris.push({ x, y, z: 3, vx: Math.cos(a) * s, vy: Math.sin(a) * s * 0.7, vz: 50 + Math.random() * 70, life, max: life, w: Math.random() < 0.4 ? 2 : 1, h: 1, color: colors[i % colors.length] });
+    }
+  }
+
+  function puff(x, y, color, n, r, speed, alpha = 0.35) {
+    for (let i = 0; i < n; i++) {
+      const a = Math.random() * Math.PI * 2;
+      const s = speed * Math.random();
+      const life = 0.35 + Math.random() * 0.5;
+      debris.push({ x: x + Math.cos(a) * r * 0.5, y: y + Math.sin(a) * r * 0.4, z: 0, vx: Math.cos(a) * s, vy: Math.sin(a) * s * 0.7 - 5, r: r * (0.5 + Math.random() * 0.5), life, max: life, alpha, color });
+    }
+  }
+
+  // The colour of the dust a stage's floor gives off.
+  const dustColor = () => mixHex(STAGES[stageIdx].theme.speck, '#d8d0c8', 0.25);
+
+  function updateDebris(dt) {
+    if (debris.length > DEBRIS_MAX) debris.splice(0, debris.length - DEBRIS_MAX);
+    for (let i = debris.length - 1; i >= 0; i--) {
+      const d = debris[i];
+      if ((d.life -= dt) <= 0) {
+        debris.splice(i, 1);
+        continue;
+      }
+      d.x += d.vx * dt;
+      d.y += d.vy * dt;
+      if (d.r) {
+        d.r += dt * 5;
+        d.vx *= Math.exp(-3 * dt);
+        d.vy *= Math.exp(-3 * dt);
+        continue;
+      }
+      d.vz -= 320 * dt;
+      d.z += d.vz * dt;
+      if (d.z < 0) {
+        d.z = 0;
+        d.vz = d.vz < -30 ? d.vz * -0.4 : 0;
+        d.vx *= 0.5;
+        d.vy *= 0.5;
+      }
+    }
+    for (let i = pops.length - 1; i >= 0; i--) if ((pops[i].t += dt) > POP_TIME) pops.splice(i, 1);
+  }
+
+  function drawDebris() {
+    for (const q of pops) {
+      const k = q.t / POP_TIME;
+      const w = Math.round(q.img.width * (1 + 0.5 * k));
+      const h = Math.max(1, Math.round(q.img.height * (1 - 0.75 * k)));
+      ctx.drawImage(q.img, Math.round(q.x - w / 2), Math.round(q.y + q.img.height / 2 - h), w, h);
+    }
+    for (const d of debris) {
+      ctx.fillStyle = d.color;
+      if (d.r) {
+        ctx.globalAlpha = d.alpha * (d.life / d.max);
+        fillDisc(d.x, d.y, Math.round(d.r));
+      } else {
+        ctx.globalAlpha = Math.min(1, d.life * 4);
+        ctx.fillRect(Math.round(d.x), Math.round(d.y - d.z), d.w, d.h);
+      }
+    }
+    ctx.globalAlpha = 1;
+  }
+
   function splat(x, y, color, r) {
     decalCtx.globalAlpha = 0.45;
     decalCtx.fillStyle = color;
@@ -3427,6 +3770,11 @@
         pierce: w.pierce || 0, heavy: !!w.heavy, hit: w.pierce ? new Set() : null, // hit: bugs it already went through
       });
     }
+    if (w.kind === 'bullet') {
+      // The spent casing hops out over the shoulder.
+      const a = p.aim - (Math.cos(p.aim) < 0 ? -1 : 1) * (1.9 + Math.random() * 0.5);
+      debris.push({ x: piv.x, y: piv.y + 5, z: 5, vx: Math.cos(a) * 34, vy: Math.sin(a) * 16, vz: 60 + Math.random() * 30, life: 1.4, max: 1.4, w: 2, h: 1, color: w.pellets > 1 ? PAL.r : '#e0b050' });
+    } else puff(mx, my, '#8a8896', 3, 3, 22);
     p.cd = fireCd(w);
     p.recoil = 1;
     p.flash = 0.05;
@@ -3640,6 +3988,8 @@
     burst(x, y, PAL.o, 16, 140);
     burst(x, y, PAL.y, 10, 100);
     burst(x, y, PAL.w, 6, 60);
+    puff(x, y, '#4a4652', r > 40 ? 16 : 9, r * 0.3, 40, 0.4);
+    throwBits(x, y, [STAGES[stageIdx].theme.speck, STAGES[stageIdx].theme.line], r > 40 ? 18 : 10, 110);
     splat(x, y, PAL.k, r > 40 ? 16 : 8);
     if (r > 40) {
       burst(x, y, PAL.o, 24, 220);
@@ -3654,6 +4004,8 @@
     chargeUlt(e.type.score);
     burst(e.x, e.y, e.type.color, 8 + e.type.r, 90);
     burst(e.x, e.y, PAL.w, 3, 60);
+    pops.push({ img: e.type.spr.flash[0], x: e.x, y: e.y, t: 0 });
+    throwBits(e.x, e.y, [e.type.color, mixHex(e.type.color, '#1a1c2c', 0.45)], e.type.boss ? 40 : 4 + Math.round(e.type.r / 2), e.type.boss ? 120 : 60);
     splat(e.x, e.y, e.type.color, e.type.r);
     shake = Math.max(shake, e.type.r > 6 ? 4 : 2);
     sfx.kill();
@@ -3829,6 +4181,8 @@
     barrels.splice(barrels.indexOf(b), 1);
     burst(b.x, b.y, PAL.o, 14, 90);
     burst(b.x, b.y, PAL.d, 6, 70);
+    throwBits(b.x, b.y, [PAL.n, PAL.N, PAL.d], 12, 80);
+    puff(b.x, b.y + 2, dustColor(), 4, 4, 20);
     burst(b.x, b.y, PAL.y, 4, 50);
     splat(b.x, b.y + 3, PAL.o, 4);
     shake = Math.max(shake, 2);
@@ -3969,6 +4323,7 @@
       p.dashCd = p.dashMax;
       p.ghostT = 0;
       burst(p.x, p.y + 5, PAL.l, 6, 40);
+      puff(p.x, p.y + 5, dustColor(), 5, 4, 26);
       sfx.heroDash();
     }
     dashQueued = false;
@@ -4244,6 +4599,10 @@
       const speed = PLAYER_SPEED * (p.buffs.speed > 0 ? SPEED_FACTOR : 1) * (inSludge(p.x, p.y + 4) ? SLUDGE_SLOW : 1) * (inWeb(p.x, p.y + 4) ? WEB_SLOW : 1) * (inSea(p.x, p.y + 4) ? WATER_SLOW : 1);
       p.x += (dx / l) * speed * dt;
       p.y += (dy / l) * speed * dt;
+      if ((p.stepT = (p.stepT || 0) - dt) <= 0) {
+        p.stepT = 0.2; // dust at every step
+        puff(p.x - dx * 2, p.y + 6, dustColor(), 1, 2, 6, 0.3);
+      }
     }
     for (const b of BUFFS) p.buffs[b] = Math.max(0, p.buffs[b] - dt);
     collide(p, PLAYER_RADIUS, 3); // the hero's feet can't enter a block
@@ -6058,6 +6417,8 @@
   }
 
   function updateParticles(dt) {
+    updateDebris(dt);
+    updatePlants(dt);
     for (let i = particles.length - 1; i >= 0; i--) {
       const q = particles[i];
       q.life -= dt;
@@ -10741,7 +11102,10 @@
     const fly = e.type.flying ? 6 : 0;
     const bob = e.type.flying ? Math.round(Math.sin(e.t * 5) * 1.5) : 0;
     drawShadow(e.x, e.y + img.height / 2 - 2 + fly, img.width - 2 - fly);
-    drawSprite(img, e.x - img.width / 2, e.y - img.height / 2 + bob, false);
+    if (e.flash > 0 && !e.type.boss) {
+      // A hit squashes it for a moment.
+      ctx.drawImage(img, Math.round(e.x - img.width / 2) - 1, Math.round(e.y - img.height / 2 + bob) + 2, img.width + 2, img.height - 2);
+    } else drawSprite(img, e.x - img.width / 2, e.y - img.height / 2 + bob, false);
     ctx.globalAlpha = 1;
   }
 
@@ -11142,6 +11506,10 @@
       ctx.globalAlpha = Math.min(1, (q.life / q.max) * 2);
       ctx.fillStyle = q.color;
       ctx.fillRect(Math.round(q.x), Math.round(q.y), q.size, q.size);
+      if (q.vx * q.vx + q.vy * q.vy > 1600) {
+        ctx.globalAlpha *= 0.45; // a fast one leaves a streak
+        ctx.fillRect(Math.round(q.x - q.vx * 0.018), Math.round(q.y - q.vy * 0.018), q.size, q.size);
+      }
     }
     ctx.globalAlpha = 1;
   }
@@ -11206,10 +11574,12 @@
     for (const b of barrels) things.push({ y: b.y + 5, b });
     for (const o of obstacles) things.push({ y: o.y + o.h, o });
     for (const g of eggs) things.push({ y: g.y + 4, g });
+    for (const g of plants) if (g.x > cam.x - 8 && g.x < cam.x + W + 8 && g.y > cam.y - 4 && g.y < cam.y + H + 10) things.push({ y: g.y, plant: g });
     if (state !== 'over') things.push({ y: player.y + 5, p: player });
     things.sort((a, b) => a.y - b.y);
     for (const t of things) {
-      if (t.p) drawPlayer(t.p);
+      if (t.plant) drawPlant(t.plant);
+      else if (t.p) drawPlayer(t.p);
       else if (t.b) drawBarrel(t.b);
       else if (t.g) drawEgg(t.g);
       else if (t.o) ctx.drawImage(t.o.img, t.o.x, t.o.y - OBSTACLE_RISE);
@@ -11218,6 +11588,7 @@
     drawPet(); // it flies, so it goes over everything on the ground
     drawGas();
     drawFallingBranches();
+    drawDebris();
 
     toFx();
     drawBullets();
@@ -11576,7 +11947,7 @@
     if (!e) return;
     const w = 168;
     const x = W / 2 - w / 2;
-    const y = 27;
+    const y = H - 11; // at the bottom: bosses mostly fight from above
     drawTextShadow(ctx, e.type.name, W / 2, y - 8, e.enraged ? PAL.o : PAL.w, 1, 'center');
     drawBar(x, y, w, 6, e.hp / e.maxHp, e.enraged ? PAL.o : '#d8405a', e.shownHp / e.maxHp);
     ctx.fillStyle = 'rgba(16,14,32,0.8)'; // tick at the enrage threshold

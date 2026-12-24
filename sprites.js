@@ -23,6 +23,22 @@ const PAL = {
   S: '#b0704e', // skin shade
 };
 
+// Light from above: the top row of a patch of colour is a little lighter and the
+// bottom row darker. Only patches two or more pixels tall, so eyes and lines stay flat.
+const shades = {};
+function shadeOf(rows, x, y) {
+  const ch = rows[y][x];
+  if (!PAL[ch]) return '#ff00ff';
+  if (ch === 'k') return PAL.k;
+  const at = (yy) => (rows[yy] && rows[yy][x]) || '.';
+  const edge = (c) => c === '.' || c === 'k';
+  const up = at(y - 1);
+  const down = at(y + 1);
+  const k = edge(up) && down === ch ? 'hi' : edge(down) && up === ch ? 'lo' : '';
+  if (!k) return PAL[ch];
+  return (shades[ch + k] = shades[ch + k] || (k === 'hi' ? mixHex(PAL[ch], '#fff6dc', 0.26) : mixHex(PAL[ch], '#1c1236', 0.26)));
+}
+
 function makeSprite(rows, solid) {
   const w = Math.max(...rows.map((r) => r.length));
   const c = document.createElement('canvas');
@@ -33,7 +49,7 @@ function makeSprite(rows, solid) {
     for (let x = 0; x < row.length; x++) {
       const ch = row[x];
       if (ch === '.') continue;
-      g.fillStyle = solid || PAL[ch] || '#ff00ff';
+      g.fillStyle = solid || shadeOf(rows, x, y);
       g.fillRect(x, y, 1, 1);
     }
   });
