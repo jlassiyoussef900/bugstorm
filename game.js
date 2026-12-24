@@ -3238,10 +3238,10 @@
   // ------------------------------------------------------------ buttons
   // Rectangles in screen pixels; drawn by drawButton, clicked via pressed().
   const BTN = {
-    enter: { label: 'ENTER', x: W / 2 - 42, y: 114, w: 84, h: 22, scale: 2 },
+    enter: { main: true, label: 'ENTER', x: W / 2 - 42, y: 114, w: 84, h: 22, scale: 2 },
     stagePrev: { label: '<', x: 40, y: 106, w: 14, h: 13, scale: 1 },
     stageNext: { label: '>', x: W - 54, y: 106, w: 14, h: 13, scale: 1 },
-    stageGo: { label: 'GO', x: W / 2 - 42, y: 140, w: 84, h: 22, scale: 2 },
+    stageGo: { main: true, label: 'GO', x: W / 2 - 42, y: 140, w: 84, h: 22, scale: 2 },
     settings: { label: 'SETTINGS', x: W / 2 - 36, y: 150, w: 72, h: 15, scale: 1 },
     volDown: { label: '-', x: 14, y: 54, w: 13, h: 13, scale: 1 },
     volUp: { label: '+', x: 107, y: 54, w: 13, h: 13, scale: 1 },
@@ -3249,13 +3249,13 @@
     gfx: { label: '', x: 14, y: 153, w: 106, h: 13, scale: 1 },
     resetKeys: { label: 'RESET KEYS', x: 222, y: 157, w: 84, h: 13, scale: 1 },
     menuBack: { label: '< BACK', x: 6, y: 5, w: 40, h: 13, scale: 1 },
-    shopAction: { label: '', x: 172, y: 151, w: 100, h: 17, scale: 1 },
-    next: { label: 'NEXT STAGE', x: W / 2 - 80, y: 136, w: 72, h: 15, scale: 1 },
+    shopAction: { main: true, label: '', x: 172, y: 151, w: 100, h: 17, scale: 1 },
+    next: { main: true, label: 'NEXT STAGE', x: W / 2 - 80, y: 136, w: 72, h: 15, scale: 1 },
     clearLobby: { label: 'TAVERN', x: W / 2 + 8, y: 136, w: 72, h: 15, scale: 1 },
-    finalLobby: { label: 'TAVERN', x: W / 2 - 36, y: 136, w: 72, h: 15, scale: 1 },
-    resume: { label: 'RESUME', x: W / 2 - 36, y: 82, w: 72, h: 15, scale: 1 },
+    finalLobby: { main: true, label: 'TAVERN', x: W / 2 - 36, y: 136, w: 72, h: 15, scale: 1 },
+    resume: { main: true, label: 'RESUME', x: W / 2 - 36, y: 82, w: 72, h: 15, scale: 1 },
     pauseLobby: { label: 'TAVERN', x: W / 2 - 36, y: 102, w: 72, h: 15, scale: 1 },
-    again: { label: 'PLAY AGAIN', x: W / 2 - 80, y: 136, w: 72, h: 15, scale: 1 },
+    again: { main: true, label: 'PLAY AGAIN', x: W / 2 - 80, y: 136, w: 72, h: 15, scale: 1 },
     overLobby: { label: 'TAVERN', x: W / 2 + 8, y: 136, w: 72, h: 15, scale: 1 },
   };
 
@@ -6364,8 +6364,13 @@
   }
   function drawFade() {
     if (!fade) return;
+    // An iris that closes on the middle of the screen and opens again.
     const a = Math.max(0, Math.min(1, fade.out ? fade.t / FADE_TIME : 1 - fade.t / FADE_TIME));
-    ctx.fillStyle = 'rgba(8,6,14,' + a.toFixed(3) + ')';
+    const r = (1 - easeOut(a)) * 200;
+    const g = ctx.createRadialGradient(W / 2, H / 2, r, W / 2, H / 2, r + 34);
+    g.addColorStop(0, 'rgba(8,6,16,' + Math.max(0, a * 1.4 - 0.4).toFixed(3) + ')');
+    g.addColorStop(1, 'rgba(8,6,16,1)');
+    ctx.fillStyle = g;
     ctx.fillRect(0, 0, W, H);
   }
 
@@ -6461,37 +6466,38 @@
     const key = actionKey('interact');
     const verb = walker.near.verb || 'TALK';
     const kw = textWidth(key) + 6;
-    const tw = kw + 4 + textWidth(verb);
-    const vx = Math.round(roomCam.x);
-    const x = Math.round(Math.max(vx + 5, Math.min(vx + W - 5 - tw, walker.x - tw / 2)));
-    const y = Math.round(walker.y) + 9 - (blink() ? 0 : 1);
-    drawPanel(x - 3, y - 3, tw + 6, 13, '#171a2a', PAL.D);
-    drawPanel(x, y - 1, kw, 9, PAL.D, PAL.d);
-    drawText(ctx, key, x + 3, y + 1, PAL.w);
-    drawTextShadow(ctx, verb, x + kw + 4, y + 1, walker.near.color);
+    const tw = kw + 5 + textWidth(verb);
+    const vx = roomCam.x;
+    const x = Math.max(vx + 6, Math.min(vx + W - 6 - tw, walker.x - tw / 2));
+    const y = walker.y + 9 + Math.sin(clock * 4) * 0.7;
+    drawPlate(x - 4, y - 4, tw + 9, 14);
+    drawKeyCap(x, y - 1.5, kw, key);
+    drawTextShadow(ctx, verb, x + kw + 5, y + 0.5, walker.near.color);
   }
 
   // A speech bubble over a seller's head, typing its line out, then fading.
   function drawBubble(b, life = BUBBLE_TIME) {
-    const w = textWidth(b.text) + 8;
-    const vx = Math.round(roomCam.x);
-    const x = Math.round(Math.max(vx + 2, Math.min(vx + W - 2 - w, b.s.x - w / 2)));
-    const y = b.s.bubbleY !== undefined ? b.s.bubbleY : ROOMS[state].bubbleY;
-    const tx = b.s.x; // the tail points down at the seller
-    ctx.globalAlpha = Math.min(1, (life - b.age) / 0.3);
-    ctx.fillStyle = PAL.k;
-    ctx.fillRect(x + 1, y, w - 2, 11);
-    ctx.fillRect(x, y + 1, w, 9);
-    ctx.fillRect(tx - 2, y + 11, 5, 1);
-    ctx.fillRect(tx - 1, y + 12, 3, 1);
-    ctx.fillStyle = PAL.w;
-    ctx.fillRect(x + 1, y + 1, w - 2, 9);
-    ctx.fillRect(tx - 1, y + 10, 3, 2);
-    ctx.fillRect(tx, y + 12, 1, 1);
-    ctx.fillStyle = PAL.k;
-    ctx.fillRect(tx, y + 13, 1, 1);
+    const w = textWidth(b.text) + 10;
+    const vx = roomCam.x;
+    const x = Math.max(vx + 3, Math.min(vx + W - 3 - w, b.s.x - w / 2));
+    const tx = Math.max(x + 6, Math.min(x + w - 6, b.s.x)); // the tail points down at the speaker
+    const pop = easeOut(Math.min(1, b.age / 0.18));
+    const y = (b.s.bubbleY !== undefined ? b.s.bubbleY : ROOMS[state].bubbleY) - 1 + (1 - pop) * 4;
+    ctx.globalAlpha = Math.max(0, Math.min(pop, (life - b.age) / 0.3));
+    const shape = (o) => {
+      rounded(x - o, y - o, w + o * 2, 12 + o * 2, 3 + o);
+      ctx.moveTo(tx - 3 - o, y + 11.5);
+      ctx.lineTo(tx, y + 15.5 + o * 1.4);
+      ctx.lineTo(tx + 3 + o, y + 11.5);
+    };
+    shape(0.8);
+    ctx.fillStyle = 'rgba(16,14,32,0.75)';
+    ctx.fill();
+    shape(0);
+    ctx.fillStyle = '#fbf6ea';
+    ctx.fill();
     const n = Math.min(b.text.length, Math.floor(b.age * BUBBLE_TYPE));
-    drawText(ctx, b.text.slice(0, n), x + 4, y + 3, PAL.k);
+    drawText(ctx, b.text.slice(0, n), x + 5, y + 3.5, '#221d38');
     ctx.globalAlpha = 1;
   }
 
@@ -7750,8 +7756,7 @@
     draw: drawHideoutRoom,
     drawLabels: () => drawTextShadow(ctx, 'EXIT', 23, 108, PAL.g, 1, 'center'),
     drawHud() {
-      drawWallet(W - 6, 5);
-      drawGems(W - 6, 14);
+      drawPurse();
     },
     leave: leaveHideout,
     panel: { open: openPanel, update: updatePanel, draw: drawSellerPanel, close: closePanel },
@@ -9573,14 +9578,11 @@
   }
 
   function drawStagePanel() {
-    ctx.fillStyle = 'rgba(11,12,20,0.8)';
-    ctx.fillRect(0, 0, W, 23);
-    ctx.fillStyle = PAL.B;
-    ctx.fillRect(0, 23, W, 1);
+    drawHeader(PAL.B);
     drawButton(BTN.menuBack);
     drawTextShadow(ctx, 'STAGE SELECT', W / 2, 9, PAL.B, 1, 'center');
     const v = STAGE_VIEW;
-    drawPanel(v.x - 2, v.y - 2, v.w + 4, v.h + 4, PAL.k, PAL.d);
+    drawPanel(v.x - 2, v.y - 2, v.w + 4, v.h + 4, PAL.k, '#4a5284');
     ctx.save();
     ctx.beginPath();
     ctx.rect(v.x, v.y, v.w, v.h);
@@ -9589,7 +9591,7 @@
     ctx.restore();
     const open = selected < unlocked;
     const st = STAGES[selected];
-    drawPanel(32, 103, W - 64, 74, '#171a2a', PAL.D);
+    drawPanel(32, 104, W - 64, 73, '#1c1f3c', '#4a5284');
     drawButton(BTN.stagePrev, selected > 0);
     drawButton(BTN.stageNext, selected < STAGES.length - 1);
     drawTextShadow(ctx, 'STAGE ' + (selected + 1) + ' - ' + st.name, W / 2, 109, open ? PAL.w : PAL.d, 1, 'center');
@@ -10398,8 +10400,7 @@
     draw: drawArmoryRoom,
     drawLabels: drawArmoryLabels,
     drawHud() {
-      drawWallet(W - 6, 5);
-      drawGems(W - 6, 14);
+      drawPurse();
     },
     leave: () => fadeTo(() => enterTavern('armory')),
     panel: {
@@ -10833,6 +10834,14 @@
     ctx.drawImage(SPR.gem[0], x - textWidth(text) - 9, y - 1);
   }
 
+  // The purse in a corner of a room or a panel's header: gold over gems.
+  function drawPurse() {
+    const w = Math.max(textWidth(String(wallet)), textWidth(String(gems))) + 19;
+    drawPlate(W - 3 - w, 2, w, 19);
+    drawWallet(W - 7, 5);
+    drawGems(W - 7, 13);
+  }
+
   // Coin icon and wallet total, right-aligned to x.
   function drawWallet(x, y) {
     const text = String(wallet);
@@ -11138,20 +11147,39 @@
   }
 
   function drawCrosshair() {
-    const x = Math.round(mouse.x);
-    const y = Math.round(mouse.y);
-    ctx.fillStyle = PAL.k;
-    ctx.fillRect(x - 5, y - 1, 4, 3);
-    ctx.fillRect(x + 2, y - 1, 4, 3);
-    ctx.fillRect(x - 1, y - 5, 3, 4);
-    ctx.fillRect(x - 1, y + 2, 3, 4);
-    ctx.fillStyle = PAL.w;
-    ctx.fillRect(x - 4, y, 2, 1);
-    ctx.fillRect(x + 3, y, 2, 1);
-    ctx.fillRect(x, y - 4, 1, 2);
-    ctx.fillRect(x, y + 3, 1, 2);
-    ctx.fillStyle = PAL.r;
-    ctx.fillRect(x, y, 1, 1);
+    const x = mouse.x;
+    const y = mouse.y;
+    ctx.lineCap = 'round';
+    ctx.lineJoin = 'round';
+    if (state !== 'play') {
+      // A pointer, wherever there are buttons rather than bugs.
+      ctx.beginPath();
+      for (const [i, [px, py]] of [[0, 0], [0, 9.4], [2.4, 7.4], [4, 10.8], [5.9, 9.9], [4.4, 6.7], [7.4, 6.4]].entries()) ctx[i ? 'lineTo' : 'moveTo'](x + px, y + py);
+      ctx.closePath();
+      ctx.strokeStyle = 'rgba(16,14,32,0.9)';
+      ctx.lineWidth = 2;
+      ctx.stroke();
+      ctx.fillStyle = mouse.down ? PAL.y : '#fbf6ea';
+      ctx.fill();
+      return;
+    }
+    // The sight: a ring with four ticks that kicks open with every shot.
+    const open = 3.4 + player.recoil * 1.8;
+    for (const [w, c] of [[2, 'rgba(16,14,32,0.8)'], [0.85, '#fbf6ea']]) {
+      ctx.strokeStyle = c;
+      ctx.lineWidth = w;
+      ctx.beginPath();
+      ctx.arc(x, y, open, 0, Math.PI * 2);
+      for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+        ctx.moveTo(x + dx * (open + 0.2), y + dy * (open + 0.2));
+        ctx.lineTo(x + dx * (open + 2.4), y + dy * (open + 2.4));
+      }
+      ctx.stroke();
+    }
+    ctx.fillStyle = PAL.o;
+    ctx.beginPath();
+    ctx.arc(x, y, 0.8, 0, Math.PI * 2);
+    ctx.fill();
   }
 
   function drawWorld() {
@@ -11546,20 +11574,18 @@
   function drawBossBar() {
     const e = enemies.find((q) => q.type.boss);
     if (!e) return;
-    const x = W / 2 - 70;
-    const y = 19;
-    const w = 140;
-    drawTextShadow(ctx, e.type.name, W / 2, 12, e.enraged ? PAL.o : PAL.l, 1, 'center');
-    ctx.fillStyle = PAL.k;
-    ctx.fillRect(x - 1, y - 1, w + 2, 6);
-    ctx.fillStyle = PAL.D;
-    ctx.fillRect(x, y, w, 4);
-    ctx.fillStyle = PAL.w; // recent damage, draining away
-    ctx.fillRect(x, y, Math.ceil((w * e.shownHp) / e.maxHp), 4);
-    ctx.fillStyle = e.enraged ? PAL.o : PAL.r;
-    ctx.fillRect(x, y, Math.ceil((w * e.hp) / e.maxHp), 4);
-    ctx.fillStyle = PAL.k; // tick at the enrage threshold
-    ctx.fillRect(x + w / 2, y, 1, 4);
+    const w = 168;
+    const x = W / 2 - w / 2;
+    const y = 27;
+    drawTextShadow(ctx, e.type.name, W / 2, y - 8, e.enraged ? PAL.o : PAL.w, 1, 'center');
+    drawBar(x, y, w, 6, e.hp / e.maxHp, e.enraged ? PAL.o : '#d8405a', e.shownHp / e.maxHp);
+    ctx.fillStyle = 'rgba(16,14,32,0.8)'; // tick at the enrage threshold
+    ctx.fillRect(x + w / 2 - 0.4, y + 1, 0.8, 4);
+    if (e.enraged) {
+      ctx.globalAlpha = 0.35 + 0.25 * Math.sin(clock * 8);
+      drawFrame(x - 1, y - 1, w + 2, 8, PAL.o);
+      ctx.globalAlpha = 1;
+    }
   }
 
   // An ability slot: icon in a box, darkened from the top while it recharges
@@ -11567,102 +11593,267 @@
   // active: the ability is running; left is then the share already used, and the frame blinks.
   function drawAbility(x, y, icon, left, key, color, active = false) {
     const ready = left <= 0 && !active;
-    ctx.fillStyle = PAL.k;
-    ctx.fillRect(x, y, 19, 17);
-    ctx.fillStyle = ready || active ? '#2a2f4c' : '#1a1c2c';
-    ctx.fillRect(x + 1, y + 1, 17, 15);
-    ctx.drawImage(icon, x + 4, y + 4);
-    if (left > 0) {
-      ctx.fillStyle = 'rgba(11,12,20,0.7)';
-      ctx.fillRect(x + 1, y + 1, 17, Math.ceil(15 * left));
-    }
-    if (ready || (active && blink())) {
-      // Ready (or running): a lit frame.
+    const s = 20;
+    const cx = x + s / 2;
+    const cy = y + s / 2;
+    if (ready || active) {
+      // A soft glow behind it, breathing.
+      ctx.globalAlpha = 0.22 + 0.1 * Math.sin(clock * 4);
       ctx.fillStyle = color;
-      ctx.fillRect(x + 1, y + 1, 17, 1);
-      ctx.fillRect(x + 1, y + 15, 17, 1);
-      ctx.fillRect(x + 1, y + 1, 1, 15);
-      ctx.fillRect(x + 17, y + 1, 1, 15);
+      rounded(x - 2, y - 2, s + 4, s + 4, 6);
+      ctx.fill();
+      ctx.globalAlpha = 1;
     }
-    drawTextShadow(ctx, key, x + 9, y + 19, ready || active ? PAL.l : PAL.d, 1, 'center');
+    drawPanel(x, y, s, s, ready || active ? '#343a66' : '#1c1f36', ready || active ? color : '#4a5478');
+    if (!ready && !active) ctx.globalAlpha = 0.45;
+    ctx.drawImage(icon, cx - icon.width / 2, cy - icon.height / 2);
+    ctx.globalAlpha = 1;
+    if (left > 0) {
+      // What's left to wait, sweeping away clockwise, with the ring filling up round it.
+      const a0 = -Math.PI / 2;
+      ctx.save();
+      rounded(x + 1, y + 1, s - 2, s - 2, 3);
+      ctx.clip();
+      ctx.fillStyle = 'rgba(10,9,22,0.55)';
+      ctx.beginPath();
+      ctx.moveTo(cx, cy);
+      ctx.arc(cx, cy, s, a0 + (1 - left) * Math.PI * 2, a0 + Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+      ctx.strokeStyle = color;
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.arc(cx, cy, s / 2 - 2, a0, a0 + (1 - left) * Math.PI * 2);
+      ctx.stroke();
+    }
+    drawKeyCap(cx - (textWidth(key) + 5) / 2, y + s - 3, textWidth(key) + 5, key);
   }
 
   function drawHud() {
-    for (let i = 0; i < player.maxHp; i++) {
-      ctx.drawImage(i < player.hp ? SPR.heart : SPR.heartEmpty, 4 + i * 9, 4);
+    const p = player;
+    // Hearts, the last one beating.
+    drawPlate(3, 3, p.maxHp * 9 + 5, 13);
+    for (let i = 0; i < p.maxHp; i++) {
+      const beat = p.hp === 1 && i === 0 ? Math.max(0, Math.sin(clock * 9)) * 1.2 : 0;
+      const img = i < p.hp ? SPR.heart : SPR.heartEmpty;
+      ctx.drawImage(img, 6 + i * 9 - beat / 2, 6 - beat / 2, img.width + beat, img.height + beat);
     }
     // Active power-ups under the hearts, each with a draining timer bar.
     let bx = 4;
     for (const b of BUFFS) {
-      const t = player.buffs[b];
+      const t = p.buffs[b];
       if (t <= 0) continue;
-      if (t < 2 && blink()) { bx += 26; continue; } // warn that it is running out
-      ctx.drawImage(PICKUPS[b].spr, bx, 13);
-      const len = Math.ceil(10 * Math.min(1, t / BUFF_TIME));
-      ctx.fillStyle = PAL.k;
-      ctx.fillRect(bx + 10, 16, 12, 4);
-      ctx.fillStyle = PICKUPS[b].color;
-      ctx.fillRect(bx + 11, 17, len, 2);
-      bx += 26;
+      if (t < 2 && blink()) { bx += 29; continue; } // warn that it is running out
+      ctx.drawImage(PICKUPS[b].spr, bx, 19);
+      drawBar(bx + 11, 21.5, 15, 4, Math.min(1, t / BUFF_TIME), PICKUPS[b].color);
+      bx += 29;
     }
-    drawTextShadow(ctx, 'STAGE ' + (stageIdx + 1) + ' - WAVE ' + wave, W / 2, 4, PAL.l, 1, 'center');
-    drawTextShadow(ctx, String(score).padStart(6, '0'), W - 4, 4, PAL.w, 1, 'right');
-    drawWallet(W - 4, 12);
-    if (gems > 0) drawGems(W - 4, 21);
-
-    if (bannerT > 0 && state === 'play') {
-      ctx.globalAlpha = Math.min(1, bannerT * 2);
-      drawTextShadow(ctx, 'WAVE ' + wave, W / 2, 46, PAL.y, 3, 'center');
-      const stage = STAGES[stageIdx];
-      if (wave === WAVES_PER_STAGE) {
-        drawTextShadow(ctx, 'THE ' + TYPES[stage.boss].name + ' AWAKENS', W / 2, 68, PAL.r, 1, 'center');
-      } else if (wave === 1) {
-        drawTextShadow(ctx, 'STAGE ' + (stageIdx + 1) + ' - ' + stage.name, W / 2, 68, PAL.l, 1, 'center');
+    // The stage, and a pip for each of its waves: the boss's is a diamond.
+    const title = 'STAGE ' + (stageIdx + 1);
+    const tw = textWidth(title);
+    const total = tw + 8 + WAVES_PER_STAGE * 6;
+    const hx = W / 2 - total / 2;
+    drawPlate(hx - 6, 3, total + 11, 13);
+    drawTextShadow(ctx, title, hx, 7, PAL.l);
+    for (let i = 1; i <= WAVES_PER_STAGE; i++) {
+      const x = hx + tw + 5 + i * 6;
+      const boss = i === WAVES_PER_STAGE;
+      const now = i === wave;
+      ctx.fillStyle = i < wave ? PAL.y : now ? '#fff3cf' : 'rgba(148,176,194,0.3)';
+      if (boss && !now) ctx.fillStyle = 'rgba(224,72,96,0.75)';
+      const r = (boss ? 2.6 : 1.5) + (now ? 0.5 + 0.3 * Math.sin(clock * 5) : 0);
+      ctx.beginPath();
+      if (boss) {
+        ctx.moveTo(x, 9.5 - r);
+        ctx.lineTo(x + r, 9.5);
+        ctx.lineTo(x, 9.5 + r);
+        ctx.lineTo(x - r, 9.5);
+      } else {
+        ctx.arc(x, 9.5, r, 0, Math.PI * 2);
       }
-      ctx.globalAlpha = 1;
+      ctx.fill();
     }
+    // Score, gold and gems.
+    const cw = Math.max(textWidth('000000'), textWidth(String(wallet)) + 8, gems > 0 ? textWidth(String(gems)) + 10 : 0) + 9;
+    drawPlate(W - 3 - cw, 3, cw, gems > 0 ? 30 : 21);
+    drawTextShadow(ctx, String(score).padStart(6, '0'), W - 7, 6.5, PAL.w, 1, 'right');
+    drawWallet(W - 7, 15);
+    if (gems > 0) drawGems(W - 7, 24);
+
+    if (bannerT > 0 && state === 'play') drawBanner();
     drawBossBar();
-    const p = player;
     const h = HEROES[p.hero];
-    drawAbility(4, H - 26, h.iconSkill, p.dashCd / p.dashMax, actionKey('dash'), PAL.v);
+    const ay = H - 30;
+    drawAbility(5, ay, h.iconSkill, p.dashCd / p.dashMax, actionKey('dash'), PAL.v);
     if (p.shadow > 0) {
-      drawAbility(27, H - 26, h.iconUlt, 1 - p.shadow / p.shadowMax, actionKey('ult'), SHADOW_COLOR, true);
-      ctx.globalAlpha = 0.35 + 0.25 * Math.sin(clock * 10);
-      drawFrame(0, 0, W, H, SHADOW_COLOR);
-      ctx.globalAlpha = 1;
+      drawAbility(32, ay, h.iconUlt, 1 - p.shadow / p.shadowMax, actionKey('ult'), SHADOW_COLOR, true);
+      drawEdgeGlow(SHADOW_COLOR);
     } else if (p.ult > 0) {
-      drawAbility(27, H - 26, SPR.iconUlt, 1 - p.ult / ULT_TIME, actionKey('ult'), PAL.o, true);
-      // A thin pulsing frame round the screen while lock-on runs.
-      ctx.globalAlpha = 0.35 + 0.25 * Math.sin(clock * 10);
-      drawFrame(0, 0, W, H, PAL.y);
-      ctx.globalAlpha = 1;
+      drawAbility(32, ay, SPR.iconUlt, 1 - p.ult / ULT_TIME, actionKey('ult'), PAL.o, true);
+      drawEdgeGlow(PAL.y); // a pulsing glow round the screen while lock-on runs
     } else {
-      drawAbility(27, H - 26, h.iconUlt, 1 - p.charge / p.ultNeed, actionKey('ult'), PAL.y);
-      if (p.charge >= p.ultNeed && blink()) drawTextShadow(ctx, 'READY', 49, H - 15, PAL.y);
+      drawAbility(32, ay, h.iconUlt, 1 - p.charge / p.ultNeed, actionKey('ult'), PAL.y);
+      if (p.charge >= p.ultNeed && blink()) drawTextShadow(ctx, 'READY', 57, ay + 8, PAL.y);
     }
-    if (muted) drawTextShadow(ctx, 'MUTED', W - 4, H - 9, PAL.d, 1, 'right');
+    if (muted) drawTextShadow(ctx, 'MUTED', W - 6, H - 9, PAL.l, 1, 'right');
+  }
+
+  // The wave's name on a band of shadow that slides in, holds and thins away.
+  function drawBanner() {
+    const stage = STAGES[stageIdx];
+    const boss = wave === WAVES_PER_STAGE;
+    const life = boss ? 3 : 2;
+    const k = easeOut(Math.min(1, (life - bannerT) / 0.35));
+    const color = boss ? '#ff5a6a' : PAL.y;
+    ctx.globalAlpha = Math.min(1, k, bannerT * 2.5);
+    const g = ctx.createLinearGradient(40, 0, W - 40, 0);
+    g.addColorStop(0, 'rgba(10,8,24,0)');
+    g.addColorStop(0.5, 'rgba(10,8,24,0.72)');
+    g.addColorStop(1, 'rgba(10,8,24,0)');
+    ctx.fillStyle = g;
+    ctx.fillRect(40, 41, W - 80, 36);
+    const line = ctx.createLinearGradient(W / 2 - 90 * k, 0, W / 2 + 90 * k, 0);
+    line.addColorStop(0, 'rgba(255,255,255,0)');
+    line.addColorStop(0.5, color);
+    line.addColorStop(1, 'rgba(255,255,255,0)');
+    ctx.fillStyle = line;
+    ctx.fillRect(W / 2 - 90 * k, 41, 180 * k, 0.8);
+    ctx.fillRect(W / 2 - 90 * k, 76.2, 180 * k, 0.8);
+    drawTextShadow(ctx, boss ? 'BOSS WAVE' : 'WAVE ' + wave, W / 2 - (1 - k) * 30, 46, color, 3, 'center');
+    const sub = boss ? 'THE ' + TYPES[stage.boss].name + ' AWAKENS' : wave === 1 ? 'STAGE ' + (stageIdx + 1) + ' - ' + stage.name : WAVES_PER_STAGE - wave + (wave === WAVES_PER_STAGE - 1 ? ' WAVE' : ' WAVES') + ' TO THE BOSS';
+    drawTextShadow(ctx, sub, W / 2 + (1 - k) * 30, 67, PAL.w, 1, 'center');
+    ctx.globalAlpha = 1;
+  }
+
+  // A pulsing glow of colour along the screen's edges.
+  function drawEdgeGlow(color) {
+    ctx.globalAlpha = 0.3 + 0.15 * Math.sin(clock * 8);
+    for (const [x0, y0, x1, y1, x, y, w, h] of [[0, 0, 0, 14, 0, 0, W, 14], [0, H, 0, H - 14, 0, H - 14, W, 14], [0, 0, 14, 0, 0, 0, 14, H], [W, 0, W - 14, 0, W - 14, 0, 14, H]]) {
+      const g = ctx.createLinearGradient(x0, y0, x1, y1);
+      g.addColorStop(0, color);
+      g.addColorStop(1, color + '00');
+      ctx.fillStyle = g;
+      ctx.fillRect(x, y, w, h);
+    }
+    ctx.globalAlpha = 1;
   }
 
   function dim(alpha) {
-    ctx.fillStyle = 'rgba(11,12,20,' + alpha + ')';
+    ctx.fillStyle = 'rgba(11,10,26,' + alpha + ')';
     ctx.fillRect(0, 0, W, H);
+  }
+
+  const easeOut = (k) => 1 - (1 - k) ** 3;
+
+  // A rounded rectangle as the current path.
+  function rounded(x, y, w, h, r) {
+    ctx.beginPath();
+    ctx.roundRect(x, y, w, h, Math.max(0, Math.min(r, w / 2, h / 2)));
+  }
+
+  // Dark glass for things that sit straight over the game.
+  function drawPlate(x, y, w, h) {
+    rounded(x, y, w, h, 4);
+    ctx.fillStyle = 'rgba(14,12,30,0.58)';
+    ctx.fill();
+    rounded(x + 0.25, y + 0.25, w - 0.5, h - 0.5, 3.8);
+    ctx.strokeStyle = 'rgba(190,205,255,0.16)';
+    ctx.lineWidth = 0.5;
+    ctx.stroke();
+  }
+
+  function drawKeyCap(x, y, w, key) {
+    rounded(x, y + 0.8, w, 9, 2);
+    ctx.fillStyle = '#12101f';
+    ctx.fill();
+    rounded(x, y, w, 9, 2);
+    ctx.fillStyle = '#e9e4f2';
+    ctx.fill();
+    rounded(x + 0.6, y + 0.5, w - 1.2, 7.2, 1.6);
+    ctx.fillStyle = '#ffffff';
+    ctx.fill();
+    drawText(ctx, key, x + w / 2, y + 1.6, '#2a2546', 1, 'center');
+  }
+
+  // A bar filled to k; trail: a paler part behind it (health just lost).
+  function drawBar(x, y, w, h, k, color, trail = 0) {
+    rounded(x - 0.8, y - 0.8, w + 1.6, h + 1.6, (h + 1.6) / 2);
+    ctx.fillStyle = 'rgba(12,10,26,0.85)';
+    ctx.fill();
+    ctx.save();
+    rounded(x, y, w, h, h / 2);
+    ctx.clip();
+    ctx.fillStyle = 'rgba(148,176,194,0.18)';
+    ctx.fillRect(x, y, w, h);
+    ctx.fillStyle = '#fff3cf';
+    ctx.fillRect(x, y, w * trail, h);
+    const g = ctx.createLinearGradient(0, y, 0, y + h);
+    g.addColorStop(0, mixHex(color, '#ffffff', 0.45));
+    g.addColorStop(0.45, color);
+    g.addColorStop(1, mixHex(color, '#200a30', 0.4));
+    ctx.fillStyle = g;
+    ctx.fillRect(x, y, w * Math.max(0, Math.min(1, k)), h);
+    ctx.restore();
+  }
+
+  // The strip along the top of a panel's screen, over a glowing line.
+  function drawHeader(color) {
+    const g = ctx.createLinearGradient(0, 0, 0, 23);
+    g.addColorStop(0, 'rgba(20,17,42,0.95)');
+    g.addColorStop(1, 'rgba(14,12,30,0.75)');
+    ctx.fillStyle = g;
+    ctx.fillRect(0, 0, W, 23);
+    const l = ctx.createLinearGradient(0, 0, W, 0);
+    l.addColorStop(0, color + '30');
+    l.addColorStop(0.35, color);
+    l.addColorStop(1, color + '30');
+    ctx.fillStyle = l;
+    ctx.fillRect(0, 23, W, 0.8);
+    const s = ctx.createLinearGradient(0, 23, 0, 31);
+    s.addColorStop(0, color + '38');
+    s.addColorStop(1, color + '00');
+    ctx.fillStyle = s;
+    ctx.fillRect(0, 23, W, 8);
   }
 
   function blink() {
     return Math.floor(clock * 2.5) % 2 === 0;
   }
 
-  // A disabled button is drawn flat and grey and ignores hover; label overrides b.label.
+  // A disabled button is drawn grey and ignores hover; main marks a screen's chief
+  // button, in amber; label overrides b.label.
   function drawButton(b, enabled = true, label = b.label) {
     const on = enabled && hover(b);
-    ctx.fillStyle = PAL.k;
-    ctx.fillRect(b.x, b.y, b.w, b.h);
-    ctx.fillStyle = on ? PAL.G : enabled ? PAL.D : '#20243a';
-    ctx.fillRect(b.x + 1, b.y + 1, b.w - 2, b.h - 2);
-    ctx.fillStyle = on ? PAL.g : enabled ? PAL.d : PAL.D; // lit top edge
-    ctx.fillRect(b.x + 1, b.y + 1, b.w - 2, 1);
-    const ty = b.y + Math.round((b.h - 5 * b.scale) / 2) + 1;
-    drawTextShadow(ctx, label, b.x + b.w / 2, ty, on ? PAL.y : enabled ? PAL.w : PAL.d, b.scale, 'center');
+    // Eases toward lit under the pointer, and sinks while pressed.
+    b.lit = (b.lit || 0) + ((on ? 1 : 0) - (b.lit || 0)) * 0.22;
+    const lit = b.lit < 0.01 ? 0 : b.lit;
+    const main = enabled && b.main;
+    const y = b.y - lit * 0.6 + (on && mouse.down ? 1 : 0);
+    const r = Math.min(4, b.h / 3);
+    if (lit > 0 || main) {
+      ctx.globalAlpha = Math.max(lit * 0.4, main ? 0.16 + 0.07 * Math.sin(clock * 3) : 0);
+      ctx.fillStyle = PAL.y;
+      rounded(b.x - 2, y - 2, b.w + 4, b.h + 4, r + 2);
+      ctx.fill();
+      ctx.globalAlpha = 1;
+    }
+    rounded(b.x, b.y + 1.2, b.w, b.h, r);
+    ctx.fillStyle = 'rgba(8,7,18,0.8)';
+    ctx.fill();
+    const base = main ? '#c8662e' : enabled ? '#39406c' : '#20223a';
+    const face = lit ? mixHex(base, main ? '#ee9440' : '#5a66a4', lit) : base;
+    const g = ctx.createLinearGradient(0, y, 0, y + b.h);
+    g.addColorStop(0, mixHex(face, '#ffffff', enabled ? 0.2 : 0.05));
+    g.addColorStop(0.5, face);
+    g.addColorStop(1, mixHex(face, '#120a26', 0.35));
+    rounded(b.x, y, b.w, b.h, r);
+    ctx.fillStyle = g;
+    ctx.fill();
+    rounded(b.x + 0.4, y + 0.4, b.w - 0.8, b.h - 0.8, r - 0.4);
+    ctx.strokeStyle = lit > 0.3 ? '#ffe2a0' : main ? '#ffb668' : enabled ? '#6d78ac' : '#33365a';
+    ctx.lineWidth = 0.7;
+    ctx.stroke();
+    drawTextShadow(ctx, label, b.x + b.w / 2, y + (b.h - 5 * b.scale) / 2, on ? '#fff0c0' : enabled ? PAL.w : '#6a7090', b.scale, 'center');
   }
 
   // A sprite drawn at a whole-number scale with its bottom-centre at (x, y).
@@ -11715,15 +11906,28 @@
   function drawTitle() {
     drawChase(0, GFX.on ? 0 : 0.55);
     ctx = GFX.ui;
-    drawText(ctx, 'BUGSTORM', W / 2 + 2, 14, PAL.r, 4, 'center');
-    drawText(ctx, 'BUGSTORM', W / 2, 12, PAL.y, 4, 'center');
-    if (DEV) drawTextShadow(ctx, 'TEST BUILD - ALL UNLOCKED', 4, 4, PAL.o);
+    // The name, letters bobbing in a slow wave.
+    const g = ctx.createRadialGradient(W / 2, 24, 4, W / 2, 24, 130);
+    g.addColorStop(0, 'rgba(255,140,60,0.3)');
+    g.addColorStop(1, 'rgba(255,140,60,0)');
+    ctx.fillStyle = g;
+    ctx.fillRect(0, 0, W, 160);
+    const name = 'BUGSTORM';
+    const x0 = W / 2 - textWidth(name, 6) / 2;
+    for (let pass = 0; pass < 2; pass++) {
+      [...name].forEach((ch, i) => {
+        const y = 7 + Math.sin(clock * 1.8 + i * 0.5) * 0.9;
+        if (pass) drawText(ctx, ch, x0 + i * 24, y, '#ffb84a', 6);
+        else drawTextShadow(ctx, ch, x0 + i * 24, y + 1.8, '#8a2a3a', 6);
+      });
+    }
+    if (DEV) drawTextShadow(ctx, 'TEST BUILD - ALL UNLOCKED', 4, H - 9, PAL.o);
     drawButton(BTN.enter);
     drawButton(BTN.settings);
   }
 
   function lightTitle() {
-    GFX.light(214, 64, 120, [1, 0.8, 0.55], 1.3, { z: 26 }); // the hero's lantern
+    GFX.light(214, 64, 120, [1, 0.8, 0.55], 0.85, { z: 26 }); // the hero's lantern
     GFX.light(118, 84, 100, glowOf(PAL.r), 0.9 + 0.15 * Math.sin(clock * 3)); // the swarm's own glow
     GFX.light(160, -10, 200, [0.5, 0.6, 1], 0.7);
   }
@@ -11740,102 +11944,54 @@
     const label = 'LV ' + s.lv;
     drawTextShadow(ctx, label, x, y, flash ? PAL.w : PAL.v);
     if (xpGainT > 0) drawTextShadow(ctx, '+' + xpGain + ' XP', x + textWidth(label) + 6, y, PAL.g);
-    const bw = 74;
-    const len = s.max ? bw - 2 : Math.floor(((bw - 2) * s.into) / s.need);
-    ctx.fillStyle = PAL.k;
-    ctx.fillRect(x, y + 7, bw, 6);
-    ctx.fillStyle = PAL.D;
-    ctx.fillRect(x + 1, y + 8, bw - 2, 4);
-    ctx.fillStyle = flash ? PAL.w : PAL.v;
-    ctx.fillRect(x + 1, y + 8, len, 4);
-    ctx.fillStyle = flash ? PAL.w : PAL.B; // lower shade
-    ctx.fillRect(x + 1, y + 11, len, 1);
-    drawTextShadow(ctx, s.max ? 'MAX LEVEL' : s.into + '/' + s.need + ' XP', x, y + 15, s.max ? PAL.y : PAL.l);
+    drawBar(x + 1, y + 8, 104, 4, s.max ? 1 : s.into / s.need, flash ? PAL.w : PAL.B);
+    drawTextShadow(ctx, s.max ? 'MAX LEVEL' : s.into + '/' + s.need + ' XP', x, y + 16, s.max ? PAL.y : PAL.l);
     // On the XP-count line, right-aligned to the panel edge, clear of the rows below.
-    if (lvFlash > 0) drawTextShadow(ctx, 'LEVEL UP!', x + 106, y + 15, flash ? PAL.y : PAL.o, 1, 'right');
+    if (lvFlash > 0) drawTextShadow(ctx, 'LEVEL UP!', x + 106, y + 16, flash ? PAL.y : PAL.o, 1, 'right');
   }
 
-  // Shop backdrop, built once: a banded purple-to-navy gradient, plus a strip of
-  // faint diagonal stripes (wider than the screen) that drawShop scrolls.
-  const shopBg = (() => {
-    const c = document.createElement('canvas');
-    c.width = W;
-    c.height = H;
-    const g = c.getContext('2d');
-    const top = [0x2e, 0x1c, 0x42];
-    const bot = [0x0e, 0x12, 0x24];
-    const bands = 12;
-    for (let i = 0; i < bands; i++) {
-      const k = i / (bands - 1);
-      const ch = top.map((v, j) => Math.round(v + (bot[j] - v) * k));
-      g.fillStyle = 'rgb(' + ch.join(',') + ')';
-      g.fillRect(0, Math.floor((i * H) / bands), W, Math.ceil(H / bands));
-    }
-    return c;
-  })();
-  const SHOP_STRIPE = 16; // stripe period; the strip scrolls by this much and repeats
-  const shopStripes = (() => {
-    const c = document.createElement('canvas');
-    c.width = W + H + SHOP_STRIPE;
-    c.height = H;
-    const g = c.getContext('2d');
-    g.fillStyle = '#ffffff';
-    for (let x0 = 0; x0 < c.width; x0 += SHOP_STRIPE) {
-      for (let y = 0; y < H; y++) g.fillRect(x0 + (H - y) - H / 2, y, 5, 1);
-    }
-    return c;
-  })();
-  // Fixed twinkle spots in the backdrop: [x, y, phase].
-  const SHOP_STARS = Array.from({ length: 26 }, (_, i) => [(i * 97 + 13) % W, (i * 53 + 31) % H, i * 1.7]);
-
-  // A raised box: dark outline, fill, and a lit top edge.
+  // A raised box: a soft drop shadow, a fill that darkens downward, and an edge.
   function drawPanel(x, y, w, h, fill, edge) {
-    ctx.fillStyle = PAL.k;
-    ctx.fillRect(x, y, w, h);
-    ctx.fillStyle = fill;
-    ctx.fillRect(x + 1, y + 1, w - 2, h - 2);
-    ctx.fillStyle = edge;
-    ctx.fillRect(x + 1, y + 1, w - 2, 1);
+    const r = Math.min(4, h / 4);
+    rounded(x - 0.4, y + 0.8, w + 0.8, h + 0.8, r);
+    ctx.fillStyle = 'rgba(6,5,16,0.45)';
+    ctx.fill();
+    const g = ctx.createLinearGradient(0, y, 0, y + h);
+    g.addColorStop(0, mixHex(fill, '#8a90d8', 0.14));
+    g.addColorStop(1, mixHex(fill, '#0a0818', 0.22));
+    rounded(x, y, w, h, r);
+    ctx.fillStyle = g;
+    ctx.fill();
+    rounded(x + 0.35, y + 0.35, w - 0.7, h - 0.7, r - 0.3);
+    ctx.strokeStyle = edge;
+    ctx.lineWidth = 0.7;
+    ctx.stroke();
   }
 
-  // A 1px rectangle outline.
+  // A glowing outline.
   function drawFrame(x, y, w, h, color) {
-    ctx.fillStyle = color;
-    ctx.fillRect(x, y, w, 1);
-    ctx.fillRect(x, y + h - 1, w, 1);
-    ctx.fillRect(x, y, 1, h);
-    ctx.fillRect(x + w - 1, y, 1, h);
+    const a = ctx.globalAlpha;
+    ctx.strokeStyle = color;
+    rounded(x + 0.4, y + 0.4, w - 0.8, h - 0.8, Math.min(4, h / 4));
+    ctx.globalAlpha = a * 0.3;
+    ctx.lineWidth = 3;
+    ctx.stroke();
+    ctx.globalAlpha = a;
+    ctx.lineWidth = 0.9;
+    ctx.stroke();
   }
 
+  const DIM = '#8f9bc4'; // quiet text on a panel
+  const FAINT = '#59628f'; // fainter still: what isn't there yet
   const STAT_NAMES = ['DAMAGE', 'FIRE RATE', 'RANGE', 'CROWD'];
   const STAT_COLORS = [PAL.r, PAL.y, PAL.B, PAL.g];
 
-  // Backdrop and header strip shared by the menu screens (character, settings).
-  // money: show gold and gems in the header.
-  function drawMenuBackdrop(title, money = false) {
-    ctx.drawImage(shopBg, 0, 0);
-    ctx.globalAlpha = 0.05;
-    ctx.drawImage(shopStripes, -Math.floor((clock * 8) % SHOP_STRIPE) - H / 2, 0);
-    ctx.globalAlpha = 1;
-    for (const [x, y, ph] of SHOP_STARS) {
-      const tw = Math.sin(clock * 1.6 + ph);
-      if (tw < 0.2) continue;
-      ctx.fillStyle = tw > 0.85 ? PAL.y : PAL.p;
-      ctx.fillRect(x, y, 1, 1);
-    }
-
-    // Header strip: back button, title, wallet.
-    ctx.fillStyle = 'rgba(11,12,20,0.55)';
-    ctx.fillRect(0, 0, W, 23);
-    ctx.fillStyle = PAL.o;
-    ctx.fillRect(0, 23, W, 1);
-    drawText(ctx, title, W / 2 + 1, 7, PAL.r, 2, 'center');
-    drawText(ctx, title, W / 2, 6, PAL.y, 2, 'center');
+  // The dimmed backdrop and header strip of a full-screen menu (settings).
+  function drawMenuBackdrop(title) {
+    dim(0.5);
+    drawHeader(PAL.o);
+    drawTextShadow(ctx, title, W / 2, 6, PAL.y, 2, 'center');
     drawButton(BTN.menuBack);
-    if (money) {
-      drawWallet(W - 6, 5);
-      drawGems(W - 6, 14);
-    }
   }
 
   // A weapon's four ratings as rows of five pips, labels at x and pips 64px right of it.
@@ -11845,14 +12001,17 @@
       drawTextShadow(ctx, STAT_NAMES[s], x, y, PAL.l);
       for (let j = 0; j < 5; j++) {
         const bx = x + 64 + j * 19;
-        ctx.fillStyle = PAL.k;
-        ctx.fillRect(bx, y, 17, 5);
-        ctx.fillStyle = j < w.stats[s] ? STAT_COLORS[s] : '#262b44';
-        ctx.fillRect(bx + 1, y + 1, 15, 3);
-        if (j < w.stats[s]) {
-          ctx.fillStyle = 'rgba(255,255,255,0.35)'; // highlight
-          ctx.fillRect(bx + 1, y + 1, 15, 1);
+        const on = j < w.stats[s];
+        rounded(bx, y + 0.7, 17, 3.6, 1.8);
+        if (on) {
+          const g = ctx.createLinearGradient(0, y, 0, y + 5);
+          g.addColorStop(0, mixHex(STAT_COLORS[s], '#ffffff', 0.4));
+          g.addColorStop(1, STAT_COLORS[s]);
+          ctx.fillStyle = g;
+        } else {
+          ctx.fillStyle = 'rgba(148,160,220,0.13)';
         }
+        ctx.fill();
       }
     }
   }
@@ -11860,11 +12019,15 @@
   // A list row's box: highlighted and pointing at the details when picked.
   function drawRowBox(r, sel) {
     const hov = !sel && hover(r);
-    drawPanel(r.x, r.y, r.w, r.h, sel ? '#3b2d52' : hov ? '#2a2f4c' : '#1e2236', sel ? PAL.p : PAL.D);
+    drawPanel(r.x, r.y, r.w, r.h, sel ? '#4a3468' : hov ? '#2f3560' : '#1e2140', sel ? PAL.y : hov ? '#6d78ac' : '#363b62');
     if (sel) {
       drawFrame(r.x, r.y, r.w, r.h, PAL.y);
-      ctx.fillStyle = PAL.y; // pointer notch
-      ctx.fillRect(r.x + r.w, r.y + r.h / 2 - 2, 2, 4);
+      ctx.fillStyle = PAL.y; // points at the details
+      ctx.beginPath();
+      ctx.moveTo(r.x + r.w + 0.5, r.y + r.h / 2 - 3);
+      ctx.lineTo(r.x + r.w + 4, r.y + r.h / 2);
+      ctx.lineTo(r.x + r.w + 0.5, r.y + r.h / 2 + 3);
+      ctx.fill();
     }
   }
 
@@ -11892,15 +12055,29 @@
 
   // The details panel's frame and spotlit stand. Returns the panel's x and centre.
   function drawShowcasePanel() {
-    const sx = shopShake > 0 ? Math.round(Math.sin(shopShake * 80) * 2) : 0;
+    const sx = shopShake > 0 ? Math.sin(shopShake * 80) * 2 : 0;
     const px = 132 + sx;
     const cx = px + 90;
-    drawPanel(px, 28, 180, 144, '#1e2236', PAL.D);
-    drawPanel(px + 6, 33, 168, 40, '#141627', '#20243a');
-    ctx.fillStyle = '#20243a';
-    fillDisc(cx, 53, 17);
-    ctx.fillStyle = '#2b3050';
-    fillDisc(cx, 53, 11);
+    drawPanel(px, 28, 180, 144, '#1c1f3c', '#4a5284');
+    drawPanel(px + 6, 33, 168, 40, '#121429', '#2c3158');
+    // A spotlight on the stand.
+    ctx.save();
+    rounded(px + 6.5, 33.5, 167, 39, 3.5);
+    ctx.clip();
+    const g = ctx.createRadialGradient(cx, 56, 2, cx, 56, 54);
+    g.addColorStop(0, 'rgba(255,196,110,0.42)');
+    g.addColorStop(0.5, 'rgba(150,110,220,0.18)');
+    g.addColorStop(1, 'rgba(80,70,180,0)');
+    ctx.fillStyle = g;
+    ctx.fillRect(px, 30, 180, 46);
+    ctx.fillStyle = 'rgba(255,220,160,0.1)';
+    ctx.beginPath();
+    ctx.moveTo(cx - 9, 30);
+    ctx.lineTo(cx + 9, 30);
+    ctx.lineTo(cx + 40, 76);
+    ctx.lineTo(cx - 40, 76);
+    ctx.fill();
+    ctx.restore();
     return { px, cx };
   }
 
@@ -11916,17 +12093,18 @@
     if (!owned.has(k) && priced) {
       const tag = String(w.price);
       const tw = textWidth(tag) + 14; // padding, coin and text
-      drawPanel(px + 170 - tw, 36, tw, 11, '#3b2d52', PAL.p);
+      drawPanel(px + 170 - tw, 36, tw, 11, '#4a3468', PAL.p);
       ctx.drawImage(SPR.coin[0], px + 173 - tw, 39);
       drawTextShadow(ctx, tag, px + 180 - tw, 39, PAL.y);
     }
     if (owned.has(k)) {
       const lv = upgrades[k];
-      drawPanel(px + 9, 36, 54, 11, '#3b2d52', PAL.p);
+      drawPanel(px + 9, 36, 54, 11, '#4a3468', PAL.p);
       drawTextShadow(ctx, 'LV', px + 12, 39, PAL.g);
       for (let j = 0; j < UPGRADE_MAX; j++) {
-        ctx.fillStyle = j < lv ? PAL.g : PAL.D;
-        ctx.fillRect(px + 23 + j * 7, 39, 5, 5);
+        ctx.fillStyle = j < lv ? PAL.g : 'rgba(148,160,220,0.2)';
+        rounded(px + 23 + j * 7, 39, 5, 5, 1.5);
+        ctx.fill();
       }
     }
     drawTextShadow(ctx, weaponLabel(k), cx, 77, PAL.y, 2, 'center');
@@ -11977,7 +12155,7 @@
     const has = owned.has(k);
     const cx = drawWeaponShowcase(k, true);
     if (!has && wallet < w.price) drawShopLine(cx, 'NEED ' + (w.price - wallet) + ' MORE GOLD', PAL.o);
-    else if (has) drawShopLine(cx, 'SEE THE TINKERER TO UPGRADE', PAL.d);
+    else if (has) drawShopLine(cx, 'SEE THE TINKERER TO UPGRADE', DIM);
     else drawShopLine(cx);
     if (has) drawButton(BTN.shopAction, k !== weaponKey, k === weaponKey ? 'EQUIPPED' : 'EQUIP');
     else drawButton(BTN.shopAction, true, 'BUY - ' + w.price + ' GOLD');
@@ -11985,7 +12163,7 @@
 
   function drawTinkererPanel() {
     drawWeaponRows((k) => {
-      if (!owned.has(k)) return ['NOT OWNED', PAL.D];
+      if (!owned.has(k)) return ['NOT OWNED', FAINT];
       const lv = upgrades[k];
       if (lv >= UPGRADE_MAX) return ['MAXED', PAL.y];
       return ['NEXT ' + UPGRADE_COSTS[lv] + ' GOLD', wallet >= UPGRADE_COSTS[lv] ? PAL.y : PAL.o];
@@ -12022,8 +12200,8 @@
     // Placeholder rows for pets to come.
     for (let i = PET_ORDER.length; i < WEAPON_ORDER.length; i++) {
       const r = shopRow(i);
-      drawPanel(r.x, r.y, r.w, r.h, '#171a2a', '#1e2236');
-      drawTextShadow(ctx, 'MORE SOON', r.x + r.w / 2, r.y + 5, PAL.D, 1, 'center');
+      drawPanel(r.x, r.y, r.w, r.h, '#15172e', '#1c1f3c');
+      drawTextShadow(ctx, 'MORE SOON', r.x + r.w / 2, r.y + 5, FAINT, 1, 'center');
     }
 
     const k = PET_ORDER[petSel];
@@ -12037,20 +12215,20 @@
     if (!petsOwned.has(k)) {
       const tag = String(p.gems);
       const tw = textWidth(tag) + 14;
-      drawPanel(px + 170 - tw, 36, tw, 11, '#3b2d52', PAL.p);
+      drawPanel(px + 170 - tw, 36, tw, 11, '#4a3468', PAL.p);
       ctx.drawImage(SPR.gem[0], px + 172 - tw, 38);
       drawTextShadow(ctx, tag, px + 181 - tw, 39, PAL.v);
     }
     drawTextShadow(ctx, p.name, cx, 77, PAL.y, 2, 'center');
     drawTextShadow(ctx, p.desc[0], cx, 91, PAL.l, 1, 'center');
     drawTextShadow(ctx, p.desc[1], cx, 98, PAL.l, 1, 'center');
-    drawPanel(px + 10, 107, 160, 28, '#171a2a', PAL.D);
+    drawPanel(px + 10, 107, 160, 28, '#15172e', '#3c4270');
     drawTextShadow(ctx, p.effect, cx, 111, p.color, 2, 'center');
-    drawTextShadow(ctx, p.note, cx, 125, PAL.d, 1, 'center');
+    drawTextShadow(ctx, p.note, cx, 125, DIM, 1, 'center');
 
     const short = p.gems - gems;
     if (!petsOwned.has(k) && short > 0) drawShopLine(cx, 'NEED ' + short + ' MORE ' + (short === 1 ? 'GEM' : 'GEMS'), PAL.o);
-    else if (petsOwned.has(k)) drawShopLine(cx, 'ONE PET AT A TIME', PAL.d);
+    else if (petsOwned.has(k)) drawShopLine(cx, 'ONE PET AT A TIME', DIM);
     else drawShopLine(cx);
     const b = BTN.shopAction;
     if (k === petKey) drawButton(b, true, 'UNEQUIP');
@@ -12062,17 +12240,13 @@
   // seller's face at 2x, their name and job and the wallet, then their goods.
   function drawSellerPanel() {
     const s = SELLERS.find((x) => x.key === roomPanel);
-    ctx.fillStyle = 'rgba(11,12,20,0.8)';
-    ctx.fillRect(0, 0, W, 23);
-    ctx.fillStyle = s.color;
-    ctx.fillRect(0, 23, W, 1);
+    drawHeader(s.color);
     drawButton(BTN.menuBack);
-    drawPanel(52, 2, 30, 20, '#141627', s.color);
+    drawPanel(52, 2, 30, 20, '#121429', s.color);
     ctx.drawImage(s.spr, 0, 0, 14, 9, 53, 3, 28, 18);
     drawTextShadow(ctx, s.name, 88, 3, s.color, 2);
     drawTextShadow(ctx, s.job, 88, 16, PAL.l);
-    drawWallet(W - 6, 5);
-    drawGems(W - 6, 14);
+    drawPurse();
     if (s.key === 'gunsmith') drawGunsmithPanel();
     else if (s.key === 'tinkerer') drawTinkererPanel();
     else drawKeeperPanel();
@@ -12093,12 +12267,9 @@
   function drawLoadout() {
     const st = ARM_STATIONS.find((x) => x.key === roomPanel);
     const w = WEAPONS[weaponKey];
-    ctx.fillStyle = 'rgba(11,12,20,0.8)';
-    ctx.fillRect(0, 0, W, 23);
-    ctx.fillStyle = st.color;
-    ctx.fillRect(0, 23, W, 1);
+    drawHeader(st.color);
     drawButton(BTN.menuBack);
-    drawPanel(52, 2, 30, 20, '#141627', st.color);
+    drawPanel(52, 2, 30, 20, '#121429', st.color);
     if (st.spr || st.key === 'mirror') {
       ctx.drawImage(st.spr || hero().body, 0, 0, 14, 9, 53, 3, 28, 18); // the head, at 2x
     } else {
@@ -12108,31 +12279,32 @@
     }
     drawTextShadow(ctx, st.name, 88, 3, st.color, 2);
     drawTextShadow(ctx, st.job, 88, 16, PAL.l);
-    drawWallet(W - 6, 5);
-    drawGems(W - 6, 14);
+    drawPurse();
 
     // Left: level and XP, then the hero at 4x on a spotlit stand, holding the equipped weapon.
-    drawPanel(8, 28, 118, 144, '#1e2236', PAL.D);
+    drawPanel(8, 28, 118, 144, '#1c1f3c', '#3c4270');
     drawXpBar(14, 33);
     // Abilities, with their keys.
     ctx.drawImage(hero().iconSkill, 14, 60);
     drawTextShadow(ctx, hero().skill, 28, 62, PAL.v);
-    drawTextShadow(ctx, actionKey('dash'), 120, 62, PAL.d, 1, 'right');
+    drawTextShadow(ctx, actionKey('dash'), 120, 62, DIM, 1, 'right');
     ctx.drawImage(hero().iconUlt, 14, 70);
     drawTextShadow(ctx, hero().ultName, 28, 72, PAL.y);
-    drawTextShadow(ctx, actionKey('ult'), 120, 72, PAL.d, 1, 'right');
+    drawTextShadow(ctx, actionKey('ult'), 120, 72, DIM, 1, 'right');
     const cx = 67;
     const ground = 132;
-    ctx.fillStyle = '#20243a';
-    fillDisc(cx, 106, 30);
-    ctx.fillStyle = '#272c48';
-    fillDisc(cx, 106, 20);
-    ctx.fillStyle = PAL.k;
-    ctx.fillRect(cx - 25, ground, 50, 5);
-    ctx.fillStyle = PAL.D;
-    ctx.fillRect(cx - 24, ground + 1, 48, 3);
-    ctx.fillStyle = PAL.d; // lit top edge of the stand
-    ctx.fillRect(cx - 24, ground + 1, 48, 1);
+    const spot = ctx.createRadialGradient(cx, 108, 3, cx, 108, 44);
+    spot.addColorStop(0, 'rgba(255,196,110,0.34)');
+    spot.addColorStop(0.55, 'rgba(150,110,220,0.16)');
+    spot.addColorStop(1, 'rgba(80,70,180,0)');
+    ctx.fillStyle = spot;
+    ctx.fillRect(9, 80, 116, 60);
+    for (const [rx, ry, y, c] of [[27, 5, ground + 2.5, '#0d0b1c'], [26, 4.4, ground + 1.2, '#4a5284'], [24, 3.6, ground + 0.7, '#2c3158']]) {
+      ctx.fillStyle = c; // a round stand
+      ctx.beginPath();
+      ctx.ellipse(cx, y, rx, ry, 0, 0, Math.PI * 2);
+      ctx.fill();
+    }
     const s = 3; // the hero is 16 tall: 48 here, as big as the old one at 4x
     const bob = (Math.floor(clock * 2) % 2) * s; // idle breathing, one art pixel
     drawHeroScaled(heroKey, cx, ground, s, 0, bob);
@@ -12146,7 +12318,7 @@
       ctx.fillStyle = PAL.y;
       dotRing(cx, 106, Math.round(18 + (0.3 - charFlash) * 90), 24);
     }
-    drawTextShadow(ctx, 'EQUIPPED WEAPON', cx, 142, PAL.d, 1, 'center');
+    drawTextShadow(ctx, 'EQUIPPED WEAPON', cx, 142, DIM, 1, 'center');
     drawTextShadow(ctx, weaponLabel(weaponKey), cx, 150, PAL.y, 2, 'center');
     if (charMsg) {
       ctx.globalAlpha = Math.min(1, charMsg.t * 3);
@@ -12155,9 +12327,9 @@
     }
 
     // Right: the weapon slots, then the stats of the hovered (or equipped) weapon.
-    drawPanel(132, 28, 180, 144, '#1e2236', PAL.D);
+    drawPanel(132, 28, 180, 144, '#1c1f3c', '#3c4270');
     const free = pointsFree();
-    drawTextShadow(ctx, { weapons: 'YOUR WEAPONS', heroes: 'YOUR HEROES', pets: 'YOUR PETS', stats: 'YOUR STATS' }[charTab], 138, 34, PAL.d);
+    drawTextShadow(ctx, { weapons: 'YOUR WEAPONS', heroes: 'YOUR HEROES', pets: 'YOUR PETS', stats: 'YOUR STATS' }[charTab], 138, 34, DIM);
     if (charTab === 'pets') {
       drawPetsTab();
       return;
@@ -12178,12 +12350,12 @@
       const eq = k === weaponKey;
       const hov = hover(r);
       if (hov) shown = wk;
-      drawPanel(r.x, r.y, r.w, r.h, eq ? '#3b2d52' : hov ? '#2a2f4c' : has ? '#1e2236' : '#171a2a', eq ? PAL.p : PAL.D);
+      drawPanel(r.x, r.y, r.w, r.h, eq ? '#4a3468' : hov ? '#2f3560' : has ? '#1c1f3c' : '#15172e', eq ? PAL.p : FAINT);
       if (eq) drawFrame(r.x, r.y, r.w, r.h, PAL.y);
       if (!has) ctx.globalAlpha = 0.3; // not owned yet: a faded silhouette
       ctx.drawImage(wk.spr, r.x + 4, r.y + 4, wk.spr.width * 2, wk.spr.height * 2);
       ctx.globalAlpha = 1;
-      drawTextShadow(ctx, weaponLabel(k), r.x + 37, r.y + 3, eq ? PAL.y : has ? PAL.w : PAL.d);
+      drawTextShadow(ctx, weaponLabel(k), r.x + 37, r.y + 3, eq ? PAL.y : has ? PAL.w : DIM);
       if (eq) {
         drawTextShadow(ctx, 'EQUIPPED', r.x + 37, r.y + 10, PAL.v);
       } else if (has) {
@@ -12195,8 +12367,8 @@
     // The grid's spare cell is a placeholder for later weapons.
     const spare = charSlot(WEAPON_ORDER.length);
     if (WEAPON_ORDER.length % CHAR_GRID.cols) {
-      drawPanel(spare.x, spare.y, spare.w, spare.h, '#171a2a', '#1e2236');
-      drawTextShadow(ctx, 'MORE SOON', spare.x + spare.w / 2, spare.y + 7, PAL.D, 1, 'center');
+      drawPanel(spare.x, spare.y, spare.w, spare.h, '#15172e', '#1c1f3c');
+      drawTextShadow(ctx, 'MORE SOON', spare.x + spare.w / 2, spare.y + 7, FAINT, 1, 'center');
     }
     drawTextShadow(ctx, shown.name + (shown === w ? ' - EQUIPPED' : ''), 138, 130, PAL.l);
     drawStats(shown, 138, 139);
@@ -12240,18 +12412,18 @@
   function drawSettings() {
     drawMenuBackdrop('SETTINGS');
     // Left: audio, then the fixed mouse and Esc controls.
-    drawPanel(8, 28, 118, 144, '#1e2236', PAL.D);
+    drawPanel(8, 28, 118, 144, '#1c1f3c', '#3c4270');
     drawTextShadow(ctx, 'AUDIO', 14, 34, PAL.y);
     drawTextShadow(ctx, 'VOLUME', 14, 45, PAL.l);
     drawTextShadow(ctx, muted ? 'MUTED' : volume * 10 + '%', 120, 45, muted ? PAL.o : PAL.w, 1, 'right');
     drawButton(BTN.volDown, volume > 0);
     drawButton(BTN.volUp, volume < 10);
     for (let k = 0; k < 10; k++) {
-      const x = 31 + k * 7;
-      ctx.fillStyle = PAL.k;
-      ctx.fillRect(x, 55, 6, 11);
-      ctx.fillStyle = k < volume ? (muted ? PAL.d : k < 7 ? PAL.g : k < 9 ? PAL.y : PAL.o) : PAL.D;
-      ctx.fillRect(x + 1, 56, 4, 9);
+      const x = 31.5 + k * 7.4;
+      const h = 4 + k * 0.75; // a rising row of bars
+      ctx.fillStyle = k < volume ? (muted ? DIM : k < 7 ? PAL.g : k < 9 ? PAL.y : PAL.o) : 'rgba(148,160,220,0.18)';
+      rounded(x, 66 - h, 5, h, 1.5);
+      ctx.fill();
     }
     drawButton(BTN.mute, true, muted ? 'SOUND: OFF' : 'SOUND: ON');
     drawButton(BTN.gfx, GFX.capable, 'GRAPHICS: ' + GFX.mode);
@@ -12259,14 +12431,14 @@
     const fixed = [['AIM', 'MOVE MOUSE'], ['SHOOT', 'LEFT CLICK'], ['SKILL', 'RIGHT CLICK'], ['BACK/PAUSE', 'ESC']];
     fixed.forEach(([what, how], i) => {
       drawTextShadow(ctx, what, 14, 107 + i * 10, PAL.l);
-      drawTextShadow(ctx, how, 120, 107 + i * 10, PAL.d, 1, 'right');
+      drawTextShadow(ctx, how, 120, 107 + i * 10, DIM, 1, 'right');
     });
 
     // Right: the rebindable keys, two slots per action.
-    drawPanel(132, 28, 180, 144, '#1e2236', PAL.D);
+    drawPanel(132, 28, 180, 144, '#1c1f3c', '#3c4270');
     drawTextShadow(ctx, 'CONTROLS', 138, 34, PAL.y);
-    drawTextShadow(ctx, 'KEY 1', 230, 34, PAL.d, 1, 'center');
-    drawTextShadow(ctx, 'KEY 2', 282, 34, PAL.d, 1, 'center');
+    drawTextShadow(ctx, 'KEY 1', 230, 34, DIM, 1, 'center');
+    drawTextShadow(ctx, 'KEY 2', 282, 34, DIM, 1, 'center');
     ACTIONS.forEach((a, i) => {
       const y = 41 + i * 12;
       drawTextShadow(ctx, a.name, 138, y + 3, PAL.l);
@@ -12274,16 +12446,16 @@
         const b = keySlot(i, slot);
         const wait = rebind && rebind.action === a.key && rebind.slot === slot;
         const code = binds[a.key][slot];
-        drawPanel(b.x, b.y, b.w, b.h, wait ? '#3b2d52' : hover(b) ? '#2a2f4c' : '#171a2a', wait ? PAL.y : PAL.D);
+        drawPanel(b.x, b.y, b.w, b.h, wait ? '#4a3468' : hover(b) ? '#2f3560' : '#15172e', wait ? PAL.y : FAINT);
         if (wait) {
           if (blink()) drawTextShadow(ctx, 'PRESS', b.x + b.w / 2, b.y + 3, PAL.y, 1, 'center');
         } else {
-          drawTextShadow(ctx, keyName(code), b.x + b.w / 2, b.y + 3, code ? PAL.w : PAL.D, 1, 'center');
+          drawTextShadow(ctx, keyName(code), b.x + b.w / 2, b.y + 3, code ? PAL.w : FAINT, 1, 'center');
         }
       }
     });
     const hint = rebind ? 'PRESS A KEY - ESC CANCELS - DEL CLEARS' : 'CLICK A KEY TO CHANGE IT';
-    drawTextShadow(ctx, hint, 222, 150, rebind ? PAL.y : PAL.d, 1, 'center');
+    drawTextShadow(ctx, hint, 222, 150, rebind ? PAL.y : DIM, 1, 'center');
     drawButton(BTN.resetKeys);
   }
 
@@ -12295,12 +12467,12 @@
       const has = heroesOwned.has(k);
       const on = k === heroKey;
       const hov = has && hover(c);
-      drawPanel(c.x, c.y, c.w, c.h, on ? '#3b2d52' : hov ? '#2a2f4c' : has ? '#1e2236' : '#171a2a', on ? PAL.p : PAL.D);
+      drawPanel(c.x, c.y, c.w, c.h, on ? '#4a3468' : hov ? '#2f3560' : has ? '#1c1f3c' : '#15172e', on ? PAL.p : FAINT);
       if (on) drawFrame(c.x, c.y, c.w, c.h, PAL.y);
       if (!has) ctx.globalAlpha = 0.45;
       drawHeroScaled(k, c.x + 20, c.y + 37, 2, 0, on ? (Math.floor(clock * 2) % 2) * 2 : 0);
       ctx.globalAlpha = 1;
-      drawTextShadow(ctx, h.name, c.x + 44, c.y + 4, on ? PAL.y : has ? PAL.w : PAL.d);
+      drawTextShadow(ctx, h.name, c.x + 44, c.y + 4, on ? PAL.y : has ? PAL.w : DIM);
       ctx.drawImage(h.iconSkill, c.x + 43, c.y + 12);
       drawTextShadow(ctx, h.skill, c.x + 57, c.y + 14, PAL.v);
       ctx.drawImage(h.iconUlt, c.x + 43, c.y + 25);
@@ -12331,37 +12503,36 @@
       const has = petsOwned.has(k);
       const eq = k === petKey;
       const hov = has && hover(r);
-      drawPanel(r.x, r.y, r.w, r.h, eq ? '#3b2d52' : hov ? '#2a2f4c' : has ? '#1e2236' : '#171a2a', eq ? PAL.p : PAL.D);
+      drawPanel(r.x, r.y, r.w, r.h, eq ? '#4a3468' : hov ? '#2f3560' : has ? '#1c1f3c' : '#15172e', eq ? PAL.p : FAINT);
       if (eq) drawFrame(r.x, r.y, r.w, r.h, PAL.y);
       if (!has) ctx.globalAlpha = 0.3;
       const f = p.spr[Math.floor(clock * 8) % 2];
       ctx.drawImage(f, r.x + 13 - f.width, r.y + 13 - f.height, f.width * 2, f.height * 2);
       ctx.globalAlpha = 1;
-      drawTextShadow(ctx, p.name, r.x + 28, r.y + 5, eq ? PAL.y : has ? p.color : PAL.d);
-      drawTextShadow(ctx, p.effect, r.x + 28, r.y + 15, has ? PAL.l : PAL.D);
+      drawTextShadow(ctx, p.name, r.x + 28, r.y + 5, eq ? PAL.y : has ? p.color : DIM);
+      drawTextShadow(ctx, p.effect, r.x + 28, r.y + 15, has ? PAL.l : FAINT);
       const status = eq ? (hov ? 'LEAVE' : 'WITH YOU') : has ? (hov ? 'TAKE' : 'OWNED') : 'AT THE KEEPER';
       drawTextShadow(ctx, status, r.x + r.w - 5, r.y + 5, eq ? PAL.v : has ? PAL.g : PAL.o, 1, 'right');
     });
-    drawTextShadow(ctx, 'ADOPT PETS FROM THE PET KEEPER', 222, 160, PAL.d, 1, 'center');
+    drawTextShadow(ctx, 'ADOPT PETS FROM THE PET KEEPER', 222, 160, DIM, 1, 'center');
   }
 
   function drawStatsTab(free) {
-    drawTextShadow(ctx, free + (free === 1 ? ' POINT' : ' POINTS'), 306, 34, free > 0 ? PAL.y : PAL.d, 1, 'right');
+    drawTextShadow(ctx, free + (free === 1 ? ' POINT' : ' POINTS'), 306, 34, free > 0 ? PAL.y : DIM, 1, 'right');
     STATS.forEach((st, i) => {
       const r = statRow(i);
       const rank = stats[st.key];
       const full = rank >= STAT_MAX;
-      drawPanel(r.x, r.y, r.w, r.h, '#1e2236', PAL.D);
+      drawPanel(r.x, r.y, r.w, r.h, '#1c1f3c', '#3c4270');
       drawTextShadow(ctx, st.name, r.x + 5, r.y + 5, st.color);
       const now = statText(st.key, rank);
       drawTextShadow(ctx, now, r.x + 5, r.y + 15, PAL.l);
-      if (!full) drawTextShadow(ctx, '> ' + statText(st.key, rank + 1), r.x + 9 + textWidth(now), r.y + 15, free > 0 ? PAL.g : PAL.d);
+      if (!full) drawTextShadow(ctx, '> ' + statText(st.key, rank + 1), r.x + 9 + textWidth(now), r.y + 15, free > 0 ? PAL.g : DIM);
       for (let k = 0; k < STAT_MAX; k++) {
         const px = r.x + 96 + k * 9;
-        ctx.fillStyle = PAL.k;
-        ctx.fillRect(px, r.y + 9, 8, 8);
-        ctx.fillStyle = k < rank ? st.color : PAL.D;
-        ctx.fillRect(px + 1, r.y + 10, 6, 6);
+        rounded(px, r.y + 9.5, 7, 7, 2);
+        ctx.fillStyle = k < rank ? st.color : 'rgba(148,160,220,0.16)';
+        ctx.fill();
       }
       const b = statPlus(i);
       if (full) drawTextShadow(ctx, 'MAX', b.x + b.w / 2, b.y + 5, PAL.y, 1, 'center');
@@ -12376,7 +12547,7 @@
       return;
     }
     const hint = free > 0 ? 'CLICK + TO SPEND A POINT' : lv.max ? 'MAX LEVEL REACHED' : 'LEVEL UP TO EARN POINTS';
-    drawTextShadow(ctx, hint, 222, 160, free > 0 ? PAL.y : PAL.d, 1, 'center');
+    drawTextShadow(ctx, hint, 222, 160, free > 0 ? PAL.y : DIM, 1, 'center');
   }
 
   // The run's earnings on one centred line: gold, gems (only if any) and XP.
@@ -12393,19 +12564,20 @@
   }
 
   function drawClear() {
-    dim(Math.min(0.6, overT * 1.2));
+    const k = easeOut(Math.min(1, overT / 0.6));
+    dim(0.4 * k);
+    drawEndCard(k);
     const last = isLastStage();
     const title = last ? 'VICTORY!' : 'STAGE ' + (stageIdx + 1) + ' CLEAR';
-    drawText(ctx, title, W / 2 + 2, 40, PAL.k, 3, 'center');
-    drawText(ctx, title, W / 2, 38, PAL.y, 3, 'center');
-    drawTextShadow(ctx, 'SCORE ' + score, W / 2, 66, PAL.w, 2, 'center');
-    drawTextShadow(ctx, newBest ? 'NEW BEST!' : 'BEST ' + best, W / 2, 84, PAL.y, 1, 'center');
-    drawRewards(94);
-    drawTextShadow(ctx, 'INCLUDES +' + clearXp + ' XP CLEAR BONUS', W / 2, 103, PAL.g, 1, 'center');
+    drawTextShadow(ctx, title, W / 2, 36 - (1 - k) * 24, PAL.y, 3, 'center');
+    drawTextShadow(ctx, 'SCORE ' + Math.round(score * easeOut(Math.min(1, overT))), W / 2, 62, PAL.w, 2, 'center');
+    drawTextShadow(ctx, newBest ? 'NEW BEST!' : 'BEST ' + best, W / 2, 79, PAL.y, 1, 'center');
+    drawRewards(93);
+    drawTextShadow(ctx, 'INCLUDES +' + clearXp + ' XP CLEAR BONUS', W / 2, 105, PAL.g, 1, 'center');
     if (last) {
-      drawTextShadow(ctx, 'ALL STAGES CLEARED - MORE COMING SOON', W / 2, 112, PAL.l, 1, 'center');
+      drawTextShadow(ctx, 'ALL STAGES CLEARED - MORE COMING SOON', W / 2, 119, PAL.l, 1, 'center');
     } else if (newUnlock && blink()) {
-      drawTextShadow(ctx, 'STAGE ' + (stageIdx + 2) + ' UNLOCKED!', W / 2, 112, PAL.g, 1, 'center');
+      drawTextShadow(ctx, 'STAGE ' + (stageIdx + 2) + ' UNLOCKED!', W / 2, 119, PAL.g, 1, 'center');
     }
     if (overT > 0.7) {
       if (last) {
@@ -12418,29 +12590,38 @@
   }
 
   function drawPause() {
-    dim(0.6);
-    drawTextShadow(ctx, 'PAUSED', W / 2, 54, PAL.w, 3, 'center');
+    dim(0.35);
+    drawPanel(W / 2 - 62, 40, 124, 98, '#1c1f3c', '#5a64a0');
+    drawTextShadow(ctx, 'PAUSED', W / 2, 52, PAL.y, 3, 'center');
     drawButton(BTN.resume);
     drawButton(BTN.pauseLobby);
-    drawTextShadow(ctx, (binds.pause.some((k) => k) ? actionKey('pause') + ' / ' : '') + 'ESC TO RESUME', W / 2, 126, PAL.d, 1, 'center');
+    drawTextShadow(ctx, (binds.pause.some((k) => k) ? actionKey('pause') + ' / ' : '') + 'ESC TO RESUME', W / 2, 126, PAL.l, 1, 'center');
   }
 
   function drawOver() {
-    dim(Math.min(0.6, overT * 1.2));
-    drawText(ctx, 'GAME OVER', W / 2 + 2, 44, PAL.k, 4, 'center');
-    drawText(ctx, 'GAME OVER', W / 2, 42, PAL.r, 4, 'center');
-    drawTextShadow(ctx, 'SCORE ' + score, W / 2, 78, PAL.w, 2, 'center');
-    drawTextShadow(ctx, 'REACHED STAGE ' + (stageIdx + 1) + ' - WAVE ' + wave, W / 2, 96, PAL.l, 1, 'center');
+    const k = easeOut(Math.min(1, overT / 0.6));
+    dim(0.45 * k);
+    drawEndCard(k);
+    drawTextShadow(ctx, 'GAME OVER', W / 2, 36 - (1 - k) * 24, '#ff5a6a', 4, 'center');
+    drawTextShadow(ctx, 'SCORE ' + Math.round(score * easeOut(Math.min(1, overT))), W / 2, 74, PAL.w, 2, 'center');
+    drawTextShadow(ctx, 'REACHED STAGE ' + (stageIdx + 1) + ' - WAVE ' + wave, W / 2, 91, PAL.l, 1, 'center');
     if (newBest) {
-      if (blink()) drawTextShadow(ctx, 'NEW BEST!', W / 2, 108, PAL.y, 1, 'center');
+      if (blink()) drawTextShadow(ctx, 'NEW BEST!', W / 2, 103, PAL.y, 1, 'center');
     } else {
-      drawTextShadow(ctx, 'BEST ' + best, W / 2, 108, PAL.y, 1, 'center');
+      drawTextShadow(ctx, 'BEST ' + best, W / 2, 103, PAL.y, 1, 'center');
     }
-    drawRewards(120);
+    drawRewards(116);
     if (overT > 0.7) {
       drawButton(BTN.again);
       drawButton(BTN.overLobby);
     }
+  }
+
+  // The glass card behind an end screen, rising into place.
+  function drawEndCard(k) {
+    ctx.globalAlpha = k * 0.9;
+    drawPanel(W / 2 - 104, 26 + (1 - k) * 16, 208, 134, '#1a1c38', '#5a64a0');
+    ctx.globalAlpha = 1;
   }
 
   // Drunk: the screen swims, a faint copy of it wobbling over the top, tinted amber.
@@ -12510,9 +12691,12 @@
       look = LOOKS[ROOM_LOOKS[state]];
       follow(roomCam);
       lightRoom(look);
-      if (roomPanel) v.blur = 0.8;
+      if (roomPanel) v.blur = 1;
       drawRoom();
     } else if (state === 'settings') {
+      drawChase(0, GFX.on ? 0 : 0.7);
+      lightTitle();
+      v.blur = 1;
       ctx = GFX.ui;
       drawSettings();
     } else {

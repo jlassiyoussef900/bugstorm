@@ -72,6 +72,7 @@ The game also pauses when the window loses focus.
 
 ## How it plays
 
+- The top of the screen shows your hearts, the stage with a dot for each of its waves (the red diamond is the boss), and your score, gold and gems.
 - The arena is bigger than the screen. The camera follows you and stops at the walls.
 - You start with 2 hearts, and can earn more by leveling up. Touching a bug costs one, gives you a moment of invulnerability and knocks nearby bugs back.
 - You play as the **Ranger** to begin with. Two more heroes, the **Grenadier** and the **Swordsman**, can be unlocked later (see Heroes). Each hero has a skill and an ultimate.

@@ -1200,6 +1200,85 @@ const FONT = {
   '%': '101001010100101',
 };
 
+// The same characters as smooth strokes, for a context with `hd` set (the interface
+// layer, gfx.js): lines through points on the 3x5 grid, 'z' closing one and '|'
+// starting the next. They keep FONT's cells, so text measures the same either way.
+const ROUND = '.6 0 1.4 0 2 .6 2 3.4 1.4 4 .6 4 0 3.4 0 .6 z';
+const STROKES = {
+  A: '0 4 0 .9 .8 0 1.2 0 2 .9 2 4|0 2.5 2 2.5', B: '1.4 1.9 0 1.9 0 0 1.3 0 1.9 .5 1.9 1.4 1.4 1.9 2 2.5 2 3.4 1.4 4 0 4 0 1.9',
+  C: '2 .7 1.4 0 .6 0 0 .6 0 3.4 .6 4 1.4 4 2 3.3', D: '0 0 1.2 0 2 .8 2 3.2 1.2 4 0 4 z', E: '2 0 0 0 0 4 2 4|0 1.9 1.6 1.9',
+  F: '2 0 0 0 0 4|0 1.9 1.6 1.9', G: '2 .7 1.4 0 .6 0 0 .6 0 3.4 .6 4 1.4 4 2 3.4 2 2.1 1.2 2.1', H: '0 0 0 4|2 0 2 4|0 2 2 2',
+  I: '1 0 1 4|.3 0 1.7 0|.3 4 1.7 4', J: '2 0 2 3.4 1.4 4 .6 4 0 3.4', K: '0 0 0 4|2 0 0 2.3|.7 1.7 2 4', L: '0 0 0 4 2 4',
+  M: '0 4 0 0 1 1.8 2 0 2 4', N: '0 4 0 0 2 4 2 0', O: ROUND, P: '0 4 0 0 1.4 0 2 .6 2 1.6 1.4 2.2 0 2.2', Q: ROUND + '|1.2 2.9 2.2 4.3',
+  R: '0 4 0 0 1.4 0 2 .6 2 1.6 1.4 2.2 0 2.2|1 2.2 2 4', S: '2 .6 1.4 0 .6 0 0 .5 0 1.4 .5 1.9 1.5 2.1 2 2.6 2 3.5 1.4 4 .6 4 0 3.4',
+  T: '0 0 2 0|1 0 1 4', U: '0 0 0 3.4 .6 4 1.4 4 2 3.4 2 0', V: '0 0 1 4 2 0', W: '0 0 .4 4 1 1.9 1.6 4 2 0', X: '0 0 2 4|2 0 0 4',
+  Y: '0 0 1 2 2 0|1 2 1 4', Z: '0 0 2 0 0 4 2 4',
+  0: ROUND + '|1 1.8 1 2.2', 1: '.3 .8 1 0 1 4|.3 4 1.7 4', 2: '0 .7 .6 0 1.4 0 2 .6 2 1.5 0 4 2 4',
+  3: '0 .5 .6 0 1.4 0 2 .5 2 1.4 1.5 1.9 .8 1.9|1.5 1.9 2 2.5 2 3.4 1.4 4 .6 4 0 3.5', 4: '1.6 4 1.6 0 0 2.8 2.2 2.8',
+  5: '1.9 0 .2 0 .1 1.7 1.3 1.6 2 2.2 2 3.3 1.3 4 .6 4 0 3.5', 6: '1.8 .3 1.3 0 .7 0 0 .8 0 3.4 .6 4 1.4 4 2 3.4 2 2.4 1.4 1.8 .6 1.8 0 2.4',
+  7: '0 0 2 0 .8 4', 8: '.6 0 1.4 0 1.9 .5 1.9 1.4 1.4 1.9 .6 1.9 .1 1.4 .1 .5 z|.6 1.9 1.4 1.9 2 2.5 2 3.5 1.4 4 .6 4 0 3.5 0 2.5 z',
+  9: '.2 3.7 .7 4 1.3 4 2 3.2 2 .6 1.4 0 .6 0 0 .6 0 1.6 .6 2.2 1.4 2.2 2 1.6',
+  ':': '1 1.1 1 1.11|1 3 1 3.01', '-': '.4 2 1.6 2', '!': '1 0 1 2.5|1 3.9 1 3.91', '.': '1 3.9 1 3.91', '/': '1.8 0 .2 4', '+': '1 1 1 3|0 2 2 2',
+  '<': '1.6 .6 .3 2 1.6 3.4', '>': '.4 .6 1.7 2 .4 3.4', '%': '1.9 .2 .1 3.8|.3 .5 .3 .51|1.7 3.5 1.7 3.51',
+};
+const strokePaths = {};
+function strokeOf(ch) {
+  if (strokePaths[ch]) return strokePaths[ch];
+  const p = new Path2D();
+  for (const line of STROKES[ch].split('|')) {
+    const n = line.replace(' z', '').split(' ').map(Number);
+    for (let i = 0; i < n.length; i += 2) p[i ? 'lineTo' : 'moveTo'](n[i] + 0.5, n[i + 1] + 0.5);
+    if (line.endsWith('z')) p.closePath();
+  }
+  return (strokePaths[ch] = p);
+}
+
+// Mixes a #rrggbb toward another by k.
+function mixHex(a, b, k) {
+  const p = (h, i) => parseInt(h.slice(i, i + 2), 16);
+  return '#' + [1, 3, 5].map((i) => Math.round(p(a, i) + (p(b, i) - p(a, i)) * k).toString(16).padStart(2, '0')).join('');
+}
+
+// A line of smooth text, drawn once and kept. shade: with a dark edge and a soft
+// shadow, to read over anything. Big text shines from the top.
+const TEXT_PAD = 2; // room round the text for its edge, in font cells
+const textCache = new Map();
+function hdText(str, color, scale, k, shade) {
+  const key = str + '|' + color + '|' + scale + '|' + k + (shade ? '|s' : '');
+  let c = textCache.get(key);
+  if (c) return c;
+  if (textCache.size > 700) for (const old of [...textCache.keys()].slice(0, 200)) textCache.delete(old);
+  const s = scale * k;
+  c = document.createElement('canvas');
+  c.width = Math.ceil((str.length * 4 - 1 + TEXT_PAD * 2) * s);
+  c.height = Math.ceil((5 + TEXT_PAD * 2) * s);
+  const g = c.getContext('2d');
+  g.lineCap = g.lineJoin = 'round';
+  const pass = (dx, dy, width, style) => {
+    g.strokeStyle = style;
+    g.lineWidth = width;
+    for (let i = 0; i < str.length; i++) {
+      if (!STROKES[str[i]]) continue;
+      g.setTransform(s, 0, 0, s, (TEXT_PAD + i * 4 + dx) * s, (TEXT_PAD + dy) * s);
+      g.stroke(strokeOf(str[i]));
+    }
+  };
+  if (shade) {
+    pass(0.25, 0.6, 2, 'rgba(8,8,20,0.35)');
+    pass(0, 0.2, 1.75, 'rgba(12,12,28,0.82)');
+  }
+  let fill = color;
+  if (scale > 1 && color[0] === '#') {
+    fill = g.createLinearGradient(0, 0, 0, 5);
+    fill.addColorStop(0.1, mixHex(color, '#ffffff', 0.55));
+    fill.addColorStop(0.5, color);
+    fill.addColorStop(1, mixHex(color, '#4a1030', 0.28));
+  }
+  pass(0, 0, scale > 1 ? 0.95 : 0.82, fill);
+  textCache.set(key, c);
+  return c;
+}
+
 function textWidth(str, scale = 1) {
   return (str.length * 4 - 1) * scale;
 }
@@ -1210,6 +1289,10 @@ function drawText(ctx, str, x, y, color, scale = 1, align = 'left') {
   const w = textWidth(str, scale);
   if (align === 'center') x -= w / 2;
   else if (align === 'right') x -= w;
+  if (ctx.hd) {
+    drawHdText(ctx, str, x, y, color, scale, false);
+    return;
+  }
   x = Math.round(x);
   y = Math.round(y);
   ctx.fillStyle = color;
@@ -1224,8 +1307,23 @@ function drawText(ctx, str, x, y, color, scale = 1, align = 'left') {
   }
 }
 
-// Text with a 1px drop shadow so it stays readable over the arena.
+function drawHdText(ctx, str, x, y, color, scale, shade) {
+  if (!str) return;
+  const c = hdText(str, color, scale, ctx.hd, shade);
+  const s = ctx.imageSmoothingEnabled;
+  ctx.imageSmoothingEnabled = true;
+  ctx.drawImage(c, x - TEXT_PAD * scale, y - TEXT_PAD * scale, c.width / ctx.hd, c.height / ctx.hd);
+  ctx.imageSmoothingEnabled = s;
+}
+
+// Text with a drop shadow so it stays readable over the arena.
 function drawTextShadow(ctx, str, x, y, color, scale = 1, align = 'left') {
+  if (ctx.hd) {
+    str = String(str).toUpperCase();
+    const w = textWidth(str, scale);
+    drawHdText(ctx, str, align === 'center' ? x - w / 2 : align === 'right' ? x - w : x, y, color, scale, true);
+    return;
+  }
   drawText(ctx, str, x + scale, y + scale, PAL.k, scale, align);
   drawText(ctx, str, x, y, color, scale, align);
 }
