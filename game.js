@@ -6,20 +6,10 @@
   const WORLD_H = 360;
   const WALL = 8; // thickness of the wall drawn around the arena edge
 
-  const canvas = document.getElementById('game');
-  const ctx = canvas.getContext('2d');
-  canvas.width = W;
-  canvas.height = H;
-  ctx.imageSmoothingEnabled = false;
-
-  // Scale by whole numbers so pixels stay square and crisp.
-  function resize() {
-    const s = Math.max(1, Math.floor(Math.min(window.innerWidth / W, window.innerHeight / H)));
-    canvas.style.width = W * s + 'px';
-    canvas.style.height = H * s + 'px';
-  }
-  window.addEventListener('resize', resize);
-  resize();
+  // The page's canvas belongs to the GPU stage (gfx.js), which also sizes it. The game
+  // draws on its layers: ctx is the one in use, switched as the frame is drawn.
+  const canvas = GFX.init(document.getElementById('game'));
+  let ctx = GFX.scene;
 
   // ------------------------------------------------------------- tuning
   const PLAYER_SPEED = 75;
@@ -1499,6 +1489,11 @@
     c.fillRect(Math.round(x) - 1, Math.round(y) - 1, 3, 3);
   }
 
+  // The discs a pool is made of: [dx, dy, r].
+  function sludgeLumps(s) {
+    return [[0, 0, s.r], [s.r * 0.5, s.r * 0.25, s.r * 0.6], [-s.r * 0.5, -s.r * 0.2, s.r * 0.55], [s.r * 0.1, -s.r * 0.45, s.r * 0.5]];
+  }
+
   function buildHazards(stage) {
     const hz = stage.hazards || {};
     goo = hz.goo;
@@ -1521,7 +1516,7 @@
     c.clearRect(0, 0, WORLD_W, WORLD_H);
     for (const s of sludge) {
       // A lumpy blob: a dark rim, the muck, and a few lighter swirls.
-      const lumps = [[0, 0, s.r], [s.r * 0.5, s.r * 0.25, s.r * 0.6], [-s.r * 0.5, -s.r * 0.2, s.r * 0.55], [s.r * 0.1, -s.r * 0.45, s.r * 0.5]];
+      const lumps = sludgeLumps(s);
       c.fillStyle = goo.rim;
       for (const [dx, dy, lr] of lumps) discOn(c, s.x + dx, s.y + dy, Math.round(lr) + 2);
       c.fillStyle = goo.base;
@@ -2323,6 +2318,31 @@
 
   function drawAmbient() {
     if (!ambKind) return;
+    if (ambKind === 'beach') drawGulls();
+    if (!GFX.on) drawAmbientLight();
+    toFx();
+    drawMotes();
+    toScene();
+    if (!GFX.on) ctx.drawImage(ambVignette, 0, 0);
+  }
+
+  // Gull shadows sweep over the sand, wings beating now and then.
+  function drawGulls() {
+    ctx.fillStyle = '#000';
+    ctx.globalAlpha = 0.14;
+    for (const f of fogs) {
+      const x = Math.round(ambWrap(f.x, cam.x / AMB_PAR, W, 60));
+      const y = Math.round(ambWrap(f.y, cam.y / AMB_PAR, H, 40));
+      const rows = GULL[Math.sin(ambT * 5 + f.r) > 0.3 ? 0 : 1];
+      rows.forEach((row, ry) => {
+        for (let rx = 0; rx < row.length; rx++) if (row[rx] === 'x') ctx.fillRect(x + rx * 2, y + ry * 2, 2, 2);
+      });
+    }
+    ctx.globalAlpha = 1;
+  }
+
+  // The 2D version of the stage's light and fog, for when the GPU stage is off.
+  function drawAmbientLight() {
     if (ambKind === 'hive') {
       // Light shafts from the top left, stepped one pixel row at a time.
       ctx.fillStyle = PAL.y;
@@ -2351,17 +2371,6 @@
         fillDisc(x, y, 16);
       });
     } else if (ambKind === 'beach') {
-      // Gull shadows sweep over the sand, wings beating now and then.
-      ctx.fillStyle = '#000';
-      ctx.globalAlpha = 0.14;
-      for (const f of fogs) {
-        const x = Math.round(ambWrap(f.x, cam.x / AMB_PAR, W, 60));
-        const y = Math.round(ambWrap(f.y, cam.y / AMB_PAR, H, 40));
-        const rows = GULL[Math.sin(ambT * 5 + f.r) > 0.3 ? 0 : 1];
-        rows.forEach((row, ry) => {
-          for (let rx = 0; rx < row.length; rx++) if (row[rx] === 'x') ctx.fillRect(x + rx * 2, y + ry * 2, 2, 2);
-        });
-      }
       // Hot sun: a warm wash that breathes, slanted rays and a glare in the corner.
       ctx.globalAlpha = 0.045 + 0.015 * Math.sin(ambT * 0.7);
       ctx.fillStyle = '#ffe8a0';
@@ -2414,7 +2423,10 @@
       ctx.fillRect(0, 0, W, H);
     }
     ctx.globalAlpha = 1;
-    // Motes: pollen twinkles yellow and white; spores glow green with a faint halo.
+  }
+
+  // Motes: pollen twinkles yellow and white; spores glow green with a faint halo.
+  function drawMotes() {
     for (const m of motes) {
       const x = Math.round(ambWrap(m.x, cam.x, W, 20));
       const y = Math.round(ambWrap(m.y, cam.y, H, 20));
@@ -2466,7 +2478,6 @@
       }
     }
     ctx.globalAlpha = 1;
-    ctx.drawImage(ambVignette, 0, 0);
   }
 
   function drawObstacleShadows() {
@@ -2496,6 +2507,238 @@
   const decals = offscreen();
   const decalCtx = decals.getContext('2d');
   let decalFadeT = 0;
+
+
+  // ------------------------------------------------------------- lighting
+  // How each place looks through the GPU stage (gfx.js). amb: the light everywhere;
+  // sun and sunDir: a directional light and where its shadows fall; relief: how much
+  // the art's own shading catches the light; gloss: the floor's sheen; fog: drift x
+  // and y, scale and softness, with fogCol's a its strength; beam: light shafts'
+  // slant, width, speed and strength; gobo: the size and depth of the dapple over it
+  // all; water: what pools and the sea glint; glow: how far bright art lights itself;
+  // cut and bloom: what blooms and how much; tint: the edges of the screen; lift,
+  // gain, grade (saturation, contrast) and exposure: the colour grade. hero: his
+  // lantern [reach, strength, colour]; lamp: how strong a run's lights are (weak in the
+  // sun); mask: where its water is (buildWetMask).
+  const WARM = [1, 0.66, 0.34];
+  const LOOK = {
+    amb: [0.5, 0.5, 0.6], sun: [0, 0, 0], sunDir: [10, 14], relief: 2.2, gloss: 0.25,
+    fog: [3, 1.5, 0.012, 0.22], fogCol: [0.2, 0.22, 0.35, 0.1], beam: [0.45, 0.02, 0.06, 0], beamCol: [1, 0.8, 0.5],
+    gobo: [0.02, 0], water: [0.4, 0.8, 1], glow: 0.8, cut: 0.75, bloom: 0.5,
+    tint: [0.02, 0.02, 0.06, 0.75], lift: [0, 0, 0], gain: [1, 1, 1], grade: [1.1, 0.25], exposure: 1.15,
+    hero: [104, 0.75, [1, 0.86, 0.66]], lamp: 1, mask: null,
+  };
+  const LOOKS = {
+    hive: {
+      amb: [0.5, 0.48, 0.8], gloss: 0.5, fogCol: [0.36, 0.2, 0.42, 0.1], beam: [0.45, 0.016, 0.05, 0.5], beamCol: [1, 0.68, 0.3],
+      water: [1, 0.62, 0.2], tint: [0.05, 0.02, 0.09, 0.8], lift: [0.012, 0.004, 0.03], gain: [1.04, 1, 1],
+    },
+    mire: {
+      amb: [0.4, 0.62, 0.52], gloss: 0.55, fog: [5, 1, 0.011, 0.2], fogCol: [0.2, 0.44, 0.2, 0.2], beam: [-0.3, 0.014, 0.04, 0.14], beamCol: [0.5, 1, 0.5],
+      water: [0.4, 1, 0.35], tint: [0.01, 0.07, 0.05, 0.85], lift: [0, 0.016, 0.012], gain: [0.98, 1.03, 0.97],
+    },
+    forest: {
+      amb: [0.34, 0.46, 0.48], sun: [0.95, 0.86, 0.5], sunDir: [13, 15], gloss: 0.12, fog: [2, 0.6, 0.01, 0.24], fogCol: [0.24, 0.36, 0.3, 0.12],
+      beam: [-0.36, 0.018, 0.05, 0.3], beamCol: [0.95, 0.95, 0.5], gobo: [0.022, 0.62], tint: [0.01, 0.05, 0.05, 0.85], lift: [0, 0.01, 0.016], gain: [1.04, 1.02, 0.96],
+      hero: [96, 0.45, [1, 0.86, 0.66]], exposure: 1.3,
+    },
+    beach: {
+      amb: [0.42, 0.5, 0.68], sun: [0.66, 0.56, 0.4], sunDir: [15, 12], relief: 2.6, gloss: 0.06, fog: [9, 2, 0.007, 0.25], fogCol: [1, 0.86, 0.66, 0.07],
+      beam: [-0.55, 0.013, 0.05, 0.16], beamCol: [1, 0.86, 0.6], gobo: [0.008, 0.3], water: [0.75, 1, 1], glow: 0.5, cut: 1.05, bloom: 0.35,
+      tint: [0.3, 0.12, 0.12, 0.5], lift: [0.012, 0, 0.02], gain: [1.02, 1, 0.98], grade: [1.18, 0.3], exposure: 1, hero: [80, 0.2, [1, 0.9, 0.7]], lamp: 0.45,
+    },
+    tavern: {
+      amb: [0.3, 0.25, 0.32], gloss: 0.45, fog: [2, -1, 0.011, 0.26], fogCol: [0.42, 0.28, 0.18, 0.18], beamCol: [1, 0.7, 0.4],
+      tint: [0.05, 0.015, 0.03, 0.85], lift: [0.012, 0, 0.012], gain: [1.04, 1, 0.96], hero: [92, 0.4, [1, 0.8, 0.55]], exposure: 1.1, grade: [0.98, 0.28],
+    },
+    title: {
+      amb: [0.2, 0.2, 0.42], gloss: 0.4, fog: [26, 0, 0.012, 0.25], fogCol: [0.26, 0.22, 0.56, 0.3], beam: [0.4, 0.013, 0.07, 0.4], beamCol: [0.5, 0.55, 1],
+      tint: [0.02, 0.01, 0.06, 0.95], lift: [0.01, 0, 0.03],
+    },
+    hall: { // the tavern between runs
+      amb: [0.17, 0.14, 0.24], relief: 2, gloss: 0.35, fog: [2, -1, 0.011, 0.26], fogCol: [0.42, 0.26, 0.16, 0.2],
+      tint: [0.03, 0.01, 0.04, 0.8], lift: [0.012, 0, 0.018], gain: [1.05, 1, 0.94], exposure: 1.35, hero: [64, 0.32, [1, 0.8, 0.55]],
+    },
+    armory: {
+      amb: [0.2, 0.22, 0.34], relief: 2.4, gloss: 0.55, fog: [2, -1, 0.012, 0.24], fogCol: [0.3, 0.26, 0.3, 0.18],
+      tint: [0.02, 0.02, 0.06, 0.8], lift: [0.006, 0.004, 0.02], gain: [1.04, 1, 0.98], exposure: 1.3, hero: [64, 0.32, [1, 0.8, 0.55]],
+    },
+    hideout: {
+      amb: [0.17, 0.14, 0.22], gloss: 0.3, fog: [2, -1, 0.012, 0.25], fogCol: [0.36, 0.24, 0.18, 0.18], water: [0.35, 1, 0.9],
+      tint: [0.03, 0.01, 0.04, 0.8], lift: [0.01, 0, 0.018], gain: [1.05, 1, 0.94], exposure: 1.35, hero: [64, 0.32, [1, 0.8, 0.55]],
+    },
+  };
+  for (const k in LOOKS) LOOKS[k] = { ...LOOK, ...LOOKS[k] };
+  const ROOM_LOOKS = { tavern: 'hall', armory: 'armory', hideout: 'hideout' };
+
+  // A colour from the palette or a #rrggbb, as light: [r, g, b], brightest channel 1.
+  const lightColors = {};
+  function glowOf(hex) {
+    if (lightColors[hex]) return lightColors[hex];
+    const n = parseInt(hex.slice(1, 7), 16);
+    const c = [n >> 16, (n >> 8) & 255, n & 255].map((v) => (v / 255) ** 1.6);
+    const m = Math.max(...c, 0.01);
+    return (lightColors[hex] = c.map((v) => v / m));
+  }
+
+  // Draw what makes light, or what light falls on, from here on: both keep the
+  // current camera. The two are the same layer when GFX is off.
+  function toFx() {
+    if (!GFX.on || ctx !== GFX.scene) return;
+    const m = ctx.getTransform();
+    ctx = GFX.fx;
+    ctx.setTransform(m);
+    ctx.globalAlpha = 1;
+  }
+  function toScene() {
+    if (ctx === GFX.fx) ctx = GFX.scene;
+  }
+
+  // Where water, honey and muck lie in a stage: red in a world-sized mask, which the
+  // renderer ripples and glints.
+  let wetMask = null;
+  function buildWetMask() {
+    wetMask = null;
+    if (!GFX.capable || (!sludge.length && !sea)) return;
+    wetMask = offscreen();
+    const c = wetMask.getContext('2d');
+    c.fillStyle = '#f00';
+    for (const s of sludge) for (const [dx, dy, r] of sludgeLumps(s)) discOn(c, s.x + dx, s.y + dy, Math.round(r));
+    if (sea) for (let x = WALL; x < WORLD_W - WALL; x++) c.fillRect(x, WALL, 1, sea.shore[x] - WALL);
+    LOOKS[ambKind].mask = wetMask;
+  }
+
+  const flick = (i) => 1 + 0.07 * Math.sin(clock * 11 + i * 2.1) + 0.05 * Math.sin(clock * 17.3 + i * 5);
+
+  // Every light and shadow of a run this frame.
+  function lightRun(look) {
+    if (!GFX.on) return;
+    const cx = Math.round(cam.x);
+    const cy = Math.round(cam.y);
+    const lit = (x, y, r, color, k, opt) => GFX.light(x - cx, y - cy, r, typeof color === 'string' ? glowOf(color) : color, k * look.lamp, opt);
+    const cast = { cast: true };
+    const p = player;
+    for (const o of obstacles) GFX.box(o.x - cx, o.y - cy, o.w, o.h, o.y - OBSTACLE_RISE - cy, OBSTACLE_RISE);
+    if (state !== 'over') GFX.body(p.x - cx, p.y + 3 - cy, 5);
+    for (const e of enemies) {
+      if (!e.hidden && !e.type.flying) GFX.body(e.x - cx, e.y + e.type.r * 0.6 - cy, e.type.r);
+      if (e.burn > 0) lit(e.x, e.y, 34, WARM, 0.8 * flick(e.x));
+      if (e.type.boss && !e.hidden) lit(e.x, e.y, 86, e.enraged ? PAL.r : e.type.color, (e.enraged ? 0.9 : 0.45) + (e.ai && e.ai.mode === 'windup' ? 0.5 * (Math.floor(clock * 10) % 2) : 0));
+    }
+    for (const b of barrels) GFX.body(b.x - cx, b.y + 2 - cy, 5);
+    for (const g of eggs) {
+      GFX.body(g.x - cx, g.y + 1 - cy, 6);
+      if (g.mode !== 'husk') lit(g.x, g.y, 34, PAL.y, g.mode === 'warn' ? 0.9 : 0.35);
+    }
+
+    const [hr, hk, hc] = look.hero;
+    if (state !== 'over') lit(p.x, p.y - 3, hr, hc, hk, { cast: true, z: 20 });
+    if (p.ult > 0) lit(p.x, p.y, 90, PAL.y, 0.7 + 0.2 * Math.sin(clock * 12));
+    if (p.flash > 0) lit(p.x + Math.cos(p.aim) * 14, p.y - 1 + Math.sin(p.aim) * 14, 96, WEAPONS[p.weapon].kind === 'rail' ? PAL.B : '#ffc070', 1.7, cast);
+    if (p.swing > 0) lit(p.x + Math.cos(p.aim) * 14, p.y + Math.sin(p.aim) * 14, 60, PAL.l, 0.9);
+    for (const b of bullets) {
+      if (b.big) lit(b.x, b.y, 110, WARM, 1.6, cast);
+      else if (b.rocket) lit(b.x, b.y, 58, WARM, 1.2);
+      else lit(b.x, b.y, b.pellet ? 16 : 26, '#ffc070', b.pellet ? 0.4 : 0.7);
+    }
+    if (flames.length) {
+      flames.forEach((f, i) => { if (i % 4 === 0) lit(f.x, f.y, 30, WARM, 0.8 * (1 - f.t / f.life)); });
+      const f = flames[flames.length >> 1];
+      lit(f.x, f.y, 100, WARM, 1.1 * flick(1), cast);
+    }
+    for (const b of booms) {
+      const k = b.t / BOOM_TIME;
+      lit(b.x, b.y, b.r * 4.2, WARM, 1.7 * (1 - k), { cast: true, z: 26 });
+      GFX.wave(b.x - cx, b.y - cy, b.r * (0.5 + 2.2 * k), Math.min(9, b.r * 0.2) * (1 - k));
+    }
+    for (const b of beams) {
+      const k = 1 - b.t / BEAM_TIME;
+      const len = Math.hypot(b.x2 - b.x, b.y2 - b.y);
+      const n = Math.min(7, Math.ceil(len / 34));
+      for (let i = 0; i <= n; i++) lit(b.x + ((b.x2 - b.x) * i) / n, b.y + ((b.y2 - b.y) * i) / n, 56, PAL.B, 1.1 * k);
+    }
+    for (const g of grenades) lit(g.x0 + ((g.x1 - g.x0) * g.t) / GRENADE_TIME, g.y0 + ((g.y1 - g.y0) * g.t) / GRENADE_TIME, 26, PAL.o, 0.6);
+    for (const s of slashWaves) lit(s.x, s.y, 60, PAL.v, 1.2 * (1 - s.t / SLASH_WAVE_LIFE));
+    if (shadowRun) lit(p.x, p.y, SHADOW_R * 1.3, SHADOW_COLOR, 0.8);
+    for (const s of shots) {
+      if (s.fire) lit(s.x, s.y, 34, WARM, 0.9 * (1 - s.t / s.life));
+      else if (!s.keg && !s.silk) lit(s.x, s.y, 20, s.bubble ? PAL.B : s.sting ? PAL.y : PAL.v, 0.5);
+    }
+    for (const q of pools) lit(q.x, q.y, q.r * 2.4, PAL.g, 0.8 * Math.min(1, (q.life || POOL_LIFE) - q.t));
+    for (const g of lobs) if (g.t >= 0 && !g.web) lit(g.tx, g.ty, 30, PAL.g, 0.5);
+    if (goo) for (const s of sludge) lit(s.x, s.y, s.r * 2.1, goo.light, 0.5 + 0.06 * Math.sin(clock * 1.3 + s.x));
+    for (const v of vents) {
+      if (v.mode === 'erupt') lit(v.x, v.y, 96, PAL.g, 1.6, cast);
+      else lit(v.x, v.y, 34, PAL.g, v.mode === 'warn' ? 0.7 + 0.3 * Math.sin(v.t * 40) : 0.4);
+    }
+    for (const d of drips) if (d.t >= 0) lit(d.x, d.y, 34, PAL.y, 0.5);
+    for (const k of pickups) lit(k.x, k.y, 34, PICKUPS[k.kind].color, 0.65 + 0.1 * Math.sin(k.t * 5));
+    for (const c of coins) if (c.gem) lit(c.x, c.y, 24, PAL.v, 0.6);
+    if (pet && state !== 'over') lit(pet.x, pet.y, 40, PETS[pet.key].color, 0.5 + 0.08 * Math.sin(clock * 6));
+    ambLights.forEach(([x, y], i) => lit(x, y, 128, WARM, 1.15 * flick(i), { cast: true, z: 34 }));
+    // Fireflies carry their own light through the forest.
+    if (ambKind === 'forest') {
+      for (const m of motes) {
+        const g = m.big ? Math.sin(ambT * m.tw * 0.8 + m.ph) : 0;
+        if (g > 0.1) GFX.light(ambWrap(m.x, cam.x, W, 20), ambWrap(m.y, cam.y, H, 20), 26, [0.8, 1, 0.3], 0.6 * g);
+      }
+    }
+  }
+
+  // The same for a room: its own list of lights, its furniture and the people in it.
+  // A room's entry in ROOM_LIGHTS returns { x, y, r, c, k, cast }.
+  const ROOM_LIGHTS = {
+    tavern: () => [
+      ...tavLights().map((l, i) => ({ ...l, r: l.r * 1.25, k: i === 0 ? 1.5 : 1, cast: i === 0 || i === 7, z: i === 0 ? 26 : 18 })),
+      ...(tavGo ? [{ x: TAV_STAGE_DOOR.x + 20, y: TAV_WALL + 8, r: 130, c: [0.6, 0.85, 1], k: 1.6, cast: true }] : []),
+      { x: 256, y: 106, r: 34, c: glowOf(PAL.B), k: 0.7 }, // the device's screen
+    ],
+    armory: () => armLights().map((l) => ({ ...l, r: l.r * 1.25, k: 1.15, cast: l.r > 100 })),
+    hideout: () => [
+      ...hideLights().map((l, i) => {
+        const n = HIDE_LANTERNS.length;
+        const q = { ...l, r: l.r * 1.25, k: 1 };
+        if (i === n) return { ...q, k: 1.5, cast: true, z: 24 };
+        if (i === n + 1) return { ...q, c: [0.6, 0.8, 1], k: 1.1, still: true };
+        if (i === n + 2) return { ...q, c: [1, 0.78, 0.3], k: 1.1, still: true };
+        if (i === n + 4) return { ...q, c: [0.25, 1, 0.8], k: 1, still: true };
+        return q;
+      }),
+      ...HIDE_SHROOMS.map(([x, y], i) => ({ x, y, r: 26, c: [0.25, 1, 0.8], k: 0.6 + 0.25 * Math.sin(roomClock * 1.4 + i), still: true, z: 8 })),
+      ...HIDE_BULBS.map((b, i) => ({ x: b.x, y: b.y + 2, r: 20, c: glowOf(b.color), k: Math.sin(roomClock * 1.7 + i * 1.3) > -0.5 ? 0.6 : 0.15, still: true, z: 6 })),
+    ],
+  };
+  const FLAT_PROPS = new Set(['dog', 'pool', 'stage', 'ring', 'range', 'regular', 'thrower', 'trainer', 'gold']);
+  function lightRoom(look) {
+    if (!GFX.on) return;
+    const cx = Math.round(roomCam.x);
+    const cy = Math.round(roomCam.y);
+    const r = ROOMS[state];
+    for (const p of r.props) if (!FLAT_PROPS.has(p.kind)) GFX.box(p.x - cx, p.y - cy, p.w, p.h, (p.img ? propTop(p).y : p.y - 16) - cy);
+    GFX.body(walker.x - cx, walker.y - 2 - cy, 5);
+    if (state === 'tavern' && tavServer) GFX.body(tavServer.x - cx, tavServer.y - 2 - cy, 5);
+    ROOM_LIGHTS[state]().forEach((l, i) => GFX.light(l.x - cx, l.y - cy, l.r, l.c || WARM, l.k * (l.still ? 1 : flick(i)), l));
+    const [hr, hk, hc] = look.hero;
+    GFX.light(walker.x - cx, walker.y - 10 - cy, hr, hc, hk);
+    if (roomPet.key) GFX.light(roomPet.x - cx, roomPet.y - cy, 40, glowOf(PETS[roomPet.key].color), 0.5);
+  }
+
+  // What the moment does to the picture: hits, death, drink and shaking.
+  function runEffects(v) {
+    const p = player;
+    const hit = Math.max(0, (p.inv - 0.8) / 0.4);
+    const low = p.hp === 1 && state === 'play' ? 0.3 + 0.12 * Math.sin(clock * 5) : 0;
+    v.hurt = Math.min(1, Math.max(hit, low));
+    v.split = Math.min(0.8, hit * 0.7 + (shake > 4 ? shake * 0.05 : 0));
+    v.drunk = Math.max(0, Math.min(1, p.drunk / 0.6));
+    if (state === 'over') v.grey = Math.min(0.85, overT);
+    if (state !== 'play') v.blur = Math.min(state === 'pause' ? 0.75 : 0.6, state === 'pause' ? 1 : overT * 0.8);
+    if (shadowRun) v.amb = [0.16, 0.1, 0.26];
+    if (shake > 0 && state !== 'pause') {
+      v.shift[0] += Math.sin(clock * 91) * shake * 0.7;
+      v.shift[1] += Math.sin(clock * 77 + 2) * shake * 0.7;
+    }
+  }
 
   // -------------------------------------------------------------- state
   let state = 'title'; // title | tavern | hideout | armory | settings | play | pause | over | clear
@@ -2825,6 +3068,7 @@
     buildObstacles(STAGES[stageIdx]);
     buildHazards(STAGES[stageIdx]);
     buildAmbient(STAGES[stageIdx]);
+    buildWetMask();
     player = {
       x: WORLD_W / 2, y: WORLD_H / 2, hp: maxHp(), maxHp: maxHp(),
       t: 0, moving: false, aim: 0,
@@ -3002,6 +3246,7 @@
     volDown: { label: '-', x: 14, y: 54, w: 13, h: 13, scale: 1 },
     volUp: { label: '+', x: 107, y: 54, w: 13, h: 13, scale: 1 },
     mute: { label: '', x: 14, y: 73, w: 106, h: 13, scale: 1 },
+    gfx: { label: '', x: 14, y: 153, w: 106, h: 13, scale: 1 },
     resetKeys: { label: 'RESET KEYS', x: 222, y: 157, w: 84, h: 13, scale: 1 },
     menuBack: { label: '< BACK', x: 6, y: 5, w: 40, h: 13, scale: 1 },
     shopAction: { label: '', x: 172, y: 151, w: 100, h: 17, scale: 1 },
@@ -6000,6 +6245,7 @@
   // The stepped shadow round the screen's edges, over a room (in room coordinates,
   // so at the view).
   function drawViewShade() {
+    if (GFX.on) return;
     ctx.drawImage(hideShade, Math.round(roomCam.x), Math.round(roomCam.y));
   }
 
@@ -6135,6 +6381,10 @@
     ctx.save();
     ctx.translate(-Math.round(roomCam.x), -Math.round(roomCam.y));
     r.draw();
+    ctx.restore();
+    ctx = GFX.ui; // the rest is over the light, and finer
+    ctx.save();
+    ctx.translate(-roomCam.x, -roomCam.y);
     if (!roomPanel) {
       if (r.drawLabels) r.drawLabels();
       if (bubble) drawBubble(bubble);
@@ -6512,7 +6762,7 @@
   function drawShrooms() {
     HIDE_SHROOMS.forEach(([x, y], i) => {
       ctx.globalAlpha = 0.6 + 0.4 * Math.sin(roomClock * 1.3 + i * 1.7);
-      ctx.drawImage(shroomGlow, x - 10, y - 13);
+      if (!GFX.on) ctx.drawImage(shroomGlow, x - 10, y - 13);
       ctx.fillStyle = '#5ee0d0';
       ctx.fillRect(x - 1, y - 4, 3, 1);
     });
@@ -7082,6 +7332,7 @@
     drawHideLanterns();
     drawRack();
     drawCages();
+    GFX.snapGround();
     // The sellers behind their counters, breathing out of step.
     SELLERS.forEach((s, i) => {
       const bob = Math.floor(roomClock * 1.5 + i * 0.6) % 2;
@@ -7111,6 +7362,16 @@
     items.sort((a, b) => a.y - b.y);
     for (const it of items) it.draw();
     drawRoomPet();
+    if (GFX.on) {
+      // The GPU stage lights the room (lightRoom); only what glows is left to draw.
+      toFx();
+      drawHideAir();
+      drawVaultGlints();
+      drawHideLights();
+      toScene();
+      drawShrooms();
+      return;
+    }
     drawHideAir();
     // The shade: dim between the lights, with the mushrooms' glow and the gold's glints over it.
     if (!hideShadeRoom) hideShadeRoom = buildRoomShade(HIDE_SIZE, hideLights());
@@ -7272,9 +7533,11 @@
   function drawHideLanterns() {
     HIDE_LANTERNS.forEach((lx, i) => {
       const n = (Math.sin(roomClock * 13 + i * 2.1) + Math.sin(roomClock * 7.3 + i * 5)) / 2; // -1..1
-      ctx.globalAlpha = 0.8 + 0.2 * n;
-      ctx.drawImage(hideGlow, lx - HIDE_GLOW_R, 22 - HIDE_GLOW_R);
-      ctx.globalAlpha = 1;
+      if (!GFX.on) {
+        ctx.globalAlpha = 0.8 + 0.2 * n;
+        ctx.drawImage(hideGlow, lx - HIDE_GLOW_R, 22 - HIDE_GLOW_R);
+        ctx.globalAlpha = 1;
+      }
       ctx.fillStyle = n < -0.4 ? PAL.o : PAL.y;
       ctx.fillRect(lx - 1, 19, 3, 6);
       ctx.fillStyle = n > 0 ? PAL.w : PAL.y;
@@ -9171,6 +9434,7 @@
     lamps.forEach((l, i) => drawTavLamp(l.x, l.y, tavFlicker(i), l.kind));
     drawWantedPosters();
     drawStageDoor();
+    GFX.snapGround();
     // The storyteller behind the bar, wiping a mug.
     const st = TAV_NPCS[0];
     const bob = Math.floor(roomClock * 1.5) % 2;
@@ -9246,16 +9510,19 @@
     drawRoomPet();
     // The shade over it all, then what glows through it: the lamps, the hearth's
     // light and its sparks, and the bard's notes.
-    if (!tavShade) tavShade = buildRoomShade(TAV_SIZE, tavLights());
-    ctx.drawImage(tavShade, 0, 0);
-    lamps.forEach((l, i) => {
-      ctx.globalAlpha = 0.8 + 0.2 * tavFlicker(i);
-      ctx.drawImage(hideGlow, l.x - HIDE_GLOW_R, l.y - HIDE_GLOW_R);
-    });
-    const n = (Math.sin(roomClock * 11) + Math.sin(roomClock * 17.3) * 0.6) / 1.6;
-    ctx.globalAlpha = 0.8 + 0.2 * n;
-    ctx.drawImage(fireLight, 20 - FIRE_LIGHT_R + Math.round(n), 200 - FIRE_LIGHT_R);
-    ctx.globalAlpha = 1;
+    if (!GFX.on) {
+      if (!tavShade) tavShade = buildRoomShade(TAV_SIZE, tavLights());
+      ctx.drawImage(tavShade, 0, 0);
+      lamps.forEach((l, i) => {
+        ctx.globalAlpha = 0.8 + 0.2 * tavFlicker(i);
+        ctx.drawImage(hideGlow, l.x - HIDE_GLOW_R, l.y - HIDE_GLOW_R);
+      });
+      const n = (Math.sin(roomClock * 11) + Math.sin(roomClock * 17.3) * 0.6) / 1.6;
+      ctx.globalAlpha = 0.8 + 0.2 * n;
+      ctx.drawImage(fireLight, 20 - FIRE_LIGHT_R + Math.round(n), 200 - FIRE_LIGHT_R);
+      ctx.globalAlpha = 1;
+    }
+    toFx();
     for (const e of tavFx.embers) {
       ctx.globalAlpha = Math.min(1, (e.life / e.max) * 1.5);
       ctx.fillStyle = e.life / e.max > 0.5 ? PAL.y : PAL.o;
@@ -9263,6 +9530,7 @@
     }
     ctx.globalAlpha = 1;
     for (const p of tavFx.notes) drawNote(Math.round(p.x), Math.round(p.y), Math.min(1, p.t * 4) * (1 - p.t / 1.8));
+    toScene();
     drawViewShade();
   }
 
@@ -9990,6 +10258,7 @@
       drawSprite(spr, px - Math.floor(spr.width / 2), 56 - spr.height + breathe, false);
       if ((roomClock + i * 0.7) % 3 < 1) drawText(ctx, 'Z', px + 3, 44 - Math.round(((roomClock + i * 0.7) % 3) * 4), PAL.l);
     });
+    GFX.snapGround();
     // Props, the people and the hero, the lower ones in front.
     const punch = roomClock % 2.4; // the trainer jabs the dummy now and then
     const items = ARM_PROPS.map((p) => ({
@@ -10054,20 +10323,24 @@
     for (const it of items) it.draw();
     drawRoomPet();
     // The light: the hall is dim round its torches, braziers and lamps.
-    if (!armShade) armShade = buildRoomShade(ARM_SIZE, armLights());
-    ctx.drawImage(armShade, 0, 0);
-    armLights().forEach((l, i) => {
-      if (!l.glow) return;
-      ctx.globalAlpha = 0.85 + 0.15 * tavFlicker(i);
-      ctx.drawImage(hideGlow, l.x - HIDE_GLOW_R, l.glow - HIDE_GLOW_R);
-    });
-    ctx.globalAlpha = 1;
+    if (!GFX.on) {
+      if (!armShade) armShade = buildRoomShade(ARM_SIZE, armLights());
+      ctx.drawImage(armShade, 0, 0);
+      armLights().forEach((l, i) => {
+        if (!l.glow) return;
+        ctx.globalAlpha = 0.85 + 0.15 * tavFlicker(i);
+        ctx.drawImage(hideGlow, l.x - HIDE_GLOW_R, l.glow - HIDE_GLOW_R);
+      });
+      ctx.globalAlpha = 1;
+    }
+    toFx();
     for (const e of armFx.embers) {
       ctx.globalAlpha = e.life / e.max;
       ctx.fillStyle = e.color;
       ctx.fillRect(Math.round(e.x), Math.round(e.y), 1, 1);
     }
     ctx.globalAlpha = 1;
+    toScene();
     drawViewShade();
   }
 
@@ -10888,14 +11161,17 @@
     drawCoins();
     drawPickups(); // on the floor, under everything that walks
     drawPools();
+    toFx(); // warnings glow, whatever the light
     drawChargeWarning();
     drawBreathWarning();
     drawBugWarnings();
+    toScene();
     drawSporeWarnings();
     drawBranchShadows();
     drawGlassAndDrips();
     drawObstacleShadows();
     drawShadowFreeze();
+    GFX.snapGround();
 
     // Depth-sort so things lower on screen overlap things higher up.
     const things = enemies.map((e) => ({ y: e.y + e.type.r, e }));
@@ -10915,6 +11191,7 @@
     drawGas();
     drawFallingBranches();
 
+    toFx();
     drawBullets();
     drawFlames();
     drawGrenades();
@@ -10927,6 +11204,7 @@
     drawLobs();
     drawParticles();
     drawLock();
+    toScene();
   }
 
   // While Shadow Storm has frozen the world: the floor darkens (so the frozen bugs
@@ -11409,6 +11687,7 @@
     ctx.drawImage(src, sx, sy, W, H, W - off, 0, W, H);
     ctx.fillStyle = 'rgba(0,0,0,' + alpha + ')';
     ctx.fillRect(0, -dy, W, H);
+    if (ctx === GFX.scene) GFX.snapGround();
     // The bugs give chase at 2x, each at its own pace. A flyer (lift) bobs above the
     // others, with a smaller shadow on the ground.
     for (const [name, x, lift] of STAGES[selected].cast) {
@@ -11434,12 +11713,19 @@
 
   // The title screen: the chase, the name, ENTER (into the tavern) and SETTINGS.
   function drawTitle() {
-    drawChase(0, 0.55);
+    drawChase(0, GFX.on ? 0 : 0.55);
+    ctx = GFX.ui;
     drawText(ctx, 'BUGSTORM', W / 2 + 2, 14, PAL.r, 4, 'center');
     drawText(ctx, 'BUGSTORM', W / 2, 12, PAL.y, 4, 'center');
     if (DEV) drawTextShadow(ctx, 'TEST BUILD - ALL UNLOCKED', 4, 4, PAL.o);
     drawButton(BTN.enter);
     drawButton(BTN.settings);
+  }
+
+  function lightTitle() {
+    GFX.light(214, 64, 120, [1, 0.8, 0.55], 1.3, { z: 26 }); // the hero's lantern
+    GFX.light(118, 84, 100, glowOf(PAL.r), 0.9 + 0.15 * Math.sin(clock * 3)); // the swarm's own glow
+    GFX.light(160, -10, 200, [0.5, 0.6, 1], 0.7);
   }
 
   function enterFromTitle() {
@@ -11941,6 +12227,9 @@
     } else if (pressed(BTN.mute)) {
       setMuted(!muted);
       sfx.coin();
+    } else if (pressed(BTN.gfx) && GFX.capable) {
+      GFX.setMode(GFX.MODES[(GFX.MODES.indexOf(GFX.mode) + 1) % GFX.MODES.length]);
+      sfx.xpTick();
     } else if (pressed(BTN.resetKeys)) {
       defaultBinds();
       saveBinds();
@@ -11965,6 +12254,7 @@
       ctx.fillRect(x + 1, 56, 4, 9);
     }
     drawButton(BTN.mute, true, muted ? 'SOUND: OFF' : 'SOUND: ON');
+    drawButton(BTN.gfx, GFX.capable, 'GRAPHICS: ' + GFX.mode);
     drawTextShadow(ctx, 'MOUSE', 14, 96, PAL.y);
     const fixed = [['AIM', 'MOVE MOUSE'], ['SHOOT', 'LEFT CLICK'], ['SKILL', 'RIGHT CLICK'], ['BACK/PAUSE', 'ESC']];
     fixed.forEach(([what, how], i) => {
@@ -12157,16 +12447,17 @@
   function drawDrunk() {
     const d = player && player.drunk;
     if (!(d > 0)) return;
+    if (Math.floor(clock * 4) % 2 === 0) drawTextShadow(GFX.ui, 'DRUNK! CONTROLS FLIPPED', W / 2, 14, PAL.y, 1, 'center');
+    if (GFX.on) return; // the GPU stage makes the picture swim
     const k = Math.min(1, d / 0.6);
     const ox = Math.round(Math.sin(clock * 2.6) * 5 * k);
     const oy = Math.round(Math.cos(clock * 1.9) * 3 * k);
     ctx.globalAlpha = 0.3 * k;
-    ctx.drawImage(canvas, ox, oy);
+    ctx.drawImage(ctx.canvas, ox, oy);
     ctx.globalAlpha = 0.08 * k;
     ctx.fillStyle = SPILL;
     ctx.fillRect(0, 0, W, H);
     ctx.globalAlpha = 1;
-    if (Math.floor(clock * 4) % 2 === 0) drawTextShadow(ctx, 'DRUNK! CONTROLS FLIPPED', W / 2, 14, PAL.y, 1, 'center');
   }
 
   // Drink splashed over the screen by a drop: a yellow flash, then blobs whose
@@ -12201,34 +12492,56 @@
   }
 
   function render() {
-    ctx.setTransform(1, 0, 0, 1, 0, 0);
-    ctx.clearRect(0, 0, W, H);
+    GFX.begin();
+    ctx = GFX.scene;
+    // How the GPU stage shows this frame. The scene is drawn with the camera on whole
+    // pixels; shift is the rest of it.
+    const v = { cam: [0, 0], shift: [0, 0], time: clock };
+    const follow = (c) => {
+      v.cam = [Math.round(c.x), Math.round(c.y)];
+      if (GFX.on) v.shift = [c.x - v.cam[0], c.y - v.cam[1]];
+    };
+    let look = LOOKS.title;
 
     if (state === 'title') {
       drawTitle();
+      lightTitle();
     } else if (ROOMS[state]) {
+      look = LOOKS[ROOM_LOOKS[state]];
+      follow(roomCam);
+      lightRoom(look);
+      if (roomPanel) v.blur = 0.8;
       drawRoom();
     } else if (state === 'settings') {
+      ctx = GFX.ui;
       drawSettings();
     } else {
+      look = LOOKS[ambKind];
+      follow(cam);
+      v.walls = [WALL, WALL, WORLD_W - WALL, WORLD_H - WALL];
+      lightRun(look);
+      runEffects(v);
       ctx.save();
       // World coordinates from here on; round so the art stays on whole pixels.
       ctx.translate(-Math.round(cam.x), -Math.round(cam.y));
-      if (shake > 0 && state !== 'pause') {
+      if (shake > 0 && state !== 'pause' && !GFX.on) {
         ctx.translate(Math.round((Math.random() * 2 - 1) * shake), Math.round((Math.random() * 2 - 1) * shake));
       }
       drawWorld();
       ctx.restore();
       drawAmbient();
       drawDrunk();
+      ctx = GFX.ui;
       drawSplash();
       drawHud();
       if (state === 'over') drawOver();
       if (state === 'clear') drawClear();
       if (state === 'pause') drawPause();
     }
+    ctx = GFX.ui;
     drawFade();
     drawCrosshair();
+    GFX.present(look, v);
   }
 
   // Test build. dev.html (kept out of git, so never published) sets

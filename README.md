@@ -18,7 +18,7 @@ A top-down, wave-based arena shooter in pixel art. Bugs pour in from every edge 
 | **Stage 4: Coral Beach** | **Stage 4 boss: the King Crab** |
 | ![Coral Beach: a rogue wave rushes up the sand past crabs, jellyfish, a sandworm and fire ants](media/coral-beach.png) | ![The King Crab firing fans of bubbles at the hero](media/king-crab.png) |
 
-It is plain browser JavaScript drawn on a 2D canvas, with no dependencies and no build step.
+It is plain browser JavaScript with no dependencies and no build step: pixel art drawn on a 2D canvas, then lit on the GPU with WebGL2.
 
 ## Play
 
@@ -60,7 +60,13 @@ These are the default keys. Every keyboard action has two key slots that you can
 | P / Esc | Pause (resume or return to the tavern) |
 | M | Mute |
 
-**SETTINGS** also has a volume control in 10% steps and a sound on/off switch. Your keys and audio settings are saved.
+**SETTINGS** also has a volume control in 10% steps, a sound on/off switch and a **GRAPHICS** button:
+
+- **HIGH** has it all: every shot, blast and flame lights the arena and throws soft shadows, water ripples and glints, fog drifts, and explosions bend the air.
+- **LOW** drops the shadows and lowers the light's detail, for slower computers.
+- **CLASSIC** is the plain pixel art without the lighting. It's also what you get on a browser without WebGL2.
+
+The game starts on HIGH and steps down by itself if it can't keep up, unless you've picked a setting. Your keys, audio and graphics settings are saved.
 
 The game also pauses when the window loses focus.
 
@@ -152,7 +158,7 @@ You start with the Blaster. Spend your gold in the **HIDEOUT**, a cozy undergrou
 - The **Tinkerer** upgrades the weapons you own (see below).
 - The **Pet keeper** sells pets for gems (see Pets).
 
-The sellers keep busy while you shop: the Gunsmith polishes a shotgun and holds it up to the light, the Tinkerer hammers sparks off his anvil, and the Pet keeper tosses seed into the cages. Each one greets you with a line when you walk up. The weapons you own hang on the rack behind the Gunsmith (all but the one in your hands), the pets you haven't adopted yet flutter in locked cages behind the Pet keeper, and your own pet follows you around the room, flying out of its cage when you pick it. Press **BACK** or Esc to step away from a seller, and climb the ladder in the corner (or press Esc) to go back to the lobby.
+The sellers keep busy while you shop: the Gunsmith polishes a shotgun and holds it up to the light, the Tinkerer hammers sparks off his anvil, and the Pet keeper tosses seed into the cages. Each one greets you with a line when you walk up. The weapons you own hang on the rack behind the Gunsmith (all but the one in your hands), the pets you haven't adopted yet flutter in locked cages behind the Pet keeper, and your own pet follows you around the room, flying out of its cage when you pick it. Press **BACK** or Esc to step away from a seller, and climb the ladder in the corner (or press Esc) to go back to the tavern.
 
 Weapons start out weak, at 80% of the damage below and 83% of their fire rate. Each weapon you own can be **UPGRADED** 5 times by the Tinkerer, for 50, 80, 120, 180 and 250 gold. Each upgrade adds 6% damage and makes it fire a little faster. A fully upgraded weapon (shown as **+5**) does 110% damage at 105% fire rate. Your hero's stats and pet stack on top. The Tinkerer shows a weapon's current damage and fire rate next to what the next upgrade gives, and its upgrades are saved.
 
@@ -319,9 +325,10 @@ Below half health its shell glows red and it gets faster, with five mugs and fiv
 
 | File | Contents |
 |---|---|
-| `index.html` | The page and canvas; loads the two scripts in order |
+| `index.html` | The page and canvas; loads the three scripts in order |
 | `sprites.js` | Colour palette, pixel-art sprites and the bitmap font |
-| `game.js` | Everything else: input, audio, update loop and rendering |
+| `gfx.js` | The WebGL2 stage: lights, shadows, water, fog, bloom and colour |
+| `game.js` | Everything else: input, audio, update loop and drawing |
 | `media/` | Screenshots and the GIFs used in this README |
 
 Sprites are drawn as text grids in `sprites.js`, one character per pixel, and sound effects are generated with WebAudio, so the game itself uses no image or audio files (the images in `media/` are only for this README). [`CLAUDE.md`](CLAUDE.md) explains the architecture in more detail.
