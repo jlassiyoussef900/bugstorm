@@ -5726,16 +5726,20 @@
     let mx = 0;
     let my = 0;
     if (e.wind <= 0) {
+      const a = chaseAngle(e, dt); // bends round a block it has bumped
+      const bumped = e.detour > 0;
       if (d > SPIT_FAR) {
-        mx = dx / d;
-        my = dy / d;
+        mx = Math.cos(a);
+        my = Math.sin(a);
       } else if (d < SPIT_NEAR) {
         mx = -dx / d;
         my = -dy / d;
       } else {
+        if (bumped && !e.bumped) e.side = -e.side; // a block in the way: circle back
         mx = (-dy / d) * e.side * 0.7;
         my = (dx / d) * e.side * 0.7;
       }
+      e.bumped = bumped;
     }
     e.x += (mx * e.speed + e.kx) * dt;
     e.y += (my * e.speed + e.ky) * dt;
